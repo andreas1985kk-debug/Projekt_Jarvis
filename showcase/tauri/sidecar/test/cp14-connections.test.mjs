@@ -22,6 +22,7 @@ const win = { id: 7, app: 'TextEdit', title: 'notes.txt', bounds: [0, 0, 800, 60
 let o = { ok: true, window: win };
 if (a[0] === 'act') o = { ok: true, done: JSON.parse(a[1]).steps.map((s) => s.do), window: win };
 if (a[0] === 'ui') o = { ok: true, window: win, controls: [], texts: [], note: 'Nothing to list.' };
+if (a[0] === 'windows') o = { ok: true, windows: [{ id: 8, exe: 'Antigravity', app: 'Antigravity', title: 'Projekt' }] };
 console.log(JSON.stringify(o));
 `);
 process.env.JARVIS_HANDS = handsFake;
@@ -204,6 +205,19 @@ if (['darwin', 'win32'].includes(process.platform)) {
   allow = false; fs.writeFileSync(handsLog, '');
   await assert.rejects(act.execute({ target: 'TextEdit', steps: [{ do: 'key', key: 'return' }] }, { toolCallId: 'h2' }), /Allow File Edits & Commands/, 'CP-14 refused with actions off');
   assert.ok(!fs.readFileSync(handsLog, 'utf8').includes('"act"'), 'CP-14 helper never acted');
+
+  // Antigravity handoff: always asks first (even with skipAllow: true), respects actions off, and sends via hands helper on yes.
+  const agAsked = []; let agReply = 'ja';
+  const { tools: agTools } = createTools({ ...base, allowActions: () => allow, skipAllow: () => true, ask: async (q) => { agAsked.push(q); return agReply; } });
+  const handoffAg = agTools.find((t) => t.name === 'handoff_antigravity');
+  await assert.rejects(handoffAg.execute({ prompt: 'Teste Projekt' }, { toolCallId: 'ag1' }), /Allow File Edits & Commands/);
+  allow = true; agReply = null;
+  await assert.rejects(handoffAg.execute({ prompt: 'Teste Projekt' }, { toolCallId: 'ag2' }), /said no/);
+  assert.equal(agAsked.length, 1, 'handoff_antigravity always asks even when skipAllow is on');
+  agReply = 'ja'; fs.writeFileSync(handsLog, '');
+  const agOut = await handoffAg.execute({ prompt: 'Teste Projekt', new_conversation: true, submit: true }, { toolCallId: 'ag3' });
+  assert.match(agOut, /In Antigravity/);
+  assert.ok(fs.readFileSync(handsLog, 'utf8').includes('"act"'), 'confirmed Antigravity handoff ran act steps');
   console.log('CP-14 computer control ok');
 } else console.log('CP-14 computer control: skipped (macOS and Windows only)');
 console.log('cp14 connections ok');

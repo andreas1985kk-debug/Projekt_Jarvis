@@ -14,6 +14,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { AgentStream } from '@kenkaiiii/gg-agent';
+import { runStreamAdapter } from './a2a-bus.mjs';
 import { createToolBridge } from './claudecode.mjs';
 
 export const MCP_SERVER = 'jarvis';
@@ -237,4 +238,18 @@ export class CodexAgent {
     if (failure) yield { type: 'error', error: new Error(failure) };
     return {};
   }
+}
+
+/** Thin A2A-Bus adapter (`T020`) wrapping `CodexAgent`. */
+export function createCodexBusAdapter({ model, tools = [], system = '', write = true, factory } = {}) {
+  return {
+    card: {
+      id: 'codex', label: 'Codex CLI', capabilities: ['code', 'review'],
+      localOnly: false, costPer1kEur: { input: 0.002, output: 0.01 }, health: 'green',
+    },
+    execute(task, ctx) {
+      const agent = factory ? factory(task, ctx) : new CodexAgent({ model, tools, system, write, cwd: task.worktreePath, signal: ctx.signal });
+      return runStreamAdapter(agent, task, ctx);
+    },
+  };
 }

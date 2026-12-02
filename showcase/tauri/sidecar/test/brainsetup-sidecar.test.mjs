@@ -165,6 +165,27 @@ try {
     assert.equal(c.secondBrain.context, '', 'a different folder starts fresh');
     await s.stop();
   }
+
+  // Create at custom location inside HOME + folder name: creates full layout at chosen parent; outside HOME refused.
+  {
+    const home = tmp(); homes.push(home);
+    const docs = path.join(home, 'Documents');
+    fs.mkdirSync(docs, { recursive: true });
+    const s = start(home);
+    const st = await s.hello();
+    assert.equal(st.brain?.desktopParent, path.join(home, 'Desktop'));
+    const bad = await s.brain({ choice: 'create', parent: os.tmpdir(), name: 'Bad' });
+    assert.equal(bad.ok, false, 'custom parent outside HOME is refused');
+    assert.match(bad.error, /inside your home folder/);
+    const customDir = path.join(docs, 'My Knowledge');
+    const ok = await s.brain({ choice: 'create', parent: docs, name: 'My Knowledge' });
+    assert.equal(ok.ok, true, `custom location creates brain (${ok.error ?? ''})`);
+    assert.equal(ok.root, customDir);
+    assert.ok(fs.statSync(path.join(customDir, '_context', 'index.md')).isFile());
+    const c = await saved(s, (x) => x.secondBrain?.root === customDir, 'custom brain saved');
+    assert.equal(c.secondBrain.context, path.join(customDir, '_context'));
+    await s.stop();
+  }
 } finally {
   for (const h of homes) fs.rmSync(h, { recursive: true, force: true });
 }

@@ -202,3 +202,27 @@ export class GeminiVoice {
     this.onError?.(err);
   }
 }
+
+/** Thin A2A-Bus adapter (`T020`) for Gemini text/agent runs; triggers rate_limit handoff on HTTP 429. */
+export function createGeminiBusAdapter({ apiKey = '', model = 'gemini-2.5-pro', fetchImpl = fetch, runner } = {}) {
+  return {
+    card: {
+      id: 'gemini', label: 'Gemini', capabilities: ['code', 'research', 'vision'],
+      localOnly: false, costPer1kEur: { input: 0.00125, output: 0.005 }, health: 'green',
+    },
+    async execute(task, ctx) {
+      if (runner) return runner(task, ctx);
+      const r = await fetchImpl(`${GEMINI_API}/models/${encodeURIComponent(model)}:generateContent`, {
+        method: 'POST',
+        headers: { 'x-goog-api-key': apiKey, 'content-type': 'application/json' },
+        body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: `${task.cardId} [${task.worktreePath}]: ${task.goal || ''}` }] }] }),
+        signal: ctx.signal,
+      });
+      if (r.status === 429) return { status: 'handoff_requested', mode: 'emergency_deterministic', reason: 'rate_limit' };
+      if (!r.ok) return { status: 'failed', error: `Gemini HTTP ${r.status}` };
+      const data = await r.json().catch(() => ({}));
+      const summary = data?.candidates?.[0]?.content?.parts?.map((p) => p?.text ?? '').join('') ?? '';
+      return { status: 'completed', summary: summary.trim() };
+    },
+  };
+}

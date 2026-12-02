@@ -26,11 +26,34 @@ export const DRAW_HOLD_MS = 5000;
 // reply plays stops it before Gemini's `interrupted` arrives. A guess: needs a real-mic calibration pass by Eric (echo
 // cancellation leaves some of her own voice in; too low and she cuts herself off, too high and she talks over him).
 export const CUT_IN = { rms: 0.04, holdMs: 150 };
+// Echo suppression tail (ms) after predicted end of speaker audio so loudspeaker mic setups do not cut themselves off or loop.
+export const ECHO_TAIL_MS = 1200;
+/** True when a live voice reply starts repeating the same sentence/clause (18+ chars twice) inside one turn. */
+export function hasSpeechRepeatLoop(text) {
+  const parts = String(text ?? '')
+    .split(/[.!?\n;]+/)
+    .map((s) => s.toLowerCase().replace(/[^\p{L}\p{N}\s]+/gu, ' ').replace(/\s+/g, ' ').trim())
+    .filter((s) => s.length >= 18);
+  const seen = new Set();
+  for (const p of parts) {
+    if (seen.has(p)) return true;
+    seen.add(p);
+  }
+  return false;
+}
 // After a hang-up the wake word waits until her voice sent so far has had time to play, plus this long, so her goodbye
 // ("Very good, Jarvis signing off") can't open a new call.
 export const WAKE_SETTLE_MS = 1000;
 // A hung-up call gets a memory pass only when he said at least this many characters in it.
 export const MIN_LEARN_CHARS = 20;
+
+const SILENCE = new Map();
+const silenceOf = (data) => {
+  const bytes = Buffer.byteLength(data ?? '', 'base64');
+  let out = SILENCE.get(bytes);
+  if (out === undefined) { out = Buffer.alloc(bytes).toString('base64'); SILENCE.set(bytes, out); }
+  return out;
+};
 
 // RMS of a base64 16 kHz s16le mono frame, as a fraction of full scale, and its length in ms.
 const frameLevel = (data) => {
@@ -49,14 +72,14 @@ const frameLevel = (data) => {
  * the tools and what they returned), for the memory pass Classic runs when a conversation ends; only when he said
  * enough (MIN_LEARN_CHARS), and never when the app quits.
  */
-export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () => null, hangUpHint = '', newTurn = () => {}, log = () => {}, inkStarted = () => {}, onEnd = () => {}, holdMs = DRAW_HOLD_MS, cutIn = CUT_IN, now = Date.now }) {
+export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () => null, onTool = null, onToolEnd = null, hangUpHint = '', newTurn = () => {}, muteWhileTalking = () => false, log = () => {}, inkStarted = () => {}, onEnd = () => {}, holdMs = DRAW_HOLD_MS, cutIn = CUT_IN, echoTailMs = ECHO_TAIL_MS, now = Date.now }) {
   let brain = null, call = 0, capturing = false, opening = false;
   let ready = false, pending = []; // ready: the call is up; pending: crops waiting for it
   let turn = null; // her reply on screen: { shown, speech }
   let request; // the request their turn started (newTurn's), for the log
   let speechId = null; // the reply audio playing now
   let playEnd = 0, wakeAfter = 0; // when her voice received so far ends playing; no wake opens a call before wakeAfter
-  let cutId = null, loudMs = 0; // cutId: the reply he cut in on (its late audio is dropped); loudMs: how long he's been loud
+  let cutId = null, loudMs = 0, loopCut = false; // cutId: stopped reply id; loopCut: repeat-loop tripped this reply
   // draw in the call: its lines are said by her after the tool answers, so its overlay segments are held here (by
   // tool call id) and released when her voice after that answer starts. answered: the answer went out.
   const held = new Map(); // id → { segs: [ui message], answered, timer }
@@ -116,7 +139,7 @@ export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () 
         return;
       case 'audio':
         stats.voice++;
-        if (e.id === cutId) return;
+        if (e.id === cutId || loopCut) return;
         for (const [id, h] of [...held]) if (h.answered) release(id, true);
         speechId = e.id;
         playEnd = Math.max(playEnd, now()) + (Buffer.byteLength(e.pcm ?? '', 'base64') / 2 / (e.rate || 24000)) * 1000;
@@ -127,37 +150,51 @@ export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () 
         flushDraws();
         ui({ kind: 'speech', id: e.id, end: true });
         if (speechId === e.id) speechId = null;
+        loopCut = false;
         return;
       case 'interrupted':
         turnDone('jarvis'); // her half-said reply
         flushDraws();
         ui({ kind: 'speech', stop: true });
-        speechId = null;
+        speechId = null; playEnd = 0; loopCut = false;
         endTurn();
         return;
       case 'caption':
         words[e.who === 'user' ? 'user' : 'jarvis'].text = e.text;
         if (e.done) turnDone(e.who === 'user' ? 'user' : 'jarvis');
         if (e.who === 'user') stats.heard = Math.max(stats.heard, e.text.length);
-        if (e.who === 'user') { if (!e.done) ui({ kind: 'live', heard: e.text }); return; }
+        if (e.who === 'user') { loopCut = false; if (!e.done) ui({ kind: 'live', heard: e.text }); return; }
+        if (!loopCut && hasSpeechRepeatLoop(e.text)) {
+          loopCut = true;
+          cutId = speechId;
+          speechId = null; playEnd = 0;
+          flushDraws();
+          ui({ kind: 'speech', stop: true });
+          log('live_repeat_stopped', { chars: e.text.length });
+          endTurn();
+          return;
+        }
+        if (loopCut) { if (e.done) loopCut = false; return; }
         startTurn();
         if (e.text.length > turn.shown.length && e.text.startsWith(turn.shown)) {
           ui({ kind: 'agent', e: { type: 'text', text: e.text.slice(turn.shown.length) } });
           turn.shown = e.text;
         }
-        if (e.done) endTurn();
+        if (e.done) { endTurn(); loopCut = false; }
         return;
       case 'tool':
         log('tool', toolLog({ turn: request, id: e.id, name: e.name, args: e.args }));
         keepAll();
         messages.push({ role: 'assistant', content: [{ type: 'tool_call', name: e.name, args: e.args }] });
         startTurn();
+        try { onTool?.(e.id, e.name, e.args); } catch {}
         ui({ kind: 'agent', e: { type: 'tool', id: e.id, anim: anim(e.name) } });
         return;
       case 'toolEnd':
         messages.push({ role: 'tool', content: [{ content: String(e.output ?? ''), isError: !e.ok }] });
         // Cancelled or failed: what it held never draws (a cancelled drawing is taken off the overlay).
         if (held.has(e.id)) { if (e.ok) { held.get(e.id).answered = true; holdTimer(e.id); } else { clearTimeout(held.get(e.id).timer); held.delete(e.id); } }
+        try { onToolEnd?.(e.id, e.name, e.ok); } catch {}
         ui({ kind: 'agent', e: { type: 'tool_end', id: e.id, isError: !e.ok } });
         return;
       case 'error':
@@ -231,6 +268,11 @@ export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () 
     fail,
     pcm(data) {
       if (!brain) return;
+      if (muteWhileTalking?.() && (speechId !== null || now() < playEnd + echoTailMs)) {
+        loudMs = 0;
+        brain.pushAudio(silenceOf(data));
+        return;
+      }
       brain.pushAudio(data);
       const { rms, ms } = frameLevel(data);
       stats.ms += ms; stats.sq += rms * rms * ms; stats.peak = Math.max(stats.peak, rms);
@@ -238,7 +280,7 @@ export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () 
       loudMs = rms >= cutIn.rms ? loudMs + ms : 0;
       if (loudMs < cutIn.holdMs) return;
       // He's talking over her: stop her now; Gemini's `interrupted` follows and ends the turn.
-      loudMs = 0; cutId = speechId; speechId = null;
+      loudMs = 0; cutId = speechId; speechId = null; playEnd = 0;
       ui({ kind: 'speech', stop: true });
     },
     pushImage(data, mimeType) { brain?.pushImage(data, mimeType); },

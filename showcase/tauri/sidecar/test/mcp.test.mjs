@@ -184,3 +184,37 @@ console.log('mcp ok');
   assert.equal(m.has('notes3'), false);
   console.log('mcp tools ok');
 }
+
+// Windows launcher resolution & actionable failure diagnostics (Chrome DevTools, Keep, npx.cmd -> npx-cli.js, uvx).
+{
+  const { explainMcpFailure, resolveWinMcpCommand } = await import('../mcp.mjs');
+  const winRoot = path.join(TMP, 'win-node');
+  const npmBin = path.join(winRoot, 'node_modules', 'npm', 'bin');
+  const chromePkg = path.join(winRoot, 'node_modules', 'chrome-devtools-mcp', 'bin');
+  fs.mkdirSync(npmBin, { recursive: true });
+  fs.mkdirSync(chromePkg, { recursive: true });
+  fs.writeFileSync(path.join(winRoot, 'node.exe'), '');
+  fs.writeFileSync(path.join(winRoot, 'npx.cmd'), '');
+  fs.writeFileSync(path.join(npmBin, 'npx-cli.js'), '');
+  fs.writeFileSync(path.join(chromePkg, 'cli.js'), '');
+  fs.writeFileSync(path.join(winRoot, 'node_modules', 'chrome-devtools-mcp', 'package.json'), JSON.stringify({ name: 'chrome-devtools-mcp', bin: './bin/cli.js' }));
+  fs.writeFileSync(path.join(winRoot, 'uvx.exe'), '');
+
+  const envWin = { PATH: winRoot, USERPROFILE: TMP, LOCALAPPDATA: TMP, APPDATA: TMP };
+  const directChrome = resolveWinMcpCommand('npx.cmd', ['-y', 'chrome-devtools-mcp@latest', '--isolated'], { platform: 'win32', env: envWin });
+  assert.equal(directChrome.command, path.win32.join(winRoot, 'node.exe'));
+  assert.deepEqual(directChrome.args, [path.win32.join(winRoot, 'node_modules', 'chrome-devtools-mcp', 'bin', 'cli.js'), '--isolated']);
+
+  const cliFallback = resolveWinMcpCommand('npx.cmd', ['-y', '@cocal/google-calendar-mcp'], { platform: 'win32', env: envWin });
+  assert.equal(cliFallback.command, path.win32.join(winRoot, 'node.exe'));
+  assert.deepEqual(cliFallback.args, [path.win32.join(npmBin, 'npx-cli.js'), '-y', '@cocal/google-calendar-mcp']);
+
+  const uvxRes = resolveWinMcpCommand('uvx', ['keep-mcp'], { platform: 'win32', env: envWin });
+  assert.equal(uvxRes.command, path.win32.join(winRoot, 'uvx.exe'));
+
+  assert.match(explainMcpFailure('Connection closed', { command: 'npx', args: ['-y', '@chrome-devtools/chrome-devtools-mcp'] }), /chrome-devtools-mcp/);
+  assert.match(explainMcpFailure('Connection closed', { command: 'npx', args: ['-y', '@feuerdev/keep-mcp'] }), /keep\.google\.com/);
+  assert.match(explainMcpFailure('Connection closed', { command: 'npx', args: ['-y', '@browser-mcp/server'] }), /chrome-devtools-mcp/);
+  assert.match(explainMcpFailure('spawn npx.cmd EINVAL', { command: 'npx.cmd', args: [] }), /\.cmd-Shims.*EINVAL/);
+  console.log('mcp win32 resolution & diagnostics ok');
+}

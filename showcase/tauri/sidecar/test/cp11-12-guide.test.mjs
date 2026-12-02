@@ -252,5 +252,18 @@ const FAKE_KEY = 'sk-cp12-GUIDE-0123456789abcdef';
   assert.match(checked.textContent, /^Use an existing folder/, 'a saved one opens as Use an existing folder');
   assert.match(h.$('brain-folder').textContent, /\/Users\/sam\/Notes/, 'with its folder');
   assert.equal(h.$('next').disabled, false);
+
+  // Creating a new folder at a custom location inside Home + custom folder name sends choice 'create'.
+  const c = openGuide({ brainAuto: false, pick: '/Users/sam/Documents' });
+  await tick();
+  c.reply(state({ step: 8 }));
+  await tick();
+  c.click('brain-new-choose');
+  await tick();
+  c.$('brain-new-name').value = 'My Brain';
+  c.$('brain-new-name').dispatchEvent(new c.doc.defaultView.Event('input'));
+  assert.match(c.$('brain-choices').querySelector('[role="radio"] small').textContent, /~\/Documents\/My Brain/);
+  c.click('next');
+  assert.deepEqual(c.sent.at(-1), { type: 'ob_brain', choice: 'create', parent: '/Users/sam/Documents', name: 'My Brain' }, 'Continue sends custom parent and name');
 }
 console.log('cp11-12-guide: CP-11 onboarding flow and CP-12 pasted keys ok');

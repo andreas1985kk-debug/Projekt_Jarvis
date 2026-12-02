@@ -126,15 +126,56 @@ export function inReadOnly(p, home, readOnly = []) {
   return readOnly.some((d) => { const o = norm(d, home); return [o, realOf(o)].map(foldCase).some((r) => all.some((a) => a === r || a.startsWith(r + '/'))); });
 }
 
+/** `true` if `p` points to a Kanban card JSON under `projects/board/`. */
+const BOARD_CARD_RE = /(^|\/)projects\/board\/[^/]+\.json$/i;
+export const isBoardCardPath = (p) => BOARD_CARD_RE.test(slash(p));
+
+/** Normalize & deduplicate changed test file paths for `KanbanCard.verify.changedTestFiles`. */
+export function findChangedTestFiles(paths = []) {
+  const TEST_RE = /(^|\/)(test|tests|__tests__|spec|specs)\/|(\.|_)(test|spec)\.[cm]?[jt]sx?$|\.test\.(rs|py)$/i;
+  const out = new Set();
+  for (const p of paths ?? []) { const s = slash(String(p ?? '').trim()).replace(/^\.\//, ''); if (s && TEST_RE.test(s)) out.add(s); }
+  return [...out].sort();
+}
+
+function parseJsonSafe(raw) {
+  try { const v = JSON.parse(String(raw)); return v && typeof v === 'object' && !Array.isArray(v) ? v : null; }
+  catch { return null; }
+}
+
+/** Guard Kanban card verify rules against AI-agent tampering (`T008`). */
+export function checkKanbanVerifyWrite(absPath, { exists = false, content, existingContent, byAgent = true } = {}) {
+  if (!byAgent) return verdict(SAFE);
+  if (content === undefined) return verdict(BLOCK, 'Agents cannot modify verify.commands or immutableByAgent on Kanban board cards.');
+  const next = parseJsonSafe(content);
+  if (!next) return verdict(BLOCK, 'Kanban board cards require valid JSON with untouched verify rules.');
+  if (next.verify && next.verify.immutableByAgent === false) return verdict(BLOCK, 'Kanban card verify.immutableByAgent cannot be disabled by agents.');
+  let rawOld = existingContent;
+  if (rawOld === undefined && exists) {
+    try { rawOld = fs.readFileSync(realOf(absPath), 'utf8'); } catch { return verdict(BLOCK, 'Existing Kanban verify rules could not be verified.'); }
+  }
+  const prev = rawOld !== undefined ? parseJsonSafe(rawOld) : null;
+  if (prev?.verify) {
+    if (!next.verify || JSON.stringify(prev.verify.commands ?? []) !== JSON.stringify(next.verify.commands ?? []) || (prev.verify.immutableByAgent ?? true) !== (next.verify.immutableByAgent ?? true)) {
+      return verdict(BLOCK, 'Kanban card verify.commands and immutableByAgent are read-only for agents.');
+    }
+  }
+  return verdict(SAFE);
+}
+
 /** write_file. Existing files need a yes; secrets, startup files and system folders never. `own`: a folder that is
  *  the writer's own (an agent's folder), where overwriting needs no yes; only where the path really leads counts.
  *  `readOnly`: folders nothing may be written in (see inReadOnly). */
-export function checkWrite(p, home, { exists = false, own = null, readOnly = [] } = {}) {
+export function checkWrite(p, home, { exists = false, own = null, readOnly = [], content, existingContent, byAgent = true } = {}) {
   home = slash(home);
   const abs = norm(p, home), r = rel(abs, home), all = bothOf(abs);
   if (inReadOnly(abs, home, readOnly)) return { ...verdict(BLOCK, READ_ONLY_REASON), path: abs };
   if (all.some((a) => [...SECRET, ...NO_WRITE].some((re) => re.test(rel(a, home)) || re.test(a)))) {
     return { ...verdict(BLOCK, `${p} is a protected file (keys, settings, startup scripts or an app), so I won't write to it.`), path: abs };
+  }
+  if (all.some(isBoardCardPath)) {
+    const bv = checkKanbanVerifyWrite(abs, { exists, content, existingContent, byAgent });
+    if (bv.level === BLOCK) return { ...bv, path: abs };
   }
   const realHome = realOf(home), inside = (a) => [home, realHome].some((h) => a.startsWith(h + '/')) || /^\/(private\/)?tmp\//.test(a);
   if (!all.every(inside)) {
@@ -302,6 +343,9 @@ function checkSimple(text, pipeIn, home, cwd = home, opts = {}) {
     if (named.some(hits) && !looksOnly(name, args, joined, prog)) return verdict(BLOCK, READ_ONLY_REASON);
     // Nor a whole tree that holds one: commands start in the second brain, the folder above _raw.
     if (!looksOnly(name, args, joined, prog) && treeTargets(name, args, pathArgs, joined, cwd, home).some((t) => ro.some((d) => inReadOnly(d, home, [t])))) return verdict(BLOCK, READ_ONLY_REASON);
+  }
+  if (!looksOnly(name, args, joined, prog) && pathArgs.filter((a) => !a.startsWith('-')).some((a) => bothOf(norm(a, home)).some(isBoardCardPath))) {
+    return verdict(BLOCK, 'Kanban card files in projects/board/ cannot be mutated directly via shell commands.');
   }
   if (name === 'diskutil' && /\b(erase\w*|partition\w*|zero\w*|secureErase|reformat|apfs\s+(delete|erase)\w*|unmount\w*|eject)\b/i.test(joined)) return verdict(BLOCK, '`diskutil` would erase or change a disk.');
   if (name === 'dd' && /\bof=/.test(joined)) return verdict(BLOCK, '`dd` writing to a file or disk can wipe it.');
@@ -545,7 +589,7 @@ export function checkLink(url) {
 }
 
 /** A yes from the user, typed or spoken. */
-export const isYes = (text) => /^\s*(y|yes|yeah|yep|yup|ok|okay|sure|go|go ahead|do it|run it|allow|confirm)\b/i.test(String(text ?? ''));
+export const isYes = (text) => /^\s*(y|yes|yeah|yep|yup|ja|jo|klar|genau|ok|okay|sure|go|go ahead|do it|run it|mach das|erlauben|bestätigen|einverstanden|allow|confirm)\b/i.test(String(text ?? ''));
 
 // ---------- drawing on screen ----------
 
