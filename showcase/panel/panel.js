@@ -16,7 +16,8 @@
   let state = null, tab = 'home', deferred = false;
   // What's open in the panel itself: a key field (provider id, 'fish' or 'gemini'), the row action waiting for its
   // Confirm, each long list's page (pg) and how many rows fit on one (per, measured), Memory's tab and its search.
-  const ui = { key: null, kind: {}, arm: null, add: { label: '', url: '', key: '', images: false }, addSent: null, pg: {}, per: {}, base: {}, rec: null, mtab: 'facts', tabs: {}, q: '', bindShown: new Set() };
+  const ui = { key: null, kind: {}, arm: null, add: { label: '', url: '', key: '', images: false }, addSent: null, addConn: null, addSkill: false, skillUrl: '', pg: {}, per: {}, base: {}, rec: null, mtab: 'facts', tabs: {}, q: '', bindShown: new Set() };
+  const brandSpan = (id, size = 16, kind = '') => { const sp = el('span', { 'aria-hidden': 'true' }); if (window.JarvisBrands) sp.innerHTML = window.JarvisBrands.iconSvg(id, size, kind); return sp; };
   let armTimer = 0;
   const disarm = () => { clearTimeout(armTimer); if (ui.arm) { ui.arm = null; return true; } return false; };
 
@@ -362,10 +363,27 @@
           // askKeys: the type-to-ask shortcut (a tap of two modifier keys), so it can be learnt from the button.
           btn('Ask', () => act('ask', true), { kind: u.available ? 'ghost' : 'primary', k: 'ask', disabled: state.busy,
             aria: state.askKeys ? `Ask ${state.name}, or tap ${state.askKeys} anywhere` : `Ask ${state.name}`, title: state.askKeys ? `Or tap ${state.askKeys} anywhere` : null }),
+          btn('Mic', () => { hide(); send({ type: 'workflow_run', id: 'toggle_mic', via: 'panel' }); }, { k: 'mic', title: state.voice?.keys ? `Classic Mic (${state.voice.keys})` : 'Classic Mic' }),
+          btn('Live call', () => { hide(); send({ type: 'workflow_run', id: 'toggle_live', via: 'panel' }); }, { k: 'live', title: 'Gemini Live Sprachgespräch' }),
           btn('Show list', () => act('list', true), { k: 'list' }),
           state.snap ?? mac ? btn('Ask about an area', () => act('snap', true), { k: 'snap' }) : null,
           state.busy ? btn('Stop', () => act('stop'), { k: 'stop' }) : btn('New chat', () => act('new'), { k: 'new', disabled: !state.canNew, aria: 'Start a new conversation' }),
           mac ? null : btn(`Show ${state.name}`, () => act('show', true), { k: 'show' }))),
+      (state.workflows?.length ? el('div', { className: 'group' },
+        el('div', { className: 'ghead' }, el('h2', { textContent: '1-Click Workflows' })),
+        el('div', { className: 'actions' },
+          el('div', { className: `wf-drop${ui.wfOpen ? ' open' : ''}` },
+            btn('Skill profile ▾', () => { ui.wfOpen = !ui.wfOpen; render(); }, { kind: 'primary', k: 'wf-toggle' }),
+            el('div', { className: 'wf-menu' },
+              ...state.workflows.map((w) => el('button', {
+                type: 'button', className: 'wf-opt', textContent: w.label,
+                on: { click: () => { ui.wfOpen = false; send({ type: 'workflow_run', id: w.id, via: 'panel' }); render(); } },
+              })))),
+          btn('Connectors', () => send({ type: 'workflow_run', id: 'viz_connectors', via: 'panel' }), { k: 'viz-conn' }),
+          btn('Brain', () => send({ type: 'workflow_run', id: 'viz_brain', via: 'panel' }), { k: 'viz-brain' }),
+          btn('Data Access', () => send({ type: 'workflow_run', id: 'viz_data', via: 'panel' }), { k: 'viz-data' }),
+          btn('Kanban Board', () => send({ type: 'workflow_run', id: 'command_center', via: 'panel' }), { k: 'kanban-board' }),
+          btn('Plugins & Skills', () => send({ type: 'workflow_run', id: 'viz_plugins', via: 'panel' }), { k: 'viz-plugins', wide: true }))) : null),
       recentList(),
     ].flat();
   }
@@ -455,12 +473,29 @@
   function skillList() {
     const k = state.skills ?? [];
     const { box, nav } = paged('skills', k, (x) => el('li', { className: 'item mem' },
-      el('span', { className: 'text', dir: 'auto', title: x.description }, x.name, el('small', { textContent: x.description })),
+      el('span', { className: 'text', dir: 'auto', title: x.description },
+        el('span', { className: 'acct-name' }, brandSpan(x.slug, 15, 'skill'), x.name,
+          x.enabled === false ? el('small', { textContent: ' (Aus)' }) : null),
+        el('small', { textContent: x.description })),
       el('span', { className: 'row-btns' },
         link('View', () => act(`skill:view:${x.slug}`, true), { k: `skill:view:${x.slug}`, aria: `View the skill ${x.name}` }),
-        x.readonly ? null : armed('Remove', 'Confirm', `skill:forget:${x.slug}`, `skill:forget:${x.slug}`, `Remove the skill ${x.name}`))),
+        x.readonly ? null : armed('Remove', 'Confirm', `skill:forget:${x.slug}`, `skill:forget:${x.slug}`, `Remove the skill ${x.name}`),
+        el('button', { className: 'px switch', type: 'button', role: 'switch', 'aria-checked': String(x.enabled !== false), 'data-k': `skill:sw:${x.slug}`,
+          on: { click: () => act(`skill:${x.enabled === false ? 'on' : 'off'}:${x.slug}`) } }))),
     { label: 'Skills', empty: `None yet. Say “remember how to do this” after I've done something.` });
-    return { body: [el('div', { className: 'group paged' }, box)], foot: foot(k.length ? el('p', { className: 'usage', textContent: `${k.length} skill${k.length === 1 ? '' : 's'}` }) : null, nav) };
+    const addBox = ui.addSkill ? el('div', { className: 'group', style: 'margin-top:8px' },
+      el('div', { className: 'actions' },
+        ...(state.skillCatalog ?? []).map((p) => btn(`+ ${p.name}`, () => { send({ type: 'skill_install', slug: p.slug }); ui.addSkill = false; render(); }, { k: `skill:preset:${p.slug}` }))),
+      el('div', { className: 'keyform', style: 'margin-top:8px' },
+        el('span', { className: 'px field' }, el('input', { type: 'text', value: ui.skillUrl, placeholder: 'GitHub / skills.sh Link oder owner/repo',
+          on: { input: (e) => { ui.skillUrl = e.target.value; } } })),
+        btn('Install', () => { if (!ui.skillUrl.trim()) return; send({ type: 'skill_install', source: ui.skillUrl.trim() }); ui.skillUrl = ''; ui.addSkill = false; render(); }, { kind: 'primary', k: 'skill:url:go' }))) : null;
+    return {
+      body: [el('div', { className: 'group paged' }, box), addBox].filter(Boolean),
+      foot: foot(el('span', { className: 'row-btns' },
+        btn(ui.addSkill ? 'Schließen' : '+ Skill installieren', () => { ui.addSkill = !ui.addSkill; render(); }, { k: 'skill:add:toggle' }),
+        k.length ? el('p', { className: 'usage', textContent: `${k.length} skill${k.length === 1 ? '' : 's'}` }) : null), nav),
+    };
   }
   function factList() {
     const f = state.facts, q = ui.q.trim().toLowerCase();
@@ -955,7 +990,7 @@
     const { box, nav } = paged('connections', list, (x) => {
       const bad = x.state === 'error' || x.state === 'needs-key' || x.state === 'needs-login';
       return el('li', { className: 'acct' }, el('div', { className: 'setting' },
-        el('span', { id: `lbl-mcp-${x.name}` }, el('span', { className: 'acct-name' }, x.name, x.state === 'connected' ? el('span', { className: 'led on', role: 'img', 'aria-label': 'Connected', 'data-tip': 'Connected' }) : null),
+        el('span', { id: `lbl-mcp-${x.name}` }, el('span', { className: 'acct-name' }, brandSpan(x.name, 16, 'mcp'), x.name, x.state === 'connected' ? el('span', { className: 'led on', role: 'img', 'aria-label': 'Connected', 'data-tip': 'Connected' }) : null),
           el('small', { className: bad ? 'late' : '', textContent: (CONN_STATE[x.state] ?? CONN_STATE.idle)(x), title: x.where })),
         el('span', { className: 'row-btns' },
           x.state === 'needs-login' ? link('Sign in', () => act(`mcp:login:${x.name}`, true), { k: `mcp:login:${x.name}`, aria: `Sign in to ${x.name}` }) : null,
@@ -963,9 +998,23 @@
           el('button', { className: 'px switch', type: 'button', role: 'switch', 'aria-checked': String(!!x.enabled), 'aria-labelledby': `lbl-mcp-${x.name}`, 'data-k': `mcp:sw:${x.name}`,
             on: { click: () => act(`mcp:${x.enabled ? 'off' : 'on'}:${x.name}`) } }))));
     }, { label: 'Connections', empty: 'No apps connected yet.' });
+    const cat = state.connectorCatalog ?? [];
+    const pick = cat.find((c) => c.id === ui.addConn?.presetId);
+    const catBox = ui.addConn ? el('div', { className: 'group', style: 'margin-top:8px' },
+      el('div', { className: 'actions' },
+        ...cat.map((c) => btn(c.label, () => {
+          if (!c.envKey && !c.argPlaceholder) { send({ type: 'mcp_add_preset', presetId: c.id }); ui.addConn = null; render(); }
+          else { ui.addConn = { presetId: c.id, val: '' }; render(); }
+        }, { k: `mcp:cat:${c.id}` }))),
+      pick ? el('div', { className: 'keyform', style: 'margin-top:8px' },
+        el('span', { className: 'px field' }, el('input', { type: pick.envKey ? 'password' : 'text', value: ui.addConn.val || '', placeholder: pick.envPlaceholder || pick.argPlaceholder || '',
+          on: { input: (e) => { ui.addConn.val = e.target.value; } } })),
+        btn('Connect', () => { send({ type: 'mcp_add_preset', presetId: pick.id, secret: ui.addConn.val || '' }); ui.addConn = null; render(); }, { kind: 'primary', k: 'mcp:cat:go' })) : null) : null;
     return {
-      body: [group(null, 'Apps like Linear and Notion I can use for you.', null), el('div', { className: 'group paged' }, box)],
-      foot: foot(btn('Connect an app', () => act('askconnect', true), { k: 'askconnect' }), nav),
+      body: [group(null, 'Apps like Linear and Notion I can use for you.', null), el('div', { className: 'group paged' }, box), catBox].filter(Boolean),
+      foot: foot(el('span', { className: 'row-btns' },
+        btn(ui.addConn ? 'Schließen' : '+ Neuer Konnektor', () => { ui.addConn = ui.addConn ? null : {}; render(); }, { kind: 'primary', k: 'mcp:cat:toggle' }),
+        btn('Connect an app', () => act('askconnect', true), { k: 'askconnect' })), nav),
     };
   }
   // What I may do, and when I start.
@@ -977,6 +1026,7 @@
           picks('Where I appear', [['off', 'Beside the cursor'], ['drop', 'Capsule'], ...(state.notchReal ? [['spread', 'Notch']] : [])], state.notch, (x) => act(`notch_${x}`), 'notch',
             { off: 'Everything beside your cursor, as usual.', spread: 'Everything in the notch, widening sideways.', drop: state.notchReal ? 'Everything in a capsule that drops from the notch.' : 'Everything in a capsule at the top of the screen.' })) : null,
         state.gameMode != null ? toggle('Game mode', 'In a fullscreen game, I move to a panel at the edge of the screen.', state.gameMode, () => act('gamemode'), 'gamemode') : null,
+        state.liveWallpaper != null ? toggle('Desktop Live-Wallpaper', 'Always stays on your Windows desktop even on Win+D and dodges icons automatically.', state.liveWallpaper, () => send({ type: 'panel_prefs', liveWallpaper: !state.liveWallpaper }), 'livewallpaper') : null,
         toggle('Allow file edits and commands', 'Change files and run commands', state.actions, () => act('actions'), 'actions'),
         state.actions ? toggle('Skip Allow prompts', 'Go ahead without asking first. Blocked steps stay blocked.', state.skipAllow, () => act('skipallow'), 'skipallow') : null,
         state.learnSkills != null ? toggle('Learn skills', 'After a long task that worked, I keep the how-to for next time.', state.learnSkills, () => act('learnskills'), 'learnskills') : null,
@@ -985,6 +1035,15 @@
           el('span', {}, 'Sync memory', el('small', { title: state.sync.dir, textContent: !state.sync.dir ? 'Share reminders and memory with your other computer' : state.sync.error ? `Not syncing: ${state.sync.error}` : `Via ${state.sync.dir.split(/[\\/]/).filter(Boolean).pop()}${state.sync.at ? ` · ${new Date(state.sync.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''}` })),
           state.sync.dir ? [state.sync.paused ? link('Sync anyway', () => act('syncallow'), { k: 'syncallow', danger: true, aria: 'Sync anyway, removing those items on every computer' }) : null,
             link('Stop', () => act('syncstop'), { k: 'syncstop', aria: 'Stop syncing memory' })] : link('Set up', () => act('syncsetup'), { k: 'syncsetup', aria: 'Set up memory sync' })) : null),
+      group('Language & Personality', 'Output language for texts/files and Jarvis character tone.', null,
+        el('p', { className: 'sub', textContent: 'Text & file output language' }),
+        picks('Text & file output language', [['de', 'Deutsch (Standard)'], ['en', 'English'], ['ru', 'Русский'], ['auto', 'Auto (match user)']], state.outputLang ?? 'de', (x) => send({ type: 'panel_prefs', outputLang: x }), 'outputlang'),
+        el('p', { className: 'sub', textContent: 'Personality & behavior' }),
+        el('form', { className: 'inline', on: { submit: (e) => { e.preventDefault(); const v = e.target.querySelector('#sb-persona')?.value ?? ''; send({ type: 'panel_prefs', personality: v }); note('Saved.'); } } },
+          el('div', { className: 'field-row' },
+            el('span', { className: 'px field' }, el('input', { id: 'sb-persona', value: state.personality ?? '', maxlength: 400, placeholder: 'Britischer Butler mit sarkastischem Humor (Iron Man J.A.R.V.I.S.)' })),
+            el('button', { className: 'px btn primary', type: 'submit', textContent: 'Save' }),
+            btn('Reset', () => send({ type: 'panel_prefs', personality: '' }), { k: 'persona-reset' })))),
       // Help (it was on the About page): the setup guide, the logs and a diagnostics file to send.
       group('Help', null, null,
         el('div', { className: 'links' },

@@ -4,6 +4,9 @@
 # ./build.sh dev    debug binary only, faster
 set -euo pipefail
 cd "$(dirname "$0")"
+if command -v node >/dev/null 2>&1; then
+  node -e "import('./sidecar/repo-map.mjs').then(m => { const r = m.writeRepoMap('../..'); if (r.docSynced) console.log('[docs-sync]', r.docSynced.metaLine); })" || true
+fi
 rm -rf dist && mkdir -p dist
 cp ../desktop.html dist/
 cp -R ../jarvis ../onboarding ../panel dist/
@@ -45,4 +48,11 @@ if [ "$(uname)" = "Darwin" ] && [ -z "${APPLE_SIGNING_IDENTITY:-}" ]; then
 fi
 # ./build.sh release --target <triple> builds for one target (used by the release workflow).
 MODE="${1:-}"; [ $# -gt 0 ] && shift
-if [ "$MODE" = "dev" ]; then cargo build; else cargo tauri build ${TAURI_BUNDLES:+--bundles $TAURI_BUNDLES} "$@"; fi
+if [ "$MODE" = "dev" ]; then
+  cargo build
+  if [[ "$TRIPLE" == *-windows-* ]] && [ -f "target/debug/jarvis.exe" ]; then
+    powershell -NoProfile -ExecutionPolicy Bypass -File ../update-desktop-shortcut.ps1 >/dev/null 2>&1 || true
+  fi
+else
+  cargo tauri build ${TAURI_BUNDLES:+--bundles $TAURI_BUNDLES} "$@"
+fi

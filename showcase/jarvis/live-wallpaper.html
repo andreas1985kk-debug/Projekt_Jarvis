@@ -1,0 +1,608 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <title>Projekt Jarvis KI-Hub — Live-Wallpaper</title>
+  <style>
+    @font-face { font-family: "Doto"; src: url("../onboarding/fonts/doto.woff2") format("woff2"); font-weight: 100 900; font-display: block; }
+    @font-face { font-family: "Martian Mono"; src: url("../onboarding/fonts/martian-mono.woff2") format("woff2"); font-weight: 100 800; font-stretch: 75% 112.5%; font-display: block; }
+    :root {
+      --bg: #051214; --panel: #071a1c; --ink: #e8fffa; --ink-2: #b4d8d1; --ink-3: #8ab8b0;
+      --accent: #78ffe2; --accent-lo: #2dd4bf; --line: #1d4a48; --line-hi: #2f7c74; --ok: #22c55e;
+      --display: "Doto", ui-monospace, monospace;
+      --mono: "Martian Mono", ui-monospace, monospace;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; width: 100%; height: 100%; overflow: hidden;
+      background:
+        radial-gradient(circle at 50% 48%, rgba(40, 170, 150, 0.14) 0%, rgba(5, 18, 20, 0) 62%),
+        radial-gradient(circle at 50% 50%, rgba(80, 210, 190, 0.08) 0.9px, transparent 1.3px) 0 0 / 8px 8px,
+        var(--bg);
+      color: var(--ink); font: 400 12px/1.4 var(--mono); font-stretch: 87.5%;
+      user-select: none; -webkit-user-select: none;
+    }
+    canvas#neural-bg { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0.72; }
+    #jarvis-hud {
+      position: fixed; left: 28px; top: 28px; width: 356px;
+      border-radius: 8px; padding: 12px 14px;
+      background: rgba(7, 26, 28, 0.88);
+      border: 1px solid var(--line-hi);
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.56), inset 0 1px 0 rgba(120, 255, 226, 0.15);
+      backdrop-filter: blur(10px);
+      transition: left 380ms cubic-bezier(0.22, 1, 0.36, 1), top 380ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .hud-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+    .hud-brand { display: flex; align-items: center; gap: 9px; min-width: 0; }
+    .orb {
+      width: 20px; height: 20px; border-radius: 999px; flex-shrink: 0;
+      background: radial-gradient(circle at 35% 35%, #e8fffa 0%, var(--accent) 45%, #0e5c60 100%);
+      box-shadow: 0 0 14px rgba(120, 255, 226, 0.8);
+      animation: orbPulse 2.8s ease-in-out infinite;
+    }
+    .orb.listening { background: radial-gradient(circle at 35% 35%, #dcfce7 0%, #22c55e 55%, #15803d 100%); box-shadow: 0 0 20px rgba(34, 197, 94, 0.95); animation-duration: 1.1s; }
+    .orb.thinking { background: radial-gradient(circle at 35% 35%, #fef3c7 0%, #f59e0b 55%, #b45309 100%); box-shadow: 0 0 20px rgba(245, 158, 11, 0.95); animation-duration: 0.9s; }
+    .orb.speaking { background: radial-gradient(circle at 35% 35%, #e0f2fe 0%, #38bdf8 55%, #0369a1 100%); box-shadow: 0 0 22px rgba(56, 189, 248, 0.95); animation-duration: 0.8s; }
+    .orb.working, .orb.busy { background: radial-gradient(circle at 35% 35%, #ede9fe 0%, #a78bfa 55%, #6d28d9 100%); box-shadow: 0 0 20px rgba(167, 139, 250, 0.95); animation-duration: 1.2s; }
+    .orb.error { background: radial-gradient(circle at 35% 35%, #fee2e2 0%, #ef4444 55%, #991b1b 100%); box-shadow: 0 0 20px rgba(239, 68, 68, 0.95); }
+    @keyframes orbPulse { 0%, 100% { transform: scale(1); opacity: 0.9; } 50% { transform: scale(1.12); opacity: 1; } }
+    .title { font: 800 13px/1.1 var(--display); letter-spacing: 0.04em; color: var(--accent); white-space: nowrap; }
+    .badge { font-size: 9.5px; padding: 2px 7px; border-radius: 4px; border: 1px solid var(--line-hi); color: var(--accent); background: rgba(14, 92, 96, 0.25); white-space: nowrap; max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+    .status-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 5px 8px; border-radius: 4px; font-size: 11px; margin-bottom: 7px;
+      background: rgba(5, 18, 20, 0.72); border: 1px solid var(--line);
+    }
+    .dot-stat { color: var(--accent); font-size: 10px; white-space: nowrap; }
+    .quick-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin-bottom: 7px; }
+    .quick-btn {
+      appearance: none; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 3px;
+      padding: 6px 2px; border-radius: 5px; font: 700 10px/1.1 var(--mono); white-space: nowrap;
+      color: var(--ink); background: rgba(10, 34, 37, 0.9); border: 1px solid var(--line-hi);
+      transition: border-color 120ms, background 120ms, box-shadow 120ms;
+    }
+    .quick-btn:hover, .quick-btn.hover { border-color: var(--accent); background: rgba(16, 56, 54, 0.96); color: var(--accent); }
+    .quick-btn.on { border-color: #22c55e; background: rgba(20, 83, 45, 0.65); color: #bbf7d0; box-shadow: 0 0 12px rgba(34, 197, 94, 0.35); }
+    .quick-btn.live-on { border-color: #38bdf8; background: rgba(12, 74, 110, 0.72); color: #e0f2fe; box-shadow: 0 0 12px rgba(56, 189, 248, 0.4); }
+
+    /* Custom LED Skill-Profil Dropdown */
+    .wf-drop { position: relative; margin-bottom: 8px; }
+    .wf-trigger {
+      width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 7px 10px; border-radius: 5px; cursor: pointer;
+      background: rgba(11, 34, 37, 0.92); border: 1px solid var(--line-hi); color: var(--ink);
+      font: 500 11px/1.2 var(--mono); transition: border-color 120ms, box-shadow 120ms;
+    }
+    .wf-trigger:hover, .wf-trigger.hover { border-color: var(--accent); box-shadow: 0 0 14px rgba(120, 255, 226, 0.22); }
+    .wf-menu {
+      position: absolute; left: 0; right: 0; top: calc(100% + 5px); z-index: 50;
+      display: none; flex-direction: column; gap: 3px; padding: 5px;
+      border-radius: 6px; background: rgba(5, 18, 20, 0.97);
+      border: 1px solid var(--accent); box-shadow: 0 14px 32px rgba(0, 0, 0, 0.72);
+    }
+    .wf-drop.up .wf-menu { top: auto; bottom: calc(100% + 5px); }
+    .wf-drop.open .wf-menu { display: flex; }
+    .wf-opt {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 6px 8px; border-radius: 4px; cursor: pointer; text-align: left;
+      background: rgba(7, 26, 28, 0.65); border: 1px solid transparent; color: var(--ink);
+      font: 500 11px/1.25 var(--mono);
+    }
+    .wf-opt small { color: var(--ink-3); font-size: 10px; }
+    .wf-opt:hover, .wf-opt.hover { border-color: var(--accent); background: rgba(14, 92, 96, 0.45); color: var(--accent); }
+
+    /* 4 Extra-Fenster Direkt-Buttons (Konnektoren / Gehirn / Datenzugriffe / Kanban-Board) + Plugins */
+    .viz-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; margin-bottom: 6px; }
+    .viz-full { width: 100%; margin-bottom: 6px; }
+    .hud-conns { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 7px; align-items: center; }
+    .conn-pill {
+      appearance: none; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;
+      padding: 3px 6px; border-radius: 5px; font: 600 9.5px/1 var(--mono);
+      border: 1px solid rgba(100, 116, 139, 0.35); background: rgba(7, 26, 30, 0.72); color: #94a3b8;
+      opacity: 0.72; transition: border-color 120ms, background 120ms, transform 120ms, opacity 120ms, color 120ms;
+    }
+    .conn-pill.connected { opacity: 1; color: #dcfce7; border-color: rgba(34, 197, 94, 0.5); background: rgba(8, 38, 30, 0.88); }
+    .conn-pill.active { opacity: 1; color: #f0fdfa; background: rgba(14, 48, 48, 0.95); box-shadow: 0 0 12px rgba(120, 255, 226, 0.35); }
+    .conn-pill.idle-ico svg { filter: grayscale(1) opacity(0.65); }
+    .conn-pill:hover, .conn-pill.hover { opacity: 1; color: var(--ink); border-color: var(--accent); background: rgba(16, 56, 54, 0.96); transform: translateY(-1px); }
+    .conn-dot { width: 6px; height: 6px; border-radius: 999px; flex: none; }
+    .conn-dot.green { background: #22c55e; box-shadow: 0 0 6px #22c55e; }
+    .conn-dot.yellow { background: #f59e0b; box-shadow: 0 0 6px #f59e0b; }
+    .conn-dot.red { background: #ef4444; box-shadow: 0 0 6px #ef4444; }
+    .conn-dot.gray { background: #64748b; }
+    .hud-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; padding-top: 5px; border-top: 1px solid rgba(45, 212, 191, 0.14); }
+    .gear-btn {
+      appearance: none; cursor: pointer; width: 26px; height: 24px; border-radius: 5px; flex: none;
+      display: grid; place-items: center; font-size: 13px;
+      border: 1px solid rgba(120, 255, 226, 0.3); background: rgba(9, 34, 38, 0.92); color: var(--accent);
+      transition: border-color 140ms, background 140ms, transform 160ms;
+    }
+    .gear-btn:hover, .gear-btn.hover { border-color: var(--accent); background: rgba(20, 74, 70, 0.95); transform: rotate(22deg); }
+    .viz-btn {
+      padding: 6px 4px; border-radius: 4px; cursor: pointer; text-align: center;
+      font: 600 10.5px/1.2 var(--mono); color: var(--ink-2);
+      background: rgba(5, 18, 20, 0.78); border: 1px solid var(--line);
+      transition: border-color 120ms, color 120ms, background 120ms;
+    }
+    .viz-btn:hover, .viz-btn.hover { border-color: var(--accent); color: var(--accent); background: rgba(14, 92, 96, 0.35); }
+    .wf-foot { display: flex; justify-content: space-between; font-size: 10px; color: var(--ink-3); }
+    /* Oben rechts direkt im Live-Hintergrund (nicht im HUD-Kasten): aufklappbare Shortcut-Liste */
+    #sc-box {
+      position: fixed; right: 24px; top: 22px; z-index: 20;
+      display: flex; flex-direction: column; align-items: flex-end; gap: 6px;
+    }
+    #sc-trigger {
+      appearance: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+      padding: 6px 11px; border-radius: 7px; font: 700 10.5px/1.1 var(--mono);
+      color: var(--accent); background: rgba(7, 26, 28, 0.86); border: 1px solid var(--line-hi);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.48); backdrop-filter: blur(8px);
+      transition: border-color 120ms, background 120ms;
+    }
+    #sc-trigger:hover, #sc-trigger.hover { border-color: var(--accent); background: rgba(16, 56, 54, 0.95); }
+    #sc-drawer {
+      display: none; min-width: 268px; max-width: 320px; padding: 10px 12px; border-radius: 8px;
+      background: rgba(5, 18, 20, 0.94); border: 1px solid var(--accent);
+      box-shadow: 0 16px 38px rgba(0, 0, 0, 0.65); backdrop-filter: blur(10px);
+    }
+    #sc-box.open #sc-drawer { display: block; }
+    .sc-title { font: 700 10.5px/1.2 var(--mono); color: var(--accent); margin-bottom: 7px; letter-spacing: 0.04em; text-transform: uppercase; }
+    .sc-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 0; border-top: 1px dashed rgba(45, 212, 191, 0.14); font-size: 10.5px; }
+    .sc-row:first-of-type { border-top: 0; padding-top: 0; }
+    .sc-desc { color: var(--ink-2); }
+    .sc-key { font: 700 10px/1.1 var(--mono); color: var(--accent); background: rgba(14, 92, 96, 0.35); border: 1px solid var(--line-hi); border-radius: 4px; padding: 2px 6px; white-space: nowrap; }
+  </style>
+</head>
+<body>
+  <canvas id="neural-bg" aria-hidden="true"></canvas>
+  <aside id="sc-box" aria-label="Live-Hintergrund Shortcuts">
+    <button id="sc-trigger" class="hot-target" type="button" data-wf="__sc_toggle__" title="Tastenkürzel anzeigen/verstecken">⌨ Shortcuts ▾</button>
+    <div id="sc-drawer" role="region" aria-label="Aktive Tastenkürzel">
+      <div class="sc-title">Jarvis Tastenkürzel</div>
+      <div id="sc-list"></div>
+    </div>
+  </aside>
+  <aside id="jarvis-hud" aria-label="Jarvis Desktop Live-HUD">
+    <div class="hud-top">
+      <div class="hud-brand">
+        <div id="hud-orb" class="orb"></div>
+        <div>
+          <div id="hud-name" class="title">J.A.R.V.I.S. LIVE</div>
+          <div id="hud-persona" style="font-size:10px;color:var(--ink-3);">Bereit · Win+D fest</div>
+        </div>
+      </div>
+      <button id="hud-model" type="button" class="badge hot-target" data-wf="open_model" style="cursor:pointer" title="KI-Modell wechseln">Gemini 2.5 Flash</button>
+    </div>
+
+    <div class="status-row">
+      <span id="agent-text">Bereit · 0 Icon-Konflikte</span>
+      <span id="agent-code" class="dot-stat">OK</span>
+    </div>
+
+    <div class="quick-row" aria-label="Schnellstart Chat, Mikrofon, Sehen und Live">
+      <button id="btn-hud-chat" class="quick-btn hot-target" type="button" data-wf="open_chat" title="Chatfenster öffnen (Strg+Umschalt)">💬 Chat</button>
+      <button id="btn-hud-mic" class="quick-btn hot-target" type="button" data-wf="toggle_mic" title="Mikrofon starten/stoppen (Strg+Alt)">🎙 Mikro</button>
+      <button id="btn-hud-snap" class="quick-btn hot-target" type="button" data-wf="snap_area" title="Bildschirmbereich zeigen &amp; fragen">👁 Sehen</button>
+      <button id="btn-hud-live" class="quick-btn hot-target" type="button" data-wf="toggle_live" title="Gemini Live Sprachgespräch">● Live</button>
+    </div>
+
+    <div id="hud-conns" class="hud-conns" aria-label="Live Konnektoren"></div>
+
+    <div id="wf-drop" class="wf-drop">
+      <button id="wf-trigger" class="wf-trigger hot-target" type="button" data-wf="__wf_toggle__">
+        <span>⚡ 1-Klick Skill-Profil wählen</span>
+        <span style="color:var(--accent)">▾</span>
+      </button>
+      <div id="wf-menu" class="wf-menu">
+        <button class="wf-opt" type="button" data-wf="new_project"><span>+ Neues Projekt</span><small>Ordner &amp; Plan</small></button>
+        <button class="wf-opt" type="button" data-wf="research"><span>Recherchieren</span><small>Web &amp; Quellen</small></button>
+        <button class="wf-opt" type="button" data-wf="app"><span>App bauen</span><small>Code &amp; Tests</small></button>
+        <button class="wf-opt" type="button" data-wf="web"><span>Webseite</span><small>UI &amp; Responsive</small></button>
+        <button class="wf-opt" type="button" data-wf="plan"><span>Planen</span><small>Spec-Kit Flow</small></button>
+        <button class="wf-opt" type="button" data-wf="project_graph"><span>Projekt-Graph</span><small>Repo-Analyse</small></button>
+      </div>
+    </div>
+
+    <div class="viz-row" aria-label="3D Fenster öffnen">
+      <button class="viz-btn hot-target" type="button" data-wf="viz_connectors">◉ Konnektoren</button>
+      <button class="viz-btn hot-target" type="button" data-wf="viz_brain">◈ Gehirn</button>
+      <button class="viz-btn hot-target" type="button" data-wf="viz_data">▤ Datenzugriffe</button>
+      <button class="viz-btn hot-target" type="button" data-wf="command_center">▦ Kanban-Board</button>
+    </div>
+    <button class="viz-btn viz-full hot-target" type="button" data-wf="viz_plugins">❖ Plugins &amp; Skills</button>
+
+    <div class="wf-foot hud-foot">
+      <span id="hud-event">A2A Bus: Bereit</span>
+      <span style="display:inline-flex;align-items:center;gap:6px">
+        <span id="hud-clock">00:00</span>
+        <button class="gear-btn hot-target" type="button" data-wf="open_settings" title="Einstellungen öffnen" aria-label="Einstellungen öffnen">⚙</button>
+      </span>
+    </div>
+  </aside>
+
+  <script src="./wallpaper-layout.js"></script>
+  <script src="./brand-icons.js"></script>
+  <script src="./i18n.js"></script>
+  <script>
+    (() => {
+      const invoke = window.__TAURI_INTERNALS__?.invoke || window.__TAURI__?.core?.invoke;
+      const hud = document.getElementById('jarvis-hud');
+      const orb = document.getElementById('hud-orb');
+      const nameEl = document.getElementById('hud-name');
+      const personaEl = document.getElementById('hud-persona');
+      const modelEl = document.getElementById('hud-model');
+      const agentText = document.getElementById('agent-text');
+      const agentCode = document.getElementById('agent-code');
+      const micBtn = document.getElementById('btn-hud-mic');
+      const liveBtn = document.getElementById('btn-hud-live');
+      const connsEl = document.getElementById('hud-conns');
+      const eventEl = document.getElementById('hud-event');
+      const clockEl = document.getElementById('hud-clock');
+      const drop = document.getElementById('wf-drop');
+      const trigger = document.getElementById('wf-trigger');
+      const scBox = document.getElementById('sc-box');
+      const scTrigger = document.getElementById('sc-trigger');
+      const scList = document.getElementById('sc-list');
+      const B = window.JarvisBrands;
+
+      const PHASE_META = {
+        idle: { label: 'BEREIT', text: 'Bereit', color: '#78ffe2', speed: 0.32 },
+        listening: { label: 'HÖRT ZU', text: 'Hört zu…', color: '#22c55e', speed: 0.72 },
+        thinking: { label: 'DENKT NACH', text: 'Denkt nach…', color: '#f59e0b', speed: 1.05 },
+        speaking: { label: 'SPRICHT', text: 'Spricht…', color: '#38bdf8', speed: 0.85 },
+        working: { label: 'ARBEITET', text: 'Arbeitet…', color: '#a78bfa', speed: 1.2 },
+        error: { label: 'FEHLER', text: 'Limit / Fehler', color: '#ef4444', speed: 0.2 },
+      };
+
+      let lastPos = null, latestIcons = [], latestWorkArea = null, menuOpen = false, scOpen = false;
+      let hudPhase = 'idle', hudDetail = '', activeModel = 'Gemini 2.5 Flash', liveOpen = false, micBusy = false;
+      let latestShortcuts = [
+        { key: 'Strg + Alt', desc: 'Live-Gespräch / Mikrofon' },
+        { key: 'Strg + Umschalt', desc: 'Chatfenster (Tippen)' },
+        { key: 'Strg + Umschalt + A', desc: 'Sehen (Stift/Viereck)' },
+        { key: 'Strg + Umschalt + S', desc: 'Jarvis zeigen' },
+        { key: 'Esc', desc: 'Schließen / Stopp' },
+      ];
+      let latestConns = [
+        { id: 'chrome', label: 'Chrome', kind: 'browser', status: 'gray', active: false },
+        { id: 'filesystem', label: 'Apps & PC', kind: 'files', status: 'gray', active: false },
+        { id: 'ollama', label: 'Ollama', kind: 'local', status: 'gray', active: false },
+        { id: 'gemini', label: 'Gemini', kind: 'agent', status: 'gray', active: false },
+      ];
+
+      const updateClock = () => {
+        clockEl.textContent = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+      };
+      updateClock();
+      setInterval(updateClock, 15000);
+
+      function hotTargets() {
+        const fixed = [...document.querySelectorAll('.hot-target')];
+        return menuOpen ? [...fixed, ...document.querySelectorAll('.wf-opt')] : fixed;
+      }
+
+      function reportButtons() {
+        if (!invoke) return;
+        const buttons = hotTargets().map((b) => {
+          const r = b.getBoundingClientRect();
+          return { id: b.dataset.wf, x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) };
+        });
+        invoke('set_wallpaper_buttons', { buttons }).catch(() => {});
+      }
+
+      function renderConnectors(list) {
+        if (!connsEl) return;
+        const items = Array.isArray(list) && list.length ? list : latestConns;
+        const chips = items.slice(0, 10).map((c) => {
+          const isAct = !!c.active;
+          const meta = B?.metaOf(c.id, c.kind) || { color: '#2dd4bf' };
+          const st = c.status || (isAct ? 'green' : 'gray');
+          const isUp = st === 'green';
+          const ico = B ? B.iconSvg(c.id, 12, c.kind) : '';
+          const escLbl = B ? B.esc(c.label || c.id) : String(c.label || c.id);
+          const wf = (c.kind === 'local' || c.kind === 'agent') ? 'open_model' : c.kind === 'skill' ? 'viz_plugins' : 'viz_connectors';
+          const cls = `conn-pill hot-target${isAct ? ' active' : isUp ? ' connected' : ' idle-ico'}`;
+          const sty = isAct ? `style="border-color:${meta.color}"` : '';
+          const stateTxt = isAct ? 'Aktiv' : isUp ? 'Verbunden' : st === 'yellow' ? 'Anmeldung nötig' : st === 'red' ? 'Fehler' : 'Getrennt';
+          return `<button type="button" class="${cls}" data-wf="${wf}" ${sty} title="${escLbl} (${stateTxt})">${ico}<span>${escLbl}</span><span class="conn-dot ${st}"></span></button>`;
+        }).join('');
+        connsEl.innerHTML = `${chips}<button type="button" class="conn-pill hot-target" data-wf="add_connector" title="Neuen Konnektor hinzufügen" style="border-style:dashed;color:var(--accent);opacity:1">+ Neu</button>`;
+      }
+
+      function renderShortcuts(list) {
+        if (!scList) return;
+        const items = Array.isArray(list) && list.length ? list : latestShortcuts;
+        scList.innerHTML = items.map((s) => `<div class="sc-row"><span class="sc-desc">${B ? B.esc(s.desc) : s.desc}</span><span class="sc-key">${B ? B.esc(s.key) : s.key}</span></div>`).join('');
+      }
+
+      function setMenuOpen(on) {
+        menuOpen = !!on;
+        drop.classList.toggle('open', menuOpen);
+        drop.classList.toggle('up', (lastPos?.y ?? 0) > window.innerHeight * 0.45);
+        setTimeout(reportButtons, 30);
+      }
+
+      function setScOpen(on) {
+        scOpen = !!on;
+        if (scBox) scBox.classList.toggle('open', scOpen);
+        if (scTrigger) scTrigger.textContent = scOpen ? '⌨ Shortcuts ▴' : '⌨ Shortcuts ▾';
+        setTimeout(reportButtons, 30);
+      }
+
+      window.__wallpaperToggleMenu = () => setMenuOpen(!menuOpen);
+      window.__wallpaperCloseMenu = () => { setMenuOpen(false); setScOpen(false); };
+      window.__wallpaperToggleShortcuts = () => setScOpen(!scOpen);
+
+      function relayout() {
+        const work = latestWorkArea || { x: 0, y: 0, w: window.innerWidth, h: window.innerHeight };
+        const hudSize = { w: hud.offsetWidth || 356, h: hud.offsetHeight || 295 };
+        const slot = window.JarvisWallpaperLayout.placeHudInFreeZone(latestIcons, work, hudSize, lastPos);
+        lastPos = slot;
+        hud.style.left = `${slot.x}px`;
+        hud.style.top = `${slot.y}px`;
+        if (scBox) {
+          const topRightClear = Math.max(22, work.y + 20);
+          scBox.style.top = `${topRightClear}px`;
+          scBox.style.right = `${Math.max(24, window.innerWidth - (work.x + work.w) + 24)}px`;
+        }
+        drop.classList.toggle('up', slot.y > window.innerHeight * 0.45);
+        const pm = PHASE_META[hudPhase] || PHASE_META.idle;
+        orb.className = `orb${hudPhase === 'idle' ? '' : ` ${hudPhase}`}`;
+        const statusStr = hudDetail || pm.text;
+        personaEl.textContent = `${pm.text} · Win+D fest`;
+        agentText.textContent = `${statusStr} · ${latestIcons.length ? `${latestIcons.length} Icons umgangen` : 'Desktop frei'}`;
+        agentCode.textContent = slot.hits === 0 ? '0 KOLL.' : `${slot.hits} KONFL.`;
+        modelEl.textContent = activeModel || 'Kein Modell';
+        micBtn.classList.toggle('on', !!micBusy);
+        micBtn.textContent = micBusy ? '🎙 Hört zu' : '🎙 Mikro';
+        liveBtn.classList.toggle('live-on', !!liveOpen);
+        liveBtn.textContent = liveOpen ? '● Live aktiv' : '● Live';
+        setTimeout(reportButtons, 240);
+      }
+
+      window.__wallpaperState = (msg = {}) => {
+        if (Array.isArray(msg.icons)) latestIcons = msg.icons;
+        if (msg.workArea) latestWorkArea = msg.workArea;
+        if (msg.name) nameEl.textContent = `${String(msg.name).toUpperCase()} LIVE`;
+        if (typeof msg.modelName === 'string' && msg.modelName.trim()) activeModel = msg.modelName.trim();
+        if (typeof msg.liveOpen === 'boolean') liveOpen = msg.liveOpen;
+        if (typeof msg.micBusy === 'boolean') micBusy = msg.micBusy;
+        if (typeof msg.hudState === 'string' && PHASE_META[msg.hudState]) hudPhase = msg.hudState;
+        else if (typeof msg.busy === 'boolean') hudPhase = msg.busy ? 'working' : 'idle';
+        if (typeof msg.hudDetail === 'string') hudDetail = msg.hudDetail.trim();
+        if (Array.isArray(msg.shortcuts) && msg.shortcuts.length) { latestShortcuts = msg.shortcuts; renderShortcuts(latestShortcuts); }
+        if (Array.isArray(msg.connectors) && msg.connectors.length) { latestConns = msg.connectors; renderConnectors(latestConns); }
+        relayout();
+      };
+
+      window.__wallpaperEvent = (ev, payload = {}) => {
+        if (ev === 'task.dispatched') eventEl.textContent = `Start: ${payload.cardId || payload.agentId || 'Task'}`;
+        else if (ev === 'task.finished') eventEl.textContent = `Erledigt: ${payload.cardId || 'Team'}`;
+        else if (ev === 'task.handoff') eventEl.textContent = `Übergabe: ${payload.fromAgent || '?'} → ${payload.toAgent || '?'}`;
+        else if (ev) eventEl.textContent = `A2A: ${ev}`;
+      };
+
+      window.__wallpaperHover = (x, y) => {
+        for (const b of hotTargets()) {
+          const r = b.getBoundingClientRect();
+          b.classList.toggle('hover', x >= r.left && x <= r.right && y >= r.top && y <= r.bottom);
+        }
+      };
+
+      if (scTrigger) scTrigger.addEventListener('click', (e) => { e.stopPropagation(); setScOpen(!scOpen); });
+      hud.addEventListener('click', (e) => {
+        const btn = e.target.closest?.('[data-wf]');
+        if (!btn) return;
+        e.stopPropagation();
+        if (btn === trigger) return setMenuOpen(!menuOpen);
+        setMenuOpen(false);
+        if (invoke) invoke('sidecar_send', { msg: { type: 'workflow_run', id: btn.dataset.wf, via: 'wallpaper' } }).catch(() => {});
+      });
+      document.addEventListener('click', () => { setMenuOpen(false); setScOpen(false); });
+      renderShortcuts(latestShortcuts);
+      renderConnectors(latestConns);
+
+      const cv = document.getElementById('neural-bg');
+      const ctx = cv.getContext('2d');
+      let t = 0;
+      const sparks = Array.from({ length: 34 }, (_, i) => ({
+        ang: (i * 2.39996),
+        rad: 75 + ((i * 37) % 245),
+        spd: (0.28 + ((i * 19) % 10) * 0.06) * (i % 2 === 0 ? 1 : -1),
+        sz: 1.3 + (i % 3) * 0.7,
+        phase: i * 0.71,
+      }));
+      const resize = () => { cv.width = window.innerWidth; cv.height = window.innerHeight; relayout(); };
+      window.addEventListener('resize', resize);
+      function draw() {
+        const pm = PHASE_META[hudPhase] || PHASE_META.idle;
+        const intense = hudPhase === 'thinking' || hudPhase === 'working';
+        const vocal = hudPhase === 'listening' || hudPhase === 'speaking';
+        t += 0.015 * (intense ? pm.speed * 1.45 : pm.speed);
+        const w = cv.width, h = cv.height, cx = w * 0.5, cy = h * 0.48;
+        ctx.clearRect(0, 0, w, h);
+
+        // 1. Lebendiges Synapsen-Partikelfeld im Hintergrund
+        const pts = sparks.map((sp) => {
+          const a = sp.ang + t * sp.spd * (intense ? 0.52 : 0.22);
+          const r = sp.rad + Math.sin(t * 2.4 + sp.phase) * (intense ? 18 : 6);
+          return { x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r, sz: sp.sz, phase: sp.phase };
+        });
+        for (let i = 0; i < pts.length; i++) {
+          const a = pts[i];
+          for (let j = i + 1; j < Math.min(pts.length, i + 6); j++) {
+            const b = pts[j];
+            const dist = Math.hypot(a.x - b.x, a.y - b.y);
+            if (dist > 145) continue;
+            ctx.save();
+            ctx.strokeStyle = intense ? pm.color : '#2dd4bf';
+            ctx.globalAlpha = (1 - dist / 145) * (intense ? 0.34 : 0.12);
+            ctx.lineWidth = intense ? 1.25 : 0.75;
+            ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+            ctx.restore();
+          }
+          ctx.save();
+          ctx.fillStyle = intense && Math.sin(t * 7 + a.phase) > 0.3 ? '#ffffff' : pm.color;
+          ctx.globalAlpha = intense ? 0.72 : 0.32;
+          ctx.beginPath(); ctx.arc(a.x, a.y, a.sz * (intense ? 1.35 : 1), 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        }
+
+        // 2. Radar-Scanner-Kegel im Thinking/Working-Modus
+        if (intense) {
+          const sweep = t * 2.1;
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(sweep);
+          const rg = ctx.createRadialGradient(0, 0, 42, 0, 0, 265);
+          rg.addColorStop(0, `${pm.color}44`);
+          rg.addColorStop(0.6, `${pm.color}18`);
+          rg.addColorStop(1, 'transparent');
+          ctx.fillStyle = rg;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.arc(0, 0, 265, -0.48, 0.48);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // 3. Radiale Equalizer-Balken bei Denken, Hören & Sprechen
+        if (hudPhase !== 'idle') {
+          const bars = 28;
+          ctx.save();
+          ctx.translate(cx, cy);
+          for (let b = 0; b < bars; b++) {
+            const ang = (b * Math.PI * 2) / bars + t * (intense ? 0.8 : 0.25);
+            const amp = vocal
+              ? 8 + Math.abs(Math.sin(t * 7.5 + b * 0.75)) * 18
+              : 6 + Math.abs(Math.sin(t * 5.2 + b * 1.1)) * 14;
+            const r0 = 72;
+            ctx.strokeStyle = b % 2 === 0 ? pm.color : '#78ffe2';
+            ctx.globalAlpha = intense || vocal ? 0.62 : 0.26;
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(ang) * r0, Math.sin(ang) * r0);
+            ctx.lineTo(Math.cos(ang) * (r0 + amp), Math.sin(ang) * (r0 + amp));
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        // 4. Gegendrehende Arc-Reactor Segmente & Orbit-Ringe
+        [108, 178, 252].forEach((r, idx) => {
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(t * (idx % 2 === 0 ? 1.15 : -0.85));
+          ctx.strokeStyle = idx === 0 ? pm.color : idx === 1 && intense ? pm.color : 'rgba(120, 255, 226, 0.26)';
+          ctx.globalAlpha = idx === 0 ? (hudPhase === 'idle' ? 0.28 : 0.82) : (intense ? 0.45 : 0.24);
+          ctx.lineWidth = idx === 0 && hudPhase !== 'idle' ? 2.4 : 1.25;
+          ctx.setLineDash(idx === 0 && intense ? [28, 10, 8, 10] : idx === 1 ? [14, 12] : [22, 18]);
+          ctx.beginPath();
+          const pulse = vocal ? Math.sin(t * 6 + idx) * 7 : Math.sin(t * 2.8 + idx) * (intense ? 5 : 2.5);
+          ctx.arc(0, 0, r + pulse, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        });
+
+        // 5. Doppelte Schockwellen beim Nachdenken / Arbeiten
+        if (hudPhase !== 'idle') {
+          [0, 0.5].forEach((off) => {
+            const prog = ((t * (intense ? 0.85 : 0.55) + off) % 1);
+            const waveR = 36 + prog * 96;
+            ctx.save();
+            ctx.strokeStyle = pm.color;
+            ctx.globalAlpha = Math.max(0, 0.62 * (1 - prog));
+            ctx.lineWidth = 2.2 * (1 - prog * 0.5);
+            ctx.beginPath(); ctx.arc(cx, cy, waveR, 0, Math.PI * 2); ctx.stroke();
+            ctx.restore();
+          });
+        }
+
+        // Zentrum: Status + aktives KI-Modell
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.font = '700 11px "Martian Mono", monospace';
+        ctx.fillStyle = pm.color;
+        ctx.globalAlpha = hudPhase === 'idle' ? 0.62 : 0.98;
+        ctx.fillText(`JARVIS KERN · ${pm.label}`, cx, cy - 2);
+        ctx.font = '500 9.5px "Martian Mono", monospace';
+        ctx.fillStyle = '#b4d8d1';
+        ctx.globalAlpha = 0.78;
+        ctx.fillText(hudDetail ? `${activeModel} · ${hudDetail}` : activeModel, cx, cy + 14);
+        ctx.restore();
+
+        // 6. Ökosystem-Knoten auf dem Orbit (Verbundene bleiben farbig/grün, Aktive feuern Energiepakete)
+        const ring = latestConns.slice(0, 10);
+        ring.forEach((cn, i) => {
+          const ang = -t * 0.22 + (i * Math.PI * 2) / Math.max(1, ring.length);
+          const nx = cx + Math.cos(ang) * 184, ny = cy + Math.sin(ang) * 184;
+          const isAct = !!cn.active;
+          const isUp = cn.status === 'green';
+          const meta = B?.metaOf(cn.id, cn.kind) || { color: '#2dd4bf' };
+          const col = isAct || isUp ? meta.color : cn.status === 'red' ? '#ef4444' : cn.status === 'yellow' ? '#f59e0b' : '#64748b';
+
+          ctx.save();
+          if (isAct) {
+            const g = ctx.createLinearGradient(cx, cy, nx, ny);
+            g.addColorStop(0, pm.color);
+            g.addColorStop(1, meta.color);
+            ctx.strokeStyle = g;
+            ctx.lineWidth = 2.3;
+            ctx.globalAlpha = 0.88;
+            ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(nx, ny); ctx.stroke();
+
+            // Schnelles Energiepaket entlang des Strahls
+            const p = (t * 1.15 + i * 0.17) % 1;
+            const px = cx + (nx - cx) * p, py = cy + (ny - cy) * p;
+            ctx.beginPath(); ctx.arc(px, py, 3.4, 0, Math.PI * 2);
+            ctx.fillStyle = '#ffffff'; ctx.globalAlpha = 0.96; ctx.fill();
+
+            // Zielring um aktiven Knoten
+            ctx.strokeStyle = meta.color; ctx.lineWidth = 1.4; ctx.globalAlpha = 0.75;
+            ctx.setLineDash([5, 4]);
+            ctx.beginPath(); ctx.arc(nx, ny, 14, t * 2, t * 2 + Math.PI * 2); ctx.stroke();
+            ctx.setLineDash([]);
+
+            ctx.beginPath(); ctx.arc(nx, ny, 15, 0, Math.PI * 2);
+            ctx.fillStyle = meta.color; ctx.globalAlpha = 0.24; ctx.fill();
+            ctx.beginPath(); ctx.arc(nx, ny, 7.4, 0, Math.PI * 2);
+            ctx.fillStyle = meta.color; ctx.globalAlpha = 1; ctx.fill();
+            ctx.lineWidth = 1.6; ctx.strokeStyle = '#ffffff'; ctx.stroke();
+          } else if (isUp) {
+            ctx.strokeStyle = col;
+            ctx.globalAlpha = intense ? 0.34 : 0.16;
+            ctx.lineWidth = 1;
+            ctx.setLineDash([4, 6]);
+            ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(nx, ny); ctx.stroke();
+            ctx.setLineDash([]);
+            if (intense) {
+              const p = (t * 0.75 + i * 0.23) % 1;
+              ctx.beginPath(); ctx.arc(cx + (nx - cx) * p, cy + (ny - cy) * p, 2, 0, Math.PI * 2);
+              ctx.fillStyle = pm.color; ctx.globalAlpha = 0.65; ctx.fill();
+            }
+            ctx.beginPath(); ctx.arc(nx, ny, 10.5, 0, Math.PI * 2);
+            ctx.fillStyle = col; ctx.globalAlpha = 0.14; ctx.fill();
+            ctx.beginPath(); ctx.arc(nx, ny, 5.6, 0, Math.PI * 2);
+            ctx.fillStyle = col; ctx.globalAlpha = 0.92; ctx.fill();
+            ctx.lineWidth = 1.2; ctx.strokeStyle = '#22c55e'; ctx.stroke();
+          } else {
+            ctx.beginPath(); ctx.arc(nx, ny, 4.5, 0, Math.PI * 2);
+            ctx.fillStyle = col; ctx.globalAlpha = 0.36; ctx.fill();
+          }
+
+          ctx.font = isAct ? '700 10px "Martian Mono", monospace' : isUp ? '600 9.5px "Martian Mono", monospace' : '500 9.5px "Martian Mono", monospace';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = isAct || isUp ? col : '#64748b';
+          ctx.globalAlpha = isAct ? 1 : isUp ? 0.88 : 0.45;
+          ctx.fillText(cn.label || cn.id, nx, ny + 18);
+          ctx.restore();
+        });
+
+        requestAnimationFrame(draw);
+      }
+      resize();
+      draw();
+    })();
+  </script>
+</body>
+</html>

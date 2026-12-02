@@ -1,13 +1,13 @@
 # Jarvis one-line installer for Windows 10 and 11 (stock Windows PowerShell 5.1 and the built-in curl.exe).
 #
-#   curl.exe -fsSL https://raw.githubusercontent.com/EricTechPro/jarvis/main/get.ps1 | powershell -NoProfile -ExecutionPolicy Bypass -Command -
+#   curl.exe -fsSL https://raw.githubusercontent.com/andreas1985kk-debug/Projekt_Jarvis/main/get.ps1 | powershell -NoProfile -ExecutionPolicy Bypass -Command -
 #
 # Downloads the latest release's installer, runs it silently (per user, no admin prompt) and opens Jarvis.
 # Use curl.exe, not curl: in Windows PowerShell 5.1, curl is an alias for Invoke-WebRequest.
 #
 # Environment:
 #   JARVIS_VERSION   install that release (for example v0.2.0) instead of the latest
-#   JARVIS_REPO      GitHub owner/repo to download from (default EricTechPro/jarvis)
+#   JARVIS_REPO      GitHub owner/repo to download from (default andreas1985kk-debug/Projekt_Jarvis)
 #   JARVIS_URL       exact installer URL to use instead
 #   JARVIS_NO_OPEN   set to 1 to install without starting Jarvis
 #
@@ -21,7 +21,7 @@
 
   # Keep in step with the "Attach to a draft release" step in .github/workflows/release.yml.
   $name = 'Jarvis-windows-x64-setup.exe'
-  $repo = if ($env:JARVIS_REPO) { $env:JARVIS_REPO } else { 'EricTechPro/jarvis' }
+  $repo = if ($env:JARVIS_REPO) { $env:JARVIS_REPO } else { 'andreas1985kk-debug/Projekt_Jarvis' }
   $url = $env:JARVIS_URL
   if (-not $url) {
     if ($env:JARVIS_VERSION) { $url = "https://github.com/$repo/releases/download/$($env:JARVIS_VERSION)/$name" }
@@ -51,7 +51,8 @@
     if (-not (Test-Path $setup) -or (Get-Item $setup).Length -lt 1MB) { throw "download failed: $url" }
 
     # Close a running copy so the installer can replace it (roamies: its program name before the rename).
-    $dirs = @((Join-Path $env:LOCALAPPDATA 'Jarvis'), (Join-Path $env:ProgramFiles 'Jarvis'))
+    # The installer's folder is the productName in tauri.conf.json; 'Jarvis' is where installs before the rename live.
+    $dirs = foreach ($n in 'Projekt Jarvis KI-Hub', 'Jarvis') { (Join-Path $env:LOCALAPPDATA $n), (Join-Path $env:ProgramFiles $n) }
     Get-Process -Name jarvis, roamies -ErrorAction SilentlyContinue | Where-Object {
       $p = $_.Path; $p -and ($dirs | Where-Object { $p.StartsWith($_, [StringComparison]::OrdinalIgnoreCase) })
     } | Stop-Process -Force -ErrorAction SilentlyContinue

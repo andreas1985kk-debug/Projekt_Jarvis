@@ -278,15 +278,19 @@ export function desktopDir(home, { platform = process.platform, env = process.en
   } catch { dir = ''; }
   return dir && !dir.includes('%') && p.isAbsolute(dir) ? p.normalize(dir) : plain;
 }
+/** Makes (or fills in) a second brain at `root` inside `home`: keeps folders/files already there and adds missing ones. */
+export function makeBrainAt(root, home, opts) {
+  const chk = checkLocation(root, home);
+  if (!chk.ok) return { ok: false, why: chk.why };
+  const found = detectLocations(chk.dir), l = { root: chk.dir };
+  for (const k of SUBS) l[k] = found[k] || pathOf(opts?.platform).join(chk.dir, LOC[k].name);
+  return createBrain(l, home);
+}
 /** Where the setup guide's default one goes: <Desktop>/<name> (desktopDir, brainName). */
 export const desktopBrainDir = (home, name = 'Second Brain', opts) => pathOf(opts?.platform).join(desktopDir(home, opts), name);
 /** Makes (or fills in) <Desktop>/<name>: when it's already there, the locations found in it by name are kept
  *  and only the missing folders and starter files are added, never over a file. → createBrain's result. */
-export function makeDesktopBrain(home, name, opts) {
-  const root = desktopBrainDir(home, name, opts), found = detectLocations(root), l = { root };
-  for (const k of SUBS) l[k] = found[k] || path.join(root, LOC[k].name);
-  return createBrain(l, home);
-}
+export const makeDesktopBrain = (home, name, opts) => makeBrainAt(desktopBrainDir(home, name, opts), home, opts);
 
 // ---------- what it holds, for the prompt ----------
 // The folders and key files, from the locations in use: each folder's role, then the files known to matter.
@@ -358,4 +362,33 @@ Its own rules, from ${rules.file} (the user wrote these for agents working in th
 <second-brain-rules>
 ${text}
 </second-brain-rules>` : ''}`;
+}
+
+/** Persist a research summary & media files atomically under `_research/<YYYY-MM-DD>-<topic>/` (`T032`). */
+export function saveResearchBundle({ researchRoot, date = new Date().toISOString().slice(0, 10), topic = 'research', noteMarkdown = '', mediaFiles = [] } = {}) {
+  const slug = String(topic || 'research').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48) || 'research';
+  const folder = path.join(researchRoot, `${date}-${slug}`);
+  mkdirSync(folder, { recursive: true });
+  const notePath = path.join(folder, 'note.md');
+  writeFileSync(notePath, String(noteMarkdown), 'utf8');
+  const mediaPaths = [];
+  for (const m of mediaFiles) {
+    if (!m?.name || m.data == null) continue;
+    const out = path.join(folder, path.basename(String(m.name)));
+    writeFileSync(out, m.data);
+    mediaPaths.push(out);
+  }
+  return { folder, notePath, mediaPaths };
+}
+
+/** Read compact excerpts from `_context` markdown notes for offline Circuit-Breaker fallback. */
+export function readContextNotes(contextDir, query = '', maxFiles = 5) {
+  if (!contextDir || !existsSync(contextDir)) return [];
+  const words = String(query).toLowerCase().split(/\s+/).filter(Boolean);
+  const files = readdirSync(contextDir).filter((f) => f.endsWith('.md')).sort();
+  return files.slice(0, maxFiles).map((file) => {
+    const raw = readFileSync(path.join(contextDir, file), 'utf8');
+    const hit = !words.length || words.some((w) => raw.toLowerCase().includes(w));
+    return { file, hit, excerpt: raw.slice(0, 400).trim() };
+  });
 }

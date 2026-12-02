@@ -86,4 +86,42 @@ assert.ok(bubbles.filter((b) => b.kind === 'listen').every((b) => b.closed), 'ha
   assert.deepEqual(sent().at(-1), { type: 'menu', id: 'stop', via: 'esc' });
   assert.ok(!sent().slice(-1).some((m) => m.type === 'live_hangup'));
 }
+
+{ // Live stays visible between turns & seamlessly re-appears when moving to a second monitor (__jarvisMoved).
+  const workCalls = [];
+  let shownOnMove = 0;
+  let flushTimer = null;
+  const ctx2 = {
+    window: {
+      __TAURI__: { core: { invoke: () => Promise.resolve(true) } },
+      Jarvis: { ptr: () => false, tiles: [{ creature: { agent: {
+        ...agent,
+        working: (v) => workCalls.push(v),
+        show: () => { shownOnMove++; return true; },
+      } } }] },
+    },
+    navigator: { platform: 'Win32' }, performance, Math, JSON, Promise, Set, Map, Array, Object, String, Number, RegExp, Date,
+    document: { createElement: el, addEventListener: noop, body: el(), hidden: false },
+    addEventListener: noop, dispatchEvent: noop, Event: function () {},
+    setTimeout: (fn) => { flushTimer = fn; return 1; }, clearTimeout: noop, clearInterval: noop, setInterval: () => 0,
+    matchMedia: () => ({ matches: false, addEventListener: noop }), requestAnimationFrame: noop, innerWidth: 1920, innerHeight: 1080,
+  };
+  ctx2.Jarvis = ctx2.window.Jarvis;
+  vm.runInNewContext(fs.readFileSync(new URL('../../../jarvis/host.js', import.meta.url), 'utf8'), ctx2);
+  const h2 = ctx2.window.__jarvisHost;
+  h2({ kind: 'live', state: 'connecting', hint: 'Live · Connecting…' });
+  h2({ kind: 'live', state: 'listening', hint: 'Live · Listening…' });
+  h2({ kind: 'live', turn: true });
+  h2({ kind: 'agent', e: { type: 'start' } });
+  h2({ kind: 'agent', e: { type: 'done' } });
+  assert.equal(workCalls.at(-1), true, 'agent stays active (no 1.5s auto-hide) between turns while Live is open');
+  h2({ kind: 'live', state: 'listening', hint: 'Live · Listening…' });
+  ctx2.window.__jarvisMoved();
+  assert.equal(typeof flushTimer, 'function');
+  flushTimer();
+  assert.equal(shownOnMove >= 1, true, 'moving to second monitor re-shows Live orb on the new screen');
+  assert.equal(workCalls.at(-1), true, 'Live keeps working(true) after crossing screens');
+  h2({ kind: 'live', state: 'closed' });
+  assert.equal(workCalls.at(-1), false, 'closing Live releases working()');
+}
 console.log('host live tests: passed');

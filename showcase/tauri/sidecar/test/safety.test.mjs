@@ -104,8 +104,8 @@ cases('url', checkUrl, [
 
 assert.equal(failures.length, 0, `\n${failures.join('\n')}`);
 
-for (const y of ['y', 'yes', 'Yes please', 'yeah', 'ok', 'go ahead', 'do it']) assert.ok(isYes(y), `"${y}" is a yes`);
-for (const n of ['no', 'nope', '', 'wait', 'why', 'cancel', 'nah', null]) assert.ok(!isYes(n), `"${n}" is not a yes`);
+for (const y of ['y', 'yes', 'Yes please', 'yeah', 'ok', 'go ahead', 'do it', 'ja', 'Ja bitte', 'erlauben', 'einverstanden']) assert.ok(isYes(y), `"${y}" is a yes`);
+for (const n of ['no', 'nope', 'nein', '', 'wait', 'why', 'cancel', 'nah', null]) assert.ok(!isYes(n), `"${n}" is not a yes`);
 
 assert.deepEqual(splitCommand('a | b && c; d').map((p) => [p.text, !!p.pipeIn]), [['a', false], ['b', true], ['c', false], ['d', false]]);
 assert.deepEqual(splitCommand('echo "a | b"').map((p) => p.text), ['echo "a | b"'], 'quoted pipes are text');
@@ -538,7 +538,9 @@ console.log('safety loophole tests: passed');
     const H = nodePath.join(T, 'home'), B = nodePath.join(H, 'Brain'), RAW = nodePath.join(B, '_raw');
     fs.mkdirSync(nodePath.join(RAW, 'calls'), { recursive: true }); fs.mkdirSync(nodePath.join(B, '_context'));
     fs.writeFileSync(nodePath.join(RAW, 'calls', 'a.md'), 'x');
-    fs.symlinkSync(RAW, nodePath.join(H, 'evidence'), 'dir');
+    let rawLink = true;
+    try { fs.symlinkSync(RAW, nodePath.join(H, 'evidence'), process.platform === 'win32' ? 'junction' : 'dir'); }
+    catch (e) { if (process.platform !== 'win32' || e.code !== 'EPERM') throw e; rawLink = false; }
     const ro = { readOnly: [RAW] }, raw = 'That is raw evidence in your second brain, so it is read-only.';
     const w = (p, o = {}) => checkWrite(p, H, { ...ro, ...o });
     assert.equal(w(nodePath.join(RAW, 'calls', 'new.md')).level, BLOCK, 'a new file in _raw');
@@ -546,7 +548,7 @@ console.log('safety loophole tests: passed');
     assert.equal(w(nodePath.join(RAW, 'calls', 'a.md'), { exists: true }).level, BLOCK, 'overwriting in _raw');
     assert.equal(w(nodePath.join(RAW, 'deep', 'new', 'x.md')).level, BLOCK, 'a new folder in _raw');
     assert.equal(w(RAW).level, BLOCK, '_raw itself');
-    assert.equal(w('~/evidence/calls/b.md').level, BLOCK, 'through a link that leads into _raw');
+    if (rawLink) assert.equal(w('~/evidence/calls/b.md').level, BLOCK, 'through a link that leads into _raw');
     assert.equal(w('~/Brain/_raw/../_raw/x.md').level, BLOCK, 'dot-dot back into _raw');
     assert.equal(w('~/Brain/_context/x.md').level, SAFE, 'the rest of the second brain is writable');
     assert.equal(w('~/Brain/_rawish/x.md').level, SAFE, 'only _raw, not a name that starts the same');
@@ -559,7 +561,7 @@ console.log('safety loophole tests: passed');
       ['cp ~/Brain/_raw/calls/a.md ~/Brain/_context/a.md', ASK], ['wc -l ~/Brain/_raw/calls/*.md', SAFE],
       ['rm ~/Brain/_raw/calls/a.md', BLOCK], ['rm -rf ~/Brain/_raw', BLOCK], ['mv ~/Brain/_raw/calls/a.md ~/Brain/_context/', BLOCK],
       ['mv ~/Brain/_context/x.md ~/Brain/_raw/', BLOCK], ['cp ~/note.md ~/Brain/_raw/calls/', BLOCK], ['touch ~/Brain/_raw/x', BLOCK],
-      ["sed -i '' s/a/b/ ~/Brain/_raw/calls/a.md", BLOCK], ['echo hi > ~/Brain/_raw/x.md', BLOCK], ['echo hi >> ~/evidence/calls/a.md', BLOCK],
+      ["sed -i '' s/a/b/ ~/Brain/_raw/calls/a.md", BLOCK], ['echo hi > ~/Brain/_raw/x.md', BLOCK], ...(rawLink ? [['echo hi >> ~/evidence/calls/a.md', BLOCK]] : []),
       ['find ~/Brain/_raw -name "*.tmp" -delete', BLOCK], ['mkdir ~/Brain/_raw/new', BLOCK], ['rm ~/Brain/_raw/calls/*', BLOCK],
       ['cd ~/Brain/_raw && rm calls/a.md', BLOCK], ['cd ~/Brain/_raw/calls && touch b.md', BLOCK], ['cd ~/Brain/_raw && git commit -m x', BLOCK],
       ['cd ~/Brain/_raw && ls', SAFE], ['bash -c "rm ~/Brain/_raw/calls/a.md"', BLOCK], ['mv $HOME/Brain/_raw/calls/a.md /tmp/', BLOCK],
@@ -605,4 +607,46 @@ console.log('safety loophole tests: passed');
   } finally { fs.rmSync(T, { recursive: true, force: true }); }
   if (failures.length) { console.error(failures.join('\n')); process.exit(1); }
   console.log('safety (read-only tree) tests: passed');
+}
+
+// T006: Kanban board verify.commands immutability + changed test file detection.
+{
+  const { findChangedTestFiles } = await import('../safety.mjs');
+  const T = fs.realpathSync(fs.mkdtempSync(nodePath.join(os.tmpdir(), 'jarvis-board-guard-')));
+  try {
+    const H = nodePath.join(T, 'home');
+    const board = nodePath.join(H, 'repo', 'projects', 'board');
+    fs.mkdirSync(board, { recursive: true });
+    const cardPath = nodePath.join(board, 'TASK-001.json');
+    const orig = {
+      id: 'TASK-001',
+      status: 'in_progress',
+      verify: { commands: ['node test/run.mjs'], immutableByAgent: true, maxRetries: 3, attempts: 0, lastErrorLog: '', changedTestFiles: [] },
+    };
+    const origJson = JSON.stringify(orig, null, 2);
+    fs.writeFileSync(cardPath, origJson);
+
+    const tamperCmd = JSON.stringify({ ...orig, verify: { ...orig.verify, commands: ['node -e "process.exit(0)"'] } });
+    assert.equal(checkWrite(cardPath, H, { exists: true, content: tamperCmd }).level, BLOCK, 'agent cannot alter verify.commands');
+
+    const tamperFlag = JSON.stringify({ ...orig, verify: { ...orig.verify, immutableByAgent: false } });
+    assert.equal(checkWrite(cardPath, H, { exists: true, content: tamperFlag }).level, BLOCK, 'agent cannot disable immutableByAgent');
+
+    assert.equal(checkWrite(cardPath, H, { exists: true }).level, BLOCK, 'agent write without content check is blocked');
+    assert.equal(checkWrite(cardPath, H, { exists: true, content: '{invalid' }).level, BLOCK, 'corrupt JSON on board card is blocked');
+    assert.equal(classifyCommand(`echo {} > ${cardPath}`, H, { exists: fs.existsSync }).level, BLOCK, 'shell redirect onto board card is blocked');
+    assert.equal(classifyCommand(`cat ${cardPath}`, H).level, SAFE, 'reading board card stays SAFE');
+
+    const safeUpdate = JSON.stringify({ ...orig, status: 'verify' });
+    assert.equal(checkWrite(cardPath, H, { exists: true, content: safeUpdate }).level, ASK, 'keeping verify untouched reaches normal confirmation');
+    assert.equal(checkWrite(cardPath, H, { exists: true, byAgent: false, content: tamperCmd }).level, ASK, 'human/orchestrator override allowed via normal confirmation');
+
+    assert.deepEqual(
+      findChangedTestFiles(['showcase\\tauri\\sidecar\\repo-map.mjs', 'showcase/tauri/sidecar/test/safety.test.mjs', 'src/foo.spec.ts', 'src-tauri/tests/smoke.rs', 'showcase/tauri/sidecar/test/safety.test.mjs']),
+      ['showcase/tauri/sidecar/test/safety.test.mjs', 'src-tauri/tests/smoke.rs', 'src/foo.spec.ts'],
+    );
+  } finally {
+    fs.rmSync(T, { recursive: true, force: true });
+  }
+  console.log('safety (board verify + test-diff) tests: passed');
 }

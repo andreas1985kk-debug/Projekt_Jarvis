@@ -6,6 +6,7 @@ import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { auditModuleSizes } from '../repo-map.mjs';
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const FIRST = [
@@ -59,3 +60,14 @@ for (const f of order) {
   rmSync(data, { recursive: true, force: true });
   if (r.status !== 0) { console.error(`\n${f} failed`); process.exit(r.status ?? 1); }
 }
+
+const sidecarRoot = path.dirname(dir);
+const uiRoot = path.resolve(sidecarRoot, '../../jarvis');
+const modAudit = auditModuleSizes([
+  'repo-map.mjs', 'worktree.mjs', 'context-monitor.mjs', 'handoff-packer.mjs', 'a2a-bus.mjs', 'kanban.mjs',
+  'nlm-circuit.mjs', 'privacy-router.mjs', 'privacy-screen.mjs', 'budget.mjs', 'workflows.mjs', 'viz-graphs.mjs',
+].map((f) => path.join(sidecarRoot, f)).concat([
+  'command-graph.js', 'command-kanban.js', 'command-media.js', 'wallpaper-layout.js',
+].map((f) => path.join(uiRoot, f))));
+for (const w of modAudit.warnings) console.warn(`[modularity] ${w.file}: ${w.coreLines} core lines (>180 target)`);
+console.log(`modularity audit: ${modAudit.results.length} modules checked (${modAudit.warnings.length} warnings)`);

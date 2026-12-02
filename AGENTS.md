@@ -63,3 +63,12 @@ curl installers`. Types: ✨ feat · 🐛 fix · 🔧 chore · ♻️ refactor �
 - Never commit with `--no-verify`.
 - Never commit experiments (prototypes, test pages, design tools). They stay local and are listed in `.git/info/exclude`; check `git status` before every commit.
 - Never commit secrets (Apple ID passwords, certificates, `~/.gg/auth.json`); signing credentials go in GitHub Actions secrets.
+- **Desktop Shortcut Sync (Windows)**: Whenever `jarvis.exe`, app name/version (`v0.8 Gemini`), or `src-tauri/icons/icon.ico` changes, run `powershell -NoProfile -ExecutionPolicy Bypass -File showcase/tauri/update-desktop-shortcut.ps1` (and remove stale older `Jarvis*.lnk` shortcuts if renamed) so Desktop shortcuts always stay in sync.
+- **Auto-Doc Sync (`docs/JARVIS_SYSTEM_DOKUMENTATION.html` & `REPO_MAP.md`)**: Whenever modules, configs, or UI windows change, run `cd showcase/tauri/sidecar && npm run docs:sync` (or `./build.sh` / `./build.sh dev`, which runs `writeRepoMap` automatically) so the central HTML documentation and `REPO_MAP.md` always stay up to date.
+
+## Local System Environment (Windows 11 — Verified)
+
+- **OS & Shells**: Windows 11 (`win32`). Never suggest Unix `curl ... | sh` or `bash`-only installers. PowerShell `ExecutionPolicy` blocks `.ps1` npm/pnpm shims (`UnauthorizedAccess`) — invoke `npm.cmd`, `pnpm.cmd`, `npx.cmd` or `node` directly.
+- **Installed Toolchains**: `node v26.14.0` (`%USERPROFILE%\.fnm\aliases\default\node.exe`), `git 2.56.1.windows.1`, `claude.exe` (`2.1.333`), `cargo 1.100.1` & `rustc 1.100.1` (`%USERPROFILE%\.cargo\bin`, `CARGO_TARGET_DIR=.cargo-target`), Visual Studio 2022 Build Tools (`17.14.45`, MSVC `14.44.35207` inkl. `link.exe`/`cl.exe` & Windows Kits 10), `specify-cli` (`v1.4.6`), `ollama.exe` (`0.40.19` inkl. `huihui_ai/qwen3.5-abliterated:9b` unter `%LOCALAPPDATA%\Programs\Ollama`).
+- **Missing / Pending**: `codex` CLI.
+- **Windows Test & Sandbox Notes**: `fs.symlinkSync(..., 'dir')` fails with `EPERM` without Windows Developer Mode — prefer `'junction'` for directory links. Loopback HTTP/SSE tests (`127.0.0.1`) get `EACCES` inside the terminal sandbox unless run outside the sandbox.

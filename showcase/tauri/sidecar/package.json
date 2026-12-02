@@ -5,7 +5,7 @@
   "license": "AGPL-3.0-only",
   "repository": {
     "type": "git",
-    "url": "https://github.com/EricTechPro/jarvis.git",
+    "url": "https://github.com/andreas1985kk-debug/Projekt_Jarvis.git",
     "directory": "showcase/tauri/sidecar"
   },
   "type": "module",
@@ -15,6 +15,7 @@
   "scripts": {
     "build": "./bundle.sh",
     "test": "node test/run.mjs",
+    "docs:sync": "node -e \"import('./repo-map.mjs').then(m => console.log(m.writeRepoMap('../../..').docSynced?.metaLine || 'synced REPO_MAP.md'))\"",
     "test:live": "node bench/memory.mjs",
     "coverage": "c8 --all --src . --exclude \"test/**\" --exclude \"bench/**\" --exclude \"node_modules/**\" --exclude \"beats/**\" --exclude \"dist/**\" --reporter=text-summary --reporter=json-summary node test/run.mjs"
   },

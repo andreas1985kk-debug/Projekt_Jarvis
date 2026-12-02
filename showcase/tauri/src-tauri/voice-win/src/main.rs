@@ -200,6 +200,24 @@ fn words(text: &str) -> String {
     text.chars().filter(|c| c.is_alphanumeric() || c.is_whitespace()).flat_map(char::to_lowercase).collect::<String>().split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+fn encode_pcm16_b64(samples: &[f32]) -> String {
+    const TBL: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut bytes = Vec::with_capacity(samples.len() * 2);
+    for &s in samples {
+        let q = (s.clamp(-1.0, 1.0) * 32767.0).round() as i16;
+        bytes.extend_from_slice(&q.to_le_bytes());
+    }
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for c in bytes.chunks(3) {
+        let n = ((c[0] as usize) << 16) | ((*c.get(1).unwrap_or(&0) as usize) << 8) | (*c.get(2).unwrap_or(&0) as usize);
+        out.push(TBL[(n >> 18) & 63] as char);
+        out.push(TBL[(n >> 12) & 63] as char);
+        out.push(if c.len() > 1 { TBL[(n >> 6) & 63] as char } else { '=' });
+        out.push(if c.len() > 2 { TBL[n & 63] as char } else { '=' });
+    }
+    out
+}
+
 struct Voice {
     phase: Phase,
     chord: u8,
@@ -248,6 +266,8 @@ struct Voice {
     // This take was started by the phrase, which took this many words: they aren't part of what was said.
     woke: bool,
     wake_words: usize,
+    live_mode: bool,
+    live_capture: bool,
     tx: Sender<Ev>,
     t0: Instant,
 }
@@ -296,8 +316,38 @@ impl Voice {
             wake_reading: false,
             woke: false,
             wake_words: 0,
+            live_mode: false,
+            live_capture: false,
             tx,
             t0: Instant::now(),
+        }
+    }
+
+    fn set_live_capture(&mut self, on: bool) {
+        if on == self.live_capture {
+            return;
+        }
+        self.live_capture = on;
+        if !on {
+            if self.phase == Phase::Idle {
+                self.stop_audio();
+            }
+            return;
+        }
+        if self.phase == Phase::Wake {
+            self.stop_wake();
+        } else if self.phase != Phase::Idle {
+            self.cancel();
+        }
+        if !keys::mic_allowed() {
+            self.live_capture = false;
+            emit(json!({ "type": "error", "code": "permission", "what": "microphone" }));
+            return;
+        }
+        if let Err(e) = self.open_audio() {
+            self.live_capture = false;
+            log(&format!("live audio: {} ({})", e.detail, e.reason));
+            emit(mic_error(&e));
         }
     }
 
@@ -319,6 +369,20 @@ impl Voice {
 
     fn tick(&mut self) {
         let now = self.now();
+        if self.live_capture {
+            let samples: Vec<f32> = {
+                let mut buf = self.buf.lock().unwrap();
+                if buf.len() >= 320 {
+                    let n = buf.len().min(1600);
+                    buf.drain(..n).collect()
+                } else {
+                    Vec::new()
+                }
+            };
+            if !samples.is_empty() {
+                emit(json!({ "type": "pcm", "data": encode_pcm16_b64(&samples) }));
+            }
+        }
         self.tick_keys(now, keys::held());
         self.ink.set_armed(matches!(self.phase, Phase::Armed | Phase::Holding), now);
         self.ink.follow(now);
@@ -379,9 +443,19 @@ impl Voice {
                     self.cancel();
                     self.blocked = true;
                 } else if released {
-                    self.phase = Phase::HandsFree;
-                    self.show_listening("handsfree", now);
-                } else if down && now - self.chord_at >= TAP_LIMIT {
+                    if self.live_mode {
+                        self.ink.capture(now);
+                        self.phase = Phase::Idle;
+                        if let Some(area) = self.ink.take() {
+                            emit(json!({ "type": "live_look", "area": area }));
+                        } else {
+                            emit(json!({ "type": "live_toggle" }));
+                        }
+                    } else {
+                        self.phase = Phase::HandsFree;
+                        self.show_listening("handsfree", now);
+                    }
+                } else if down && now - self.chord_at >= TAP_LIMIT && !self.live_mode {
                     self.phase = Phase::Holding;
                     self.show_listening("hold", now);
                 }
@@ -437,7 +511,7 @@ impl Voice {
         self.read_len = 0;
         self.heard_len = 0;
         // Start the mic now so the first word isn't lost (a shortcut cancels it a moment later).
-        if self.engine.is_some() && keys::mic_allowed() {
+        if !self.live_mode && self.engine.is_some() && keys::mic_allowed() {
             self.start_audio();
         }
     }
@@ -489,6 +563,10 @@ impl Voice {
     }
 
     fn stop_audio(&mut self) {
+        // An open Live call owns the mic: a classic take ending must not cut its audio (set_live_capture(false) clears this first).
+        if self.live_capture {
+            return;
+        }
         self.source = None;
     }
 
@@ -618,8 +696,10 @@ impl Voice {
     }
 
     fn cancel(&mut self) {
-        self.stop_audio();
-        self.buf.lock().unwrap().clear();
+        if !self.live_capture {
+            self.stop_audio();
+            self.buf.lock().unwrap().clear();
+        }
         self.tail_until = None;
         self.final_until = None;
         self.take += 1;
@@ -635,6 +715,9 @@ impl Voice {
 
     /// Start listening hands-free without a key press (after an area snap). Ends on a pause or a tap.
     fn listen_now(&mut self, wait: Option<f64>) {
+        if self.live_capture {
+            return; // the Live call is listening already, and a take would read from its buffer
+        }
         self.stop_wake();
         if self.phase != Phase::Idle {
             return;
@@ -698,7 +781,7 @@ impl Voice {
 
     // Never asks for anything: wake listening starts only once the model is there and the mic is allowed.
     fn wake_allowed(&mut self, now: f64) -> bool {
-        if !self.wake_on || self.wake_hold || self.engine.is_none() || now < self.wake_cooldown_until || now < self.wake_retry_at {
+        if !self.wake_on || self.wake_hold || self.live_capture || self.engine.is_none() || now < self.wake_cooldown_until || now < self.wake_retry_at {
             return false;
         }
         if !keys::mic_allowed() {
@@ -823,7 +906,27 @@ impl Voice {
             Ev::Cmd(msg) => match msg.get("cmd").and_then(Value::as_str) {
                 Some("cancel") => self.external_cancel(),
                 Some("listen") => self.listen_now(msg.get("wait").and_then(Value::as_f64)),
-                Some("toggle") => self.toggle(),
+                Some("live_mode") => {
+                    let on = msg.get("on").and_then(Value::as_bool) == Some(true);
+                    if self.live_mode != on {
+                        self.live_mode = on;
+                        log(&format!("live mode {}", if on { "on" } else { "off" }));
+                        if !on && self.live_capture {
+                            self.set_live_capture(false);
+                        }
+                    }
+                }
+                Some("live_capture") => {
+                    let on = msg.get("on").and_then(Value::as_bool) == Some(true);
+                    self.set_live_capture(on);
+                }
+                Some("toggle") => {
+                    if self.live_mode {
+                        emit(json!({ "type": "live_toggle" }));
+                    } else {
+                        self.toggle();
+                    }
+                }
                 // The panel's mic picker: the list, and a pick (a name from it; none or "" is the default), used from the
                 // next time the mic opens.
                 Some("mics") => emit(audio::mics()),
@@ -1234,6 +1337,28 @@ mod tests {
         v.handle(Ev::AudioFailed(MicError::new("lost", "unplugged")));
         assert_eq!(v.phase, Phase::Idle, "the take ends");
         assert!(v.source.is_none(), "the microphone is off");
+        let _ = std::fs::remove_file(wav);
+    }
+
+    #[test]
+    fn encode_pcm16_b64_and_live_mode_stay_model_free() {
+        assert_eq!(encode_pcm16_b64(&[0.0]), "AAA=");
+        assert_eq!(encode_pcm16_b64(&[1.0]), "/38=");
+        let (mut v, _jobs, wav) = voice();
+        v.engine = None;
+        v.handle(Ev::Cmd(json!({ "cmd": "live_mode", "on": true })));
+        assert!(v.live_mode);
+        v.handle(Ev::Cmd(json!({ "cmd": "toggle" })));
+        assert_eq!(v.phase, Phase::Idle, "live toggle leaves classic phase idle without a speech model");
+        let now = v.now();
+        v.tick_keys(now, keys::Held { mods: v.chord, altgr: false });
+        assert_eq!(v.phase, Phase::Armed);
+        v.tick_keys(now + 0.05, keys::Held { mods: 0, altgr: false });
+        v.tick_keys(now + 0.25, keys::Held { mods: 0, altgr: false });
+        assert_eq!(v.phase, Phase::Idle, "quick chord tap in live mode returns to idle without starting classic capture");
+        v.live_capture = true; // as if the call's mic were open
+        v.handle(Ev::Cmd(json!({ "cmd": "listen" })));
+        assert_eq!(v.phase, Phase::Idle, "a listen during a Live call starts no classic take on the call's buffer");
         let _ = std::fs::remove_file(wav);
     }
 }

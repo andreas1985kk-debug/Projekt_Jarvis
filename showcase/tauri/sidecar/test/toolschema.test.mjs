@@ -162,3 +162,20 @@ if (process.platform === 'darwin') {
   assert.deepEqual(asks[0].choices, ['Install', "Don't install"]);
   console.log('install_skill asks tests: passed');
 }
+
+// choose_agent offers selectable choices (with recommended first) and routes cleanly.
+{
+  const asked = [];
+  let reply = 'Antigravity';
+  const { tools: t } = createTools({ allowActions: true, ui: () => {}, ask: async (q) => { asked.push(q); return reply; }, openUrl: noop, onCommitments: noop, showList: noop, fmtWhen: String, commitmentsText: () => '', userName: 'Test' });
+  const choose = t.find((x) => x.name === 'choose_agent');
+  assert.ok(choose, 'choose_agent tool exists');
+  assert.match(await choose.execute({ task: 'Neues Feature bauen', recommended: 'antigravity' }), /Selected agent: antigravity/);
+  assert.deepEqual(asked[0].choices, ['Antigravity', 'Jarvis Subagent', 'Direkt', 'Abbrechen']);
+  reply = 'Jarvis Subagent';
+  assert.match(await choose.execute({ task: 'Recherche' }), /Selected agent: subagent/);
+  assert.deepEqual(asked[1].choices[0], 'Jarvis Subagent');
+  reply = null;
+  assert.match(await choose.execute({ task: 'Stop' }), /Cancelled/);
+  console.log('choose_agent tests: passed');
+}

@@ -403,7 +403,7 @@
         break;
       case 'done':
         responding = false;
-        a.working?.(false);
+        a.working?.(liveOn);
         if (agentish) { agentish = false; Jarvis.agentHome?.hatchOff(); }
         if (research) panel()?.end(fromWeb ? 'From the web' : 'Answer');
         research = waveTurn = false;
@@ -415,7 +415,7 @@
       case 'error':
         dropAutoListen();
         responding = false;
-        a.working?.(false);
+        a.working?.(liveOn);
         if (agentish) { agentish = false; Jarvis.agentHome?.hatchOff(); }
         if (research) panel()?.fail(e.message);
         research = waveTurn = false;
@@ -489,18 +489,28 @@
   // The bubble opens when the call does and again when they speak; between turns her reply stays up.
   // liveOn: a call is open or being made (Esc hangs it up, so Esc is held meanwhile).
   let liveHint = 'Live · Listening…', liveFresh = false, liveOn = false; // fresh: the bubble still says Connecting
+  const openLiveListen = () => {
+    const a = getAgent();
+    if (!a || listen || ask) return;
+    endTalk();
+    listen = a.listen({ placeholder: liveHint });
+  };
   function onLive(m) {
     const a = getAgent();
-    if (m.state) liveOn = m.state !== 'closed';
+    if (m.state) {
+      liveOn = m.state !== 'closed';
+      a?.working?.(liveOn || responding);
+    }
     if (m.turn) { liveFresh = false; if (!notchOn()) { listen?.close(); listen = null; } return; }
-    if (m.state === 'closed') { liveFresh = false; listen?.close(); listen = null; if (notchOn() && !responding) N().close(); return; }
+    if (m.state === 'closed') { liveFresh = false; listen?.close(); listen = null; a?.working?.(responding); if (notchOn() && !responding) N().close(); return; }
     if (m.hint) liveHint = m.hint;
-    const open = () => { if (!listen && !ask) { endTalk(); listen = a.listen({ placeholder: liveHint }); } };
-    if (m.heard != null) { liveFresh = false; if (notchOn()) N().heard(m.heard); else { open(); listen?.set(m.heard); } return; }
-    if (m.state === 'connecting' || (m.state === 'listening' && liveFresh)) {
+    if (m.heard != null) { liveFresh = false; if (notchOn()) N().heard(m.heard); else { openLiveListen(); listen?.set(m.heard); } return; }
+    if (m.state === 'connecting' || m.state === 'listening') {
+      const wasFresh = liveFresh;
       liveFresh = m.state === 'connecting';
       if (notchOn()) { N().listen(); return; }
-      listen?.close(); listen = null; open();
+      if (m.state === 'connecting' || wasFresh) { listen?.close(); listen = null; openLiveListen(); }
+      else if (!responding && !speech && !thought && !listen) openLiveListen();
     } else if (m.state === 'thinking') { if (notchOn()) N().think(); else listen?.processing(); }
   }
 
@@ -509,19 +519,26 @@
   let held = null;
   const flush = () => {
     if (!held) return;
-    const q = held.q; clearTimeout(held.t); held = null;
+    const { q, keepLive } = held; clearTimeout(held.t); held = null;
     dispatchEvent(new Event('resize')); // the screen's scale may differ even when its size doesn't
     for (const m of q) window.__jarvisHost(m);
+    if (keepLive && liveOn && !notchOn()) {
+      const a = getAgent();
+      a?.working?.(true);
+      a?.show?.();
+      if (!responding && !speech && !thought && !ask && !listen) openLiveListen();
+    }
   };
   window.__jarvisMoved = () => {
     dropAutoListen();
     const a = getAgent();
+    const keepLive = liveOn || responding;
     if (ask) finishAsk(null);
     endTalk(); listen?.close(); listen = null;
     if (a?.visible) a.hide({ instant: true });
     Jarvis.notch?.close();
-    if (held) return;
-    held = { q: [], t: setTimeout(flush, 150) };
+    if (held) { held.keepLive = held.keepLive || keepLive; return; }
+    held = { q: [], keepLive, t: setTimeout(flush, 150) };
     addEventListener('resize', () => requestAnimationFrame(() => requestAnimationFrame(flush)), { once: true });
   };
 

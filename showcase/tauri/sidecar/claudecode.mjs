@@ -7,6 +7,7 @@ import { environmentSecrets, redactValue, resolveToolSchema } from '@kenkaiiii/g
 import { recordClaudeCodeRateLimit } from '@kenkaiiii/gg-core';
 import { ZodError, prettifyError } from 'zod';
 import crypto from 'node:crypto';
+import { runStreamAdapter } from './a2a-bus.mjs';
 
 export const MCP_SERVER = 'gg';
 const TOOL_PREFIX = `mcp__${MCP_SERVER}__`;
@@ -548,6 +549,20 @@ export function claudeCodeInstaller({ resolve, ensure, log = () => {} }) {
       const last = running ? null : failed;
       start();
       throw new Error(last ? `Claude Code didn't update: ${last?.message ?? last}` : CLAUDE_CODE_UPDATING);
+    },
+  };
+}
+
+/** Thin A2A-Bus adapter (`T020`) wrapping `ClaudeCodeAgent` without duplicating stream logic. */
+export function createClaudeBusAdapter({ model, tools = [], system = '', factory } = {}) {
+  return {
+    card: {
+      id: 'claude', label: 'Claude Code', capabilities: ['code', 'review'],
+      localOnly: false, costPer1kEur: { input: 0.003, output: 0.015 }, health: 'green',
+    },
+    execute(task, ctx) {
+      const agent = factory ? factory(task, ctx) : new ClaudeCodeAgent({ model, tools, system, cwd: task.worktreePath, signal: ctx.signal });
+      return runStreamAdapter(agent, task, ctx);
     },
   };
 }

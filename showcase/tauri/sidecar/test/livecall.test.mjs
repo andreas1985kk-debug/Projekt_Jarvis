@@ -384,7 +384,7 @@ const setup = ({ tools = [], key = 'k', answer = null, newTurn, now } = {}) => {
   assert.match(src, /m\.type === 'live_hangup'\) \{ if \(!liveCall\.hangUp\(m\.via === 'esc' \? 'esc' : 'tap'\)\) ui\(\{ kind: 'live', state: 'closed' \}\); \}/,
     "the overlay's Esc hangs up through the same path, and with no call left (a respawned sidecar) it still tells the overlay the call is closed so Esc is let go");
   // Live mode starts the helper even with Classic talking off (macOS: the only helper with a Live mic).
-  assert.match(src, /const liveTalk = \(\) => MAC && voiceModeOf\(config\) === 'live';/);
+  assert.match(src, /const liveTalk = \(\) => \(MAC \|\| WIN\) && voiceModeOf\(config\) === 'live';/);
   assert.match(src, /type: 'voice_config', enabled: VOICE_OK && \(liveTalk\(\) \|\| \(config\.voice && voiceReady\(\)\)\),/);
   // One source for the helper's live mode: voice_config. A restarted helper is sent the whole config again.
   assert.match(src, /m\.type === 'voice_ready'\) \{[^\n]*voiceConfig\(\);/);
@@ -471,6 +471,72 @@ const setup = ({ tools = [], key = 'k', answer = null, newTurn, now } = {}) => {
   assert.match(src, /m\.type === 'live_cancel'\) cancelHighlightOpen\(liveCall\)/);
   const rust = fs.readFileSync(new URL('../../src-tauri/src/voice.rs', import.meta.url), 'utf8');
   assert.match(rust, /Some\("live_cancel"\) => Some\(json!\(\{ "type": "live_cancel" \}\)\)/, 'the shell passes live_cancel straight to the sidecar');
+}
+
+{ // Loudspeaker echo suppression: when muteWhileTalking is true, loud mic echo while Jarvis plays or within echoTailMs
+  // streams silence to Gemini Live and does not cut playback off; once playback + tail settle, mic flows normally.
+  let t0 = 5_000_000;
+  const t = fakeTransport();
+  const uis = [];
+  let muted = true;
+  const call = createLiveCall({
+    makeBrain: async (emit) => createLiveBrain({ emit, connect: t.connect, key: 'k', tools: [], system: () => 'x' }),
+    ui: (m) => uis.push(m), send: () => {}, ask: async () => null, toClassic: () => {},
+    muteWhileTalking: () => muted, echoTailMs: 400, cutIn: { rms: 0.04, holdMs: 20 }, now: () => t0,
+  });
+  await call.toggle();
+  await until(() => t.calls.length === 1);
+  const loud = Buffer.alloc(1280);
+  for (let i = 0; i < 640; i++) loud.writeInt16LE(16000, i * 2); // 40 ms @ 16 kHz, RMS ~0.49
+  const loudB64 = loud.toString('base64');
+  // 1 s of Jarvis audio (24 kHz s16le mono = 48000 bytes)
+  const spk = Buffer.alloc(48_000).toString('base64');
+  t.calls[0].server({ serverContent: { modelTurn: { parts: [{ inlineData: { mimeType: 'audio/pcm;rate=24000', data: spk } }] } } });
+  call.pcm(loudB64);
+  const sentDuring = t.calls[0].sent.at(-1).realtime.audio.data;
+  assert.notEqual(sentDuring, loudB64, 'mic loudspeaker echo is replaced by silence while Jarvis speaks');
+  assert.equal(Buffer.from(sentDuring, 'base64').every((b) => b === 0), true, 'muted frame is digital silence');
+  assert.equal(uis.some((m) => m.kind === 'speech' && m.stop), false, 'speaker echo does not trigger cutIn');
+  t.calls[0].server({ serverContent: { turnComplete: true } });
+  t0 += 1200; // inside 1000 ms playback + 400 ms tail (1400 ms)
+  call.pcm(loudB64);
+  assert.equal(Buffer.from(t.calls[0].sent.at(-1).realtime.audio.data, 'base64').every((b) => b === 0), true, 'tail window still muted');
+  t0 += 300; // past playback + tail
+  call.pcm(loudB64);
+  assert.equal(t.calls[0].sent.at(-1).realtime.audio.data, loudB64, 'mic resumes right after playback + echo tail');
+  // Unmuted (headphones): cutIn stops playback immediately.
+  muted = false;
+  t.calls[0].server({ serverContent: { modelTurn: { parts: [{ inlineData: { mimeType: 'audio/pcm;rate=24000', data: spk } }] } } });
+  call.pcm(loudB64);
+  assert.equal(uis.some((m) => m.kind === 'speech' && m.stop), true, 'headphones mode (muteWhileTalking=false) allows cutIn');
+  call.hangUp('tap');
+}
+
+{ // Speech repeat loop breaker: repeated sentences inside one Live reply stop playback & drop remaining audio chunks.
+  const { hasSpeechRepeatLoop } = await import('../livecall.mjs');
+  assert.equal(hasSpeechRepeatLoop('Ich stelle Ihnen das Diagramm als Liniendiagramm dar.'), false);
+  assert.equal(hasSpeechRepeatLoop('Ich stelle Ihnen das Diagramm als Liniendiagramm dar. Ich stelle Ihnen das Diagramm als Liniendiagramm dar.'), true);
+
+  const t = fakeTransport();
+  const uis = [], logs = [];
+  const call = createLiveCall({
+    makeBrain: async (emit) => createLiveBrain({ emit, connect: t.connect, key: 'k', tools: [], system: () => 'x' }),
+    ui: (m) => uis.push(m), send: () => {}, ask: async () => null, toClassic: () => {},
+    log: (ev, d) => logs.push([ev, d]),
+  });
+  await call.toggle();
+  await until(() => t.calls.length === 1);
+  const s = t.calls[0];
+  const spk = Buffer.alloc(4800).toString('base64');
+  s.server({ serverContent: { modelTurn: { parts: [{ inlineData: { mimeType: 'audio/pcm;rate=24000', data: spk } }] } } });
+  s.server({ serverContent: { outputTranscription: { text: 'Ich stelle Ihnen das Diagramm als Liniendiagramm dar. ' } } });
+  s.server({ serverContent: { outputTranscription: { text: 'Ich stelle Ihnen das Diagramm als Liniendiagramm dar.' } } });
+  assert.ok(uis.some((m) => m.kind === 'speech' && m.stop === true), 'repeat loop stops voice output immediately');
+  assert.ok(logs.some(([ev]) => ev === 'live_repeat_stopped'), 'repeat cutoff is logged');
+  const before = uis.filter((m) => m.kind === 'speech' && m.pcm).length;
+  s.server({ serverContent: { modelTurn: { parts: [{ inlineData: { mimeType: 'audio/pcm;rate=24000', data: spk } }] } } });
+  assert.equal(uis.filter((m) => m.kind === 'speech' && m.pcm).length, before, 'trailing looped audio chunks are dropped');
+  call.hangUp('tap');
 }
 
 console.log('livecall tests passed');

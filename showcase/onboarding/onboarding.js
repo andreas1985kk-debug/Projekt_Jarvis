@@ -1187,6 +1187,7 @@
       else if (thinking && !chat.n && !reveal.shown('chat-q')) reveal.now('chat-q', 'Getting to know you');
       $('chat-form').hidden = chat.over();
       $('chat-input').disabled = !asking;
+      $('chat-input').placeholder = asking ? 'Type your answer…' : (thinking ? 'Waiting for AI response… (or Skip below)' : '');
       chat.slots();
       if (at('chat') && !$('chat-talk').classList.contains('on')) poseFn = thinking ? POSE.think() : asking ? POSE.wait() : null;
       $('chat-facts').hidden = st !== 'done' || !chat.facts.length;
@@ -1235,8 +1236,16 @@
   // sidecar makes ~/Desktop/<First> OS, or fills in what's missing when it's already there. Continue saves the
   // pick (ob_brain) and moves on once the sidecar says it's done; a folder it refuses shows why and stays.
   const BRAIN_CHOICES = [['desktop', 'Create one on the Desktop'], ['existing', 'Use an existing folder'], ['skip', 'Skip for now']];
+  const shortHome = (p) => String(p || '').replace(/^(?:\/(?:Users|home)\/[^/]+|[A-Za-z]:\\Users\\[^\\]+)/, '~');
+  const brainDef = () => {
+    const d = state?.brain?.desktop || '';
+    if (!d) return { parent: '~/Desktop', name: 'Second Brain', sep: '/' };
+    const i = Math.max(d.lastIndexOf('/'), d.lastIndexOf('\\')), sep = d.includes('\\') ? '\\' : '/';
+    return { parent: state?.brain?.desktopParent || (i > 0 ? d.slice(0, i) : '~/Desktop'), name: state?.brain?.name || (i >= 0 ? d.slice(i + 1) : d), sep };
+  };
+  const joinBrain = (parent, name, sep) => (!parent ? name : parent.endsWith(sep) || parent.endsWith('/') ? `${parent}${name}` : `${parent}${sep}${name}`);
   const brain = {
-    choice: null, folder: '', saving: false,
+    choice: null, folder: '', newParent: '', newName: '', saving: false,
     enter() {
       // A saved one (setup resumed): that folder, picked. Otherwise the default.
       const saved = state?.brain?.root;
@@ -1245,12 +1254,26 @@
       aim($('brain-choices'));
       setTimeout(() => at('secondbrain') && quip('Where should I keep notes?', 3), 650);
     },
-    ready: () => !brain.saving && (brain.choice !== 'existing' || !!brain.folder),
+    target() {
+      const def = brainDef(), parent = brain.newParent || def.parent, name = (brain.newName || def.name).trim();
+      const custom = (!!brain.newParent && brain.newParent !== def.parent) || (!!brain.newName && brain.newName.trim() !== def.name);
+      return { def, parent, name, custom, full: name ? joinBrain(parent, name, parent.includes('\\') ? '\\' : def.sep) : '' };
+    },
+    ready: () => !brain.saving && (brain.choice === 'skip' || (brain.choice === 'existing' ? !!brain.folder : !!brain.target().name)),
     sub(id) {
-      if (id === 'desktop') return state?.brain?.desktop ? state.brain.desktop.replace(/^\/(Users|home)\/[^/]+/, '~') : 'A new folder on your Desktop';
+      if (id === 'desktop') return brain.target().full ? shortHome(brain.target().full) : 'Create in any folder inside Home';
       return id === 'existing' ? 'An Obsidian vault or notes folder' : 'Set one up later in the Jarvis panel';
     },
+    updateTarget() {
+      const card = $('brain-choices').querySelector('[role="radio"]');
+      if (card?.querySelector('small')) card.querySelector('small').textContent = brain.sub('desktop');
+      const t = brain.target();
+      $('brain-new-parent').textContent = shortHome(t.parent);
+      $('brain-new-parent').title = t.parent;
+      nav();
+    },
     render() {
+      const t = brain.target();
       $('brain-choices').replaceChildren(...BRAIN_CHOICES.map(([id, name]) => {
         const checked = brain.choice === id;
         const b = el('button', { className: 'px prov', type: 'button', tabIndex: checked ? 0 : -1, disabled: brain.saving },
@@ -1260,6 +1283,13 @@
         b.onclick = () => brain.pick(id);
         return b;
       }));
+      $('brain-new').hidden = brain.choice !== 'desktop';
+      $('brain-new-parent').textContent = shortHome(t.parent);
+      $('brain-new-parent').title = t.parent;
+      const ni = $('brain-new-name');
+      if (document.activeElement !== ni) ni.value = brain.newName || t.def.name;
+      ni.disabled = brain.saving;
+      $('brain-new-choose').disabled = brain.saving;
       $('brain-pick').hidden = brain.choice !== 'existing';
       $('brain-folder').textContent = brain.folder || 'None chosen yet';
       $('brain-folder').title = brain.folder;
@@ -1272,6 +1302,12 @@
       brain.render();
       $('brain-choices').querySelector('[aria-checked="true"]')?.focus();
     },
+    async chooseParent() {
+      const dir = await invoke('pick_folder', { title: 'Choose where to make your second brain', start: brain.newParent || brainDef().parent || null }).catch(() => null);
+      if (!dir) return;
+      brain.newParent = dir; $('brain-error').hidden = true;
+      brain.render();
+    },
     async choose() {
       const dir = await invoke('pick_folder', { title: 'Choose your second brain folder', start: brain.folder || null }).catch(() => null);
       if (!dir) return;
@@ -1281,7 +1317,11 @@
     next() {
       if (brain.saving) return true;
       brain.saving = true; $('brain-error').hidden = true;
-      send({ type: 'ob_brain', choice: brain.choice, ...(brain.choice === 'existing' ? { root: brain.folder } : {}) });
+      const t = brain.target();
+      const payload = brain.choice === 'existing' ? { choice: 'existing', root: brain.folder }
+        : brain.choice === 'desktop' && t.custom ? { choice: 'create', parent: t.parent, name: t.name }
+        : { choice: brain.choice };
+      send({ type: 'ob_brain', ...payload });
       brain.render();
       return true;
     },
@@ -1289,12 +1329,14 @@
       if (!brain.saving) return;
       brain.saving = false;
       if (!msg.ok) { showError('brain-error', msg.error || "That folder didn't work. Try another."); quip('Hmm, not that one.'); brain.render(); return; }
-      if (msg.choice === 'desktop') quip('Made it!');
+      if (msg.choice === 'desktop' || msg.choice === 'create') quip('Made it!');
       brain.render();
       if (at('secondbrain')) forward();
     },
   };
   $('brain-choose').addEventListener('click', () => brain.choose());
+  $('brain-new-choose').addEventListener('click', () => brain.chooseParent());
+  $('brain-new-name').addEventListener('input', (e) => { brain.newName = e.target.value; $('brain-error').hidden = true; brain.updateTarget(); });
   $('brain-choices').addEventListener('keydown', (e) => {
     if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
     e.preventDefault();

@@ -55,7 +55,7 @@ export function crewText(crew, nameOf = (spec) => spec, mode = 'ask') {
   if (!crew.length) return '';
   const when = mode === 'auto'
     ? 'Proactive delegation is on: besides when they ask, hand work to a specialist on your own when it is long, hands-off or has separate parts (research, building, writing, reviewing, tidying), and not when it is a quick answer or needs the screen. This replaces the rule about asking first; the launch on screen is your reply, so say nothing more.'
-    : 'Delegate only when they ask for an agent or for work in the background.';
+    : 'Delegate only when they ask for an agent or for work in the background, or after letting them choose via choose_agent (including Antigravity IDE for project work).';
   return `Subagents (specialists you can hand work to: send_agent with subagent set to one of these; each runs on its own model, in the background, and you may start up to ${MAX_AT_ONCE} at once for separate parts of one request). ${when}\n${crew.map((s) => `- ${s.id}: ${s.hint} (${nameOf(s.spec)})`).join('\n')}`;
 }
 

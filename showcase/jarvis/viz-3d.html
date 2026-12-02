@@ -1,0 +1,712 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Projekt Jarvis KI-Hub v0.8 Gemini — 3D Visualisierung</title>
+  <style>
+    @font-face { font-family: "Doto"; src: url("../onboarding/fonts/doto.woff2") format("woff2"); font-weight: 100 900; font-display: block; }
+    @font-face { font-family: "Martian Mono"; src: url("../onboarding/fonts/martian-mono.woff2") format("woff2"); font-weight: 100 800; font-stretch: 75% 112.5%; font-display: block; }
+    :root {
+      --bg: #051214; --panel: #071a1c; --ink: #e8fffa; --ink-2: #b4d8d1; --ink-3: #8ab8b0;
+      --accent: #78ffe2; --accent-lo: #2dd4bf; --line: #1d4a48; --line-hi: #2f7c74; --danger: #ffb4a8; --amber: #f59e0b;
+      --display: "Doto", ui-monospace, monospace;
+      --mono: "Martian Mono", ui-monospace, monospace;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; height: 100%; overflow: hidden;
+      background:
+        radial-gradient(640px 440px at 42% 52%, rgba(40, 170, 150, 0.14), transparent 72%),
+        radial-gradient(circle at 50% 50%, rgba(80, 210, 190, 0.08) 0.9px, transparent 1.3px) 0 0 / 8px 8px,
+        var(--bg);
+      color: var(--ink); font: 400 12px/1.45 var(--mono); font-stretch: 87.5%;
+      display: grid; grid-template-rows: auto 1fr;
+    }
+    header {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+      padding: 10px 16px; border-bottom: 1px solid var(--line); background: rgba(7, 26, 28, 0.92);
+    }
+    .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .brand h1 { margin: 0; font: 800 15px/1.1 var(--display); letter-spacing: 0.04em; color: var(--accent); }
+    .pill { padding: 2px 8px; border: 1px solid var(--line-hi); border-radius: 4px; font-size: 11px; color: var(--ink-2); background: rgba(11, 34, 37, 0.9); }
+    .tabs { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .tab-btn {
+      appearance: none; cursor: pointer; padding: 5px 10px; border-radius: 4px;
+      border: 1px solid var(--line); background: var(--panel); color: var(--ink-2);
+      font: 500 11px/1.2 var(--mono); transition: border-color 140ms, color 140ms, background 140ms;
+    }
+    .tab-btn:hover { border-color: var(--line-hi); color: var(--ink); }
+    .tab-btn.active { border-color: var(--accent); color: #032722; background: var(--accent); font-weight: 700; }
+    main { display: grid; grid-template-columns: 1fr 270px; min-height: 0; position: relative; }
+    @media (max-width: 780px) { main { grid-template-columns: 1fr; grid-template-rows: 1fr auto; } }
+    #stage-wrap { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+    #three-canvas { display: block; width: 100%; height: 100%; outline: none; cursor: grab; }
+    #three-canvas:active { cursor: grabbing; }
+    #labels-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+    .node-tag {
+      position: absolute; transform: translate(-50%, 14px);
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 2px 6px; border-radius: 3px; font-size: 10px; white-space: nowrap;
+      background: rgba(5, 18, 20, 0.88); border: 1px solid rgba(120, 255, 226, 0.28); color: var(--ink);
+      transition: opacity 120ms, border-color 120ms;
+    }
+    .node-tag.sel { border-color: var(--accent); color: var(--accent); font-weight: 700; }
+    aside {
+      border-left: 1px solid var(--line); background: rgba(7, 26, 28, 0.92);
+      padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto;
+    }
+    main { display: grid; grid-template-columns: 1fr 315px; min-height: 0; position: relative; }
+    .card { border: 1px solid var(--line); background: rgba(5, 18, 20, 0.72); border-radius: 6px; padding: 10px; }
+    .card h2 { margin: 0 0 6px; font: 700 12px/1.2 var(--display); letter-spacing: 0.05em; text-transform: uppercase; color: var(--accent); display: flex; align-items: center; justify-content: space-between; }
+    .act-row { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+    .mini-btn {
+      appearance: none; cursor: pointer; padding: 4px 8px; border-radius: 4px; font: 600 10px/1.2 var(--mono);
+      border: 1px solid var(--line-hi); background: #0b2225; color: var(--ink);
+    }
+    .mini-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .mini-btn.pri { background: var(--accent); color: #032722; border-color: var(--accent); }
+    .mini-btn.warn { border-color: #f59e0b; color: #fde68a; }
+    .mini-btn.bad { border-color: #ef4444; color: var(--danger); }
+    .cat-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; margin-bottom: 8px; }
+    .cat-item {
+      appearance: none; cursor: pointer; display: flex; align-items: center; gap: 6px; text-align: left;
+      padding: 6px 7px; border-radius: 5px; border: 1px solid var(--line); background: rgba(11, 34, 37, 0.65); color: var(--ink);
+      font: 500 10px/1.2 var(--mono);
+    }
+    .cat-item:hover, .cat-item.sel { border-color: var(--accent); background: rgba(18, 58, 56, 0.9); }
+    .field { width: 100%; padding: 6px 8px; border-radius: 4px; border: 1px solid var(--line-hi); background: #041012; color: var(--ink); font: 400 11px/1.3 var(--mono); margin-bottom: 6px; }
+    .node-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+    .node-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px; cursor: pointer;
+      padding: 5px 7px; border-radius: 4px; border: 1px solid transparent; background: rgba(11, 34, 37, 0.55); font-size: 11px;
+    }
+    .node-item:hover, .node-item.sel { border-color: var(--line-hi); background: rgba(20, 62, 65, 0.7); }
+    .dot { width: 8px; height: 8px; border-radius: 999px; flex: none; }
+    .hint { position: absolute; left: 12px; bottom: 10px; font-size: 10px; color: var(--ink-3); pointer-events: none; background: rgba(5, 18, 20, 0.7); padding: 3px 7px; border-radius: 4px; border: 1px solid var(--line); }
+    .feedback { padding: 6px 8px; border-radius: 4px; border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.14); color: #fde68a; font-size: 10px; display: none; }
+  </style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <h1 id="viz-title">KONNEKTOREN (3D PARTIKEL)</h1>
+    <span id="viz-sub" class="pill">Lade Echtzeitdaten…</span>
+  </div>
+  <div class="tabs">
+    <button class="tab-btn" data-view="connectors">Konnektoren</button>
+    <button class="tab-btn" data-view="brain">Gehirn</button>
+    <button class="tab-btn" data-view="data">Datenzugriffe</button>
+    <button class="tab-btn" data-view="plugins">Plugins &amp; Skills</button>
+    <button class="tab-btn" id="btn-add-conn">+ Konnektor</button>
+    <button class="tab-btn" id="btn-add-skill">+ Skill</button>
+    <button class="tab-btn" id="btn-pop" title="Gewählte Ansicht als separates Fenster öffnen">Extra-Fenster</button>
+    <button class="tab-btn" id="btn-refresh">Aktualisieren</button>
+  </div>
+</header>
+<main>
+  <div id="stage-wrap">
+    <canvas id="three-canvas"></canvas>
+    <div id="labels-layer"></div>
+    <div class="hint">Ziehen = 360° Drehen · Mausrad = Zoom · Klick auf Partikel-Knoten = Details &amp; Ein/Aus</div>
+  </div>
+  <aside>
+    <div id="viz-feedback" class="feedback" role="status"></div>
+    <div class="card">
+      <h2>Ausgewählter Knoten</h2>
+      <div id="inspector">
+        <div style="display:flex;align-items:center;gap:7px">
+          <span id="ins-icon"></span>
+          <strong id="ins-name">Jarvis Kern</strong>
+        </div>
+        <p id="ins-detail" style="margin:6px 0 0;color:var(--ink-2);font-size:11px;">Klicke eine leuchtende 3D-Partikelkugel im Raum an.</p>
+        <div id="ins-actions" class="act-row"></div>
+        <div id="ins-links" style="margin-top:8px;display:flex;flex-wrap:wrap;gap:4px;"></div>
+      </div>
+    </div>
+    <div id="card-add-conn" class="card" hidden>
+      <h2><span>+ Neuer Konnektor</span><button class="mini-btn" type="button" id="close-add-conn">✕</button></h2>
+      <div id="cat-conn-grid" class="cat-grid"></div>
+      <div id="cat-conn-form" hidden>
+        <p id="cat-conn-desc" style="margin:0 0 6px;color:var(--ink-2);font-size:10px"></p>
+        <input id="cat-conn-secret" class="field" type="password" autocomplete="off" hidden />
+        <div class="act-row">
+          <button id="cat-conn-submit" class="mini-btn pri" type="button">Hinzufügen &amp; Verbinden</button>
+        </div>
+      </div>
+      <details style="margin-top:6px">
+        <summary style="cursor:pointer;font-size:10px;color:var(--ink-3)">Eigener MCP-Server (URL / Befehl)</summary>
+        <div style="margin-top:6px">
+          <input id="cust-conn-name" class="field" placeholder="Name (z. B. mein-mcp)" />
+          <input id="cust-conn-where" class="field" placeholder="https://... oder npx -y @scope/mcp" />
+          <button id="cust-conn-save" class="mini-btn" type="button">Custom verbinden</button>
+        </div>
+      </details>
+    </div>
+    <div id="card-add-skill" class="card" hidden>
+      <h2><span>+ Neuen Skill installieren</span><button class="mini-btn" type="button" id="close-add-skill">✕</button></h2>
+      <div id="cat-skill-grid" class="cat-grid"></div>
+      <input id="cust-skill-src" class="field" placeholder="GitHub / skills.sh Link oder owner/repo" />
+      <button id="cust-skill-install" class="mini-btn pri" type="button">Aus Link installieren</button>
+    </div>
+    <div class="card" style="flex:1;min-height:0;overflow:auto;">
+      <h2>Verbundene Knoten</h2>
+      <ul id="node-list" class="node-list"></ul>
+    </div>
+  </aside>
+</main>
+
+<script src="./three.bundle.js"></script>
+<script src="./brand-icons.js"></script>
+<script src="./i18n.js"></script>
+<script>
+  (() => {
+    const THREE = window.THREE;
+    const OrbitControls = window.JarvisOrbitControls;
+    const B = window.JarvisBrands;
+    const invoke = window.__TAURI_INTERNALS__?.invoke || window.__TAURI__?.core?.invoke;
+    const send = (msg) => invoke ? invoke('sidecar_send', { msg }).catch(() => {}) : null;
+    const params = new URLSearchParams(location.search);
+    let currentView = ['connectors', 'brain', 'data', 'plugins'].includes(params.get('view')) ? params.get('view') : 'connectors';
+    let connectorCatalog = [
+      { id: 'gdrive', label: 'Google Drive', brand: 'gdrive', color: '#34a853', summary: 'Google Drive Dateien suchen & lesen.' },
+      { id: 'gmail', label: 'Gmail', brand: 'gmail', color: '#ea4335', summary: 'Gmail E-Mails lesen & entwerfen.' },
+      { id: 'github', label: 'GitHub', brand: 'github', color: '#e2e8f0', summary: 'Repos, Issues & PRs verwalten.', envKey: 'GITHUB_PERSONAL_ACCESS_TOKEN', envPlaceholder: 'ghp_... (GitHub Token)' },
+      { id: 'linear', label: 'Linear', brand: 'linear', color: '#5e6ad2', summary: 'Linear Aufgaben & Sprints.' },
+      { id: 'notion', label: 'Notion', brand: 'notion', color: '#ffffff', summary: 'Notion Seiten & Datenbanken.' },
+      { id: 'slack', label: 'Slack', brand: 'slack', color: '#e01e5a', summary: 'Slack Kanäle lesen & schreiben.', envKey: 'SLACK_BOT_TOKEN', envPlaceholder: 'xoxb-... (Slack Bot Token)' },
+      { id: 'figma', label: 'Figma', brand: 'figma', color: '#a259ff', summary: 'Figma Designs & Frames.' },
+      { id: 'filesystem', label: 'Dateisystem', brand: 'filesystem', color: '#f59e0b', summary: 'Lokale Ordner verknüpfen.', argPlaceholder: 'Ordnerpfad' },
+    ];
+    let skillCatalog = [
+      { slug: 'tages-briefing', name: 'Tages-Briefing', brand: 'gemini', color: '#38bdf8' },
+      { slug: 'code-review-pro', name: 'Code-Review Pro', brand: 'github', color: '#e2e8f0' },
+      { slug: 'deep-research', name: 'Deep-Research', brand: 'brave', color: '#fb923c' },
+      { slug: 'drive-ablage', name: 'Google Drive Ablage', brand: 'gdrive', color: '#34a853' },
+    ];
+    let pickedCatalog = null;
+
+    const FALLBACKS = {
+      connectors: {
+        title: 'Konnektoren & Agenten (3D)', subtitle: 'Live-Netzwerk',
+        nodes: [
+          { id: 'hub', group: 'hub', brand: 'hub', label: 'Jarvis A2A-Hub', status: 'green', detail: 'Zentrale Koordinations-Schicht', ring: 0 },
+          { id: 'claude', group: 'agent', brand: 'claude', label: 'Claude Code', status: 'green', detail: 'Primär-Agent (Worktree-isoliert)', ring: 1 },
+          { id: 'gemini', group: 'agent', brand: 'gemini', label: 'Gemini Live', status: 'green', detail: 'Echtzeit-Stimme & Analyse', ring: 1 },
+          { id: 'local', group: 'local', brand: 'ollama', label: 'Ollama Lokal', status: 'green', detail: 'Privat-Router ohne Cloud', ring: 2 },
+          { id: 'nlm', group: 'connector', brand: 'notebooklm', label: 'NotebookLM', status: 'green', detail: 'Wissens-Bridge · Circuit Closed', ring: 2 },
+        ],
+      },
+      brain: {
+        title: 'Jarvis Gehirn-Architektur (3D)', subtitle: 'Kognitive Schichten',
+        nodes: [
+          { id: 'core', group: 'hub', brand: 'hub', label: 'J.A.R.V.I.S. Kern', status: 'green', detail: 'sidekick.mjs · Persona & Sprachsteuerung', ring: 0 },
+          { id: 'router', group: 'logic', brand: 'gemini', label: 'Privacy & Router', status: 'green', detail: 'Lokal vs. Cloud Weiche', ring: 1 },
+          { id: 'safety', group: 'shield', brand: 'claude', label: 'Safety-Gate', status: 'green', detail: 'Prüft jeden Datei- & App-Zugriff', ring: 1 },
+          { id: 'memory', group: 'memory', brand: 'notion', label: 'Langzeitgedächtnis', status: 'amber', detail: 'Fakten, Zusagen & Verlauf', ring: 2 },
+          { id: 'skills', group: 'skill', brand: 'skill', label: 'Skills & Workflows', status: 'cyan', detail: '1-Klick-Skill-Profile', ring: 2 },
+          { id: 'voice', group: 'sense', brand: 'ollama', label: 'Stimme & Vision', status: 'green', detail: 'Parakeet, TTS & UI-Automation', ring: 2 },
+        ],
+      },
+      data: {
+        title: 'Datenzugriffe & Schutzgrenzen (3D)', subtitle: 'Ordner & Tresore',
+        nodes: [
+          { id: 'gate', group: 'hub', brand: 'hub', label: 'Datenzugriff & Safety', status: 'green', detail: 'Zentrale Zugriffs-Schranke', ring: 0 },
+          { id: 'data', group: 'shield', brand: 'filesystem', label: 'Daten-Tresor (Data/)', status: 'amber', detail: 'Geschützt (Keys, Logs, Settings)', ring: 1 },
+          { id: 'projects', group: 'folder', brand: 'github', label: 'Projekte (projects/)', status: 'green', detail: 'Freigegebener Projekt-Arbeitsbereich', ring: 1 },
+          { id: 'sb_raw', group: 'shield', brand: 'gdrive', label: '_raw (Nur Lesen)', status: 'amber', detail: 'Second Brain Evidenz (Read-Only)', ring: 2 },
+          { id: 'sb_ctx', group: 'memory', brand: 'notion', label: '_context & _research', status: 'green', detail: 'Second Brain Wiki & Recherchen', ring: 2 },
+          { id: 'screen', group: 'sense', brand: 'gemini', label: 'Desktop & Icons', status: 'cyan', detail: 'Win32 Geometrie & Screenshots', ring: 2 },
+        ],
+      },
+      plugins: {
+        title: 'Plugins & Skills Verwalter (3D)', subtitle: 'Skills & Konnektoren',
+        nodes: [
+          { id: 'hub', group: 'hub', brand: 'hub', label: 'Plugins & Skills Hub', status: 'green', detail: 'Installierte Skills & aktive Plugins verwalten', ring: 0 },
+        ],
+      },
+    };
+    for (const k of Object.keys(FALLBACKS)) {
+      const f = FALLBACKS[k];
+      f.links = f.nodes.slice(1).map((n) => ({ from: f.nodes[0].id, to: n.id, color: n.status }));
+    }
+
+    const STATUS_HEX = { green: 0x78ffe2, emerald: 0x22c55e, cyan: 0x2dd4bf, amber: 0xf59e0b, yellow: 0xf59e0b, red: 0xffb4a8, gray: 0x64748b, slate: 0x64748b };
+    const STATUS_CSS = { green: '#78ffe2', emerald: '#22c55e', cyan: '#2dd4bf', amber: '#f59e0b', yellow: '#f59e0b', red: '#ffb4a8', gray: '#64748b' };
+
+    const canvas = document.getElementById('three-canvas');
+    const wrap = document.getElementById('stage-wrap');
+    const labelsLayer = document.getElementById('labels-layer');
+    const listEl = document.getElementById('node-list');
+    const insIcon = document.getElementById('ins-icon');
+    const insName = document.getElementById('ins-name');
+    const insDetail = document.getElementById('ins-detail');
+    const insActions = document.getElementById('ins-actions');
+    const insLinks = document.getElementById('ins-links');
+    const fbEl = document.getElementById('viz-feedback');
+    const cardConn = document.getElementById('card-add-conn');
+    const cardSkill = document.getElementById('card-add-skill');
+
+    const showFeedback = (txt) => {
+      if (!fbEl) return;
+      fbEl.textContent = txt || '';
+      fbEl.style.display = txt ? 'block' : 'none';
+    };
+
+    const nodeHex = (n) => {
+      if (n.status === 'gray' || n.status === 'slate') return 0x64748b;
+      if (n.status === 'red') return 0xffb4a8;
+      const bCol = n.brandColor || B?.metaOf(n.brand || n.id || n.label, n.group)?.color;
+      if (bCol && /^#[0-9a-f]{6}$/i.test(bCol)) return parseInt(bCol.slice(1), 16);
+      return STATUS_HEX[n.status] || 0x78ffe2;
+    };
+
+    const toggleNodeCmd = (node) => {
+      const next = !node.enabled;
+      if (node.toggleKind === 'mcp') send({ type: 'mcp_toggle', name: node.targetId, enabled: next });
+      else if (node.toggleKind === 'skill') send({ type: 'skill_toggle', slug: node.targetId, enabled: next });
+      else if (node.toggleKind === 'a2a') send({ type: 'connector_toggle', id: node.targetId, enabled: next });
+    };
+
+    function renderCatalogs() {
+      const cg = document.getElementById('cat-conn-grid');
+      if (cg) {
+        cg.replaceChildren(...connectorCatalog.map((c) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = `cat-item${pickedCatalog?.id === c.id ? ' sel' : ''}`;
+          b.style.borderColor = `${c.color}66`;
+          b.innerHTML = `${B ? B.iconSvg(c.brand || c.id, 14) : ''}<span>${B ? B.esc(c.label) : c.label}</span>`;
+          b.addEventListener('click', () => { pickedCatalog = c; renderCatalogs(); });
+          return b;
+        }));
+      }
+      const cf = document.getElementById('cat-conn-form');
+      const sec = document.getElementById('cat-conn-secret');
+      const desc = document.getElementById('cat-conn-desc');
+      if (cf && pickedCatalog) {
+        cf.hidden = false;
+        desc.textContent = pickedCatalog.summary || pickedCatalog.where;
+        if (pickedCatalog.envKey || pickedCatalog.argPlaceholder) {
+          sec.hidden = false;
+          sec.type = pickedCatalog.envKey ? 'password' : 'text';
+          sec.placeholder = pickedCatalog.envPlaceholder || pickedCatalog.argPlaceholder || '';
+          sec.value = '';
+        } else {
+          sec.hidden = true;
+          sec.value = '';
+        }
+      } else if (cf) cf.hidden = true;
+
+      const sg = document.getElementById('cat-skill-grid');
+      if (sg) {
+        sg.replaceChildren(...skillCatalog.map((s) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'cat-item';
+          b.style.borderColor = `${s.color || '#38bdf8'}66`;
+          b.innerHTML = `${B ? B.iconSvg(s.brand || 'skill', 14, 'skill') : ''}<span>+ ${B ? B.esc(s.name) : s.name}</span>`;
+          b.addEventListener('click', () => { showFeedback(`Installiere „${s.name}“…`); send({ type: 'skill_install', slug: s.slug }); });
+          return b;
+        }));
+      }
+    }
+
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(52, 1.5, 0.1, 400);
+    camera.position.set(0, 12, 32);
+    let composer = null;
+    let bloomPass = null;
+    if (window.JarvisBloom?.EffectComposer) {
+      composer = new window.JarvisBloom.EffectComposer(renderer);
+      composer.addPass(new window.JarvisBloom.RenderPass(scene, camera));
+      bloomPass = new window.JarvisBloom.UnrealBloomPass(new THREE.Vector2(800, 600), 0.72, 0.38, 0.25);
+      composer.addPass(bloomPass);
+      composer.addPass(new window.JarvisBloom.OutputPass());
+    }
+    const controls = new OrbitControls(camera, canvas);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.minDistance = 1.4;
+    controls.maxDistance = 85;
+    controls.zoomSpeed = 1.25;
+    controls.autoRotate = true;
+    controls.autoRotateSpeed = 0.72;
+    let targetGoal = new THREE.Vector3(0, 0, 0);
+
+    scene.add(new THREE.AmbientLight(0x88eedc, 0.85));
+    const light = new THREE.PointLight(0x78ffe2, 2.5, 120);
+    light.position.set(0, 12, 16);
+    scene.add(light);
+
+    function makeSpriteTex() {
+      const c = document.createElement('canvas');
+      c.width = c.height = 64;
+      const g = c.getContext('2d');
+      const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+      gr.addColorStop(0, 'rgba(255,255,255,1)');
+      gr.addColorStop(0.35, 'rgba(120,255,226,0.85)');
+      gr.addColorStop(1, 'rgba(5,18,20,0)');
+      g.fillStyle = gr;
+      g.fillRect(0, 0, 64, 64);
+      return new THREE.CanvasTexture(c);
+    }
+    const glowTex = makeSpriteTex();
+
+    // Background drifting starfield particle cloud
+    const starCount = 900;
+    const starPos = new Float32Array(starCount * 3);
+    for (let i = 0; i < starCount; i++) {
+      starPos[i * 3] = (Math.random() - 0.5) * 90;
+      starPos[i * 3 + 1] = (Math.random() - 0.5) * 65;
+      starPos[i * 3 + 2] = (Math.random() - 0.5) * 90;
+    }
+    const starGeo = new THREE.BufferGeometry();
+    starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+    const starField = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0x2dd4bf, size: 0.42, map: glowTex, transparent: true, opacity: 0.48, blending: THREE.AdditiveBlending, depthWrite: false }));
+    scene.add(starField);
+
+    const worldGroup = new THREE.Group();
+    scene.add(worldGroup);
+
+    let hitMeshes = [];
+    let labelRefs = [];
+    let flowPulses = [];
+    let edgeRefs = [];
+    let currentNodes = [];
+    let currentLinks = [];
+    let selectedId = null;
+
+    function createParticleSphere(radius, count, hex) {
+      const arr = new Float32Array(count * 3);
+      for (let i = 0; i < count; i++) {
+        const y = 1 - (i / Math.max(1, count - 1)) * 2;
+        const r = Math.sqrt(Math.max(0, 1 - y * y));
+        const theta = i * 2.399963229728653;
+        arr[i * 3] = Math.cos(theta) * r * radius;
+        arr[i * 3 + 1] = y * radius;
+        arr[i * 3 + 2] = Math.sin(theta) * r * radius;
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+      return new THREE.Points(g, new THREE.PointsMaterial({ color: hex, size: 0.42, map: glowTex, transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending, depthWrite: false }));
+    }
+
+    function selectNode(node, focusCam = false) {
+      if (!node) return;
+      selectedId = node.id;
+      if (insIcon) insIcon.innerHTML = B ? B.iconSvg(node.brand || node.id || node.label, 18, node.group) : '';
+      insName.textContent = node.label;
+      insDetail.textContent = node.detail || '';
+      if (insActions) {
+        insActions.innerHTML = '';
+        if (node.toggleable) {
+          const tb = document.createElement('button');
+          tb.type = 'button';
+          tb.className = `mini-btn ${node.enabled ? 'warn' : 'pri'}`;
+          tb.textContent = node.enabled ? 'Deaktivieren' : 'Aktivieren';
+          tb.addEventListener('click', () => toggleNodeCmd(node));
+          insActions.appendChild(tb);
+        }
+        if (node.group === 'mcp' && node.state === 'needs-login') {
+          const lb = document.createElement('button');
+          lb.type = 'button'; lb.className = 'mini-btn pri'; lb.textContent = 'Browser-Login';
+          lb.addEventListener('click', () => send({ type: 'mcp_login', name: node.targetId }));
+          insActions.appendChild(lb);
+        }
+        if (node.group === 'skill') {
+          const vb = document.createElement('button');
+          vb.type = 'button'; vb.className = 'mini-btn'; vb.textContent = 'SKILL.md öffnen';
+          vb.addEventListener('click', () => send({ type: 'skill_view', slug: node.targetId }));
+          insActions.appendChild(vb);
+        }
+        if (node.removable) {
+          const rb = document.createElement('button');
+          rb.type = 'button'; rb.className = 'mini-btn bad'; rb.textContent = 'Entfernen';
+          rb.addEventListener('click', () => {
+            if (rb.dataset.armed !== '1') { rb.dataset.armed = '1'; rb.textContent = 'Bestätigen?'; return; }
+            if (node.group === 'mcp') send({ type: 'mcp_remove', name: node.targetId });
+            else if (node.group === 'skill') send({ type: 'skill_remove', slug: node.targetId });
+          });
+          insActions.appendChild(rb);
+        }
+      }
+      const peers = new Set();
+      for (const e of edgeRefs) {
+        const hit = e.from === selectedId || e.to === selectedId;
+        e.line.material.opacity = hit ? 0.92 : 0.16;
+        if (hit) peers.add(e.from === selectedId ? e.to : e.from);
+      }
+      insLinks.innerHTML = '';
+      if (peers.size) {
+        const cap = document.createElement('span');
+        cap.style.cssText = 'width:100%;font-size:10px;color:var(--ink-3);';
+        cap.textContent = `Verknüpft mit (${peers.size}):`;
+        insLinks.appendChild(cap);
+        for (const pid of peers) {
+          const pn = currentNodes.find((x) => x.id === pid);
+          if (!pn) continue;
+          const chip = document.createElement('button');
+          chip.type = 'button';
+          chip.className = 'tab-btn';
+          chip.textContent = pn.label;
+          chip.addEventListener('click', () => { selectNode(pn, true); controls.autoRotate = false; });
+          insLinks.appendChild(chip);
+        }
+      }
+      for (const li of listEl.children) li.classList.toggle('sel', li.dataset.nid === selectedId);
+      for (const ref of labelRefs) {
+        ref.el.classList.toggle('sel', ref.node.id === selectedId);
+        if (focusCam && ref.node.id === selectedId) targetGoal.copy(ref.pos);
+      }
+    }
+
+    function renderGraph(payload) {
+      while (worldGroup.children.length) worldGroup.remove(worldGroup.children[0]);
+      labelsLayer.innerHTML = '';
+      listEl.innerHTML = '';
+      hitMeshes = []; labelRefs = []; flowPulses = []; edgeRefs = [];
+
+      const data = payload || FALLBACKS[currentView] || FALLBACKS.connectors;
+      if (data.error) showFeedback(data.error); else showFeedback('');
+      if (Array.isArray(data.connectorCatalog) && data.connectorCatalog.length) connectorCatalog = data.connectorCatalog;
+      if (Array.isArray(data.skillCatalog) && data.skillCatalog.length) skillCatalog = data.skillCatalog;
+      if (data.openAdd && cardConn) { cardConn.hidden = false; if (cardSkill) cardSkill.hidden = true; }
+      renderCatalogs();
+      document.getElementById('viz-title').textContent = (data.title || '3D VISUALISIERUNG').toUpperCase();
+      document.getElementById('viz-sub').textContent = data.subtitle || `${data.nodes?.length || 0} Knoten`;
+      for (const b of document.querySelectorAll('.tab-btn[data-view]')) b.classList.toggle('active', b.dataset.view === currentView);
+
+      const nodes = data.nodes || [];
+      currentNodes = nodes;
+      const ring1 = nodes.filter((n) => n.ring === 1);
+      const ring2 = nodes.filter((n) => n.ring >= 2);
+      const coords = new Map();
+
+      nodes.forEach((n) => {
+        if (n.ring === 0) coords.set(n.id, new THREE.Vector3(0, 0, 0));
+      });
+      ring1.forEach((n, i) => {
+        const a = (i / Math.max(1, ring1.length)) * Math.PI * 2;
+        coords.set(n.id, new THREE.Vector3(Math.cos(a) * 8.5, Math.sin(a * 2) * 2.2, Math.sin(a) * 8.5));
+      });
+      ring2.forEach((n, i) => {
+        const a = (i / Math.max(1, ring2.length)) * Math.PI * 2 + 0.4;
+        coords.set(n.id, new THREE.Vector3(Math.cos(a) * 15.5, Math.cos(a * 3) * 3.4, Math.sin(a) * 15.5));
+      });
+
+      // Subtle orbital reference rings
+      for (const rad of [8.5, 15.5]) {
+        const ringGeo = new THREE.TorusGeometry(rad, 0.035, 8, 96);
+        const ringMat = new THREE.MeshBasicMaterial({ color: 0x1d4a48, transparent: true, opacity: 0.45 });
+        const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+        ringMesh.rotation.x = Math.PI / 2;
+        worldGroup.add(ringMesh);
+      }
+
+      // Build 3D Particle Nodes + Brand Icon Sprites + Invisible Raycast Hit Spheres + HTML Labels
+      for (const n of nodes) {
+        const p = coords.get(n.id) || new THREE.Vector3();
+        const hex = nodeHex(n);
+        const rad = n.ring === 0 ? 2.6 : n.ring === 1 ? 1.45 : 1.15;
+        const ptsCount = n.ring === 0 ? 340 : 140;
+
+        const grp = new THREE.Group();
+        grp.position.copy(p);
+        grp.add(createParticleSphere(rad, ptsCount, hex));
+
+        const halo = new THREE.Mesh(new THREE.TorusGeometry(rad * 1.25, 0.03, 6, 48), new THREE.MeshBasicMaterial({ color: hex, transparent: true, opacity: n.status === 'gray' ? 0.16 : 0.42 }));
+        halo.rotation.x = Math.PI * 0.35;
+        grp.add(halo);
+
+        if (B) {
+          const icoTex = new THREE.CanvasTexture(B.spriteCanvas(n.brand || n.id || n.label, n.status, n.group));
+          const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: icoTex, transparent: true, depthTest: false }));
+          sprite.scale.set(rad * 1.38, rad * 1.38, 1);
+          sprite.renderOrder = 3;
+          grp.add(sprite);
+        }
+
+        const hit = new THREE.Mesh(new THREE.SphereGeometry(rad * 1.35, 12, 12), new THREE.MeshBasicMaterial({ visible: false }));
+        hit.userData = { node: n };
+        grp.add(hit);
+        hitMeshes.push(hit);
+        worldGroup.add(grp);
+
+        const lbl = document.createElement('div');
+        lbl.className = 'node-tag';
+        const bMeta = B?.metaOf(n.brand || n.id || n.label, n.group);
+        if (bMeta && n.status !== 'gray') lbl.style.borderColor = `${bMeta.color}88`;
+        lbl.innerHTML = `${B ? B.iconSvg(n.brand || n.id || n.label, 12, n.group) : ''}<span>${B ? B.esc(n.label) : n.label}</span>`;
+        labelsLayer.appendChild(lbl);
+        labelRefs.push({ node: n, grp, pos: p, el: lbl });
+
+        const li = document.createElement('li');
+        li.className = 'node-item';
+        li.dataset.nid = n.id;
+        const stCol = STATUS_CSS[n.status] || (bMeta?.color || '#78ffe2');
+        li.innerHTML = `<span style="display:flex;align-items:center;gap:6px;min-width:0">${B ? B.iconSvg(n.brand || n.id || n.label, 14, n.group) : ''}<span class="dot" style="background:${stCol}"></span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${B ? B.esc(n.label) : n.label}</span></span>`;
+        if (n.toggleable) {
+          const sw = document.createElement('button');
+          sw.type = 'button';
+          sw.className = `mini-btn ${n.enabled ? 'pri' : ''}`;
+          sw.style.padding = '2px 6px';
+          sw.textContent = n.enabled ? 'AN' : 'AUS';
+          sw.addEventListener('click', (e) => { e.stopPropagation(); toggleNodeCmd(n); });
+          li.appendChild(sw);
+        }
+        li.addEventListener('click', () => { selectNode(n); controls.autoRotate = false; });
+        listEl.appendChild(li);
+      }
+
+      // Build 3D Curved Connections + Animated Stream Particles
+      const links = data.links || nodes.slice(1).map((n) => ({ from: nodes[0]?.id, to: n.id, color: n.status }));
+      currentLinks = links;
+      for (const l of links) {
+        const a = coords.get(l.from), b = coords.get(l.to);
+        if (!a || !b) continue;
+        const mid = a.clone().add(b).multiplyScalar(0.5);
+        mid.y += 2.6;
+        const curve = new THREE.QuadraticBezierCurve3(a, mid, b);
+        const lineGeo = new THREE.BufferGeometry().setFromPoints(curve.getPoints(28));
+        const hex = STATUS_HEX[l.color] || 0x2dd4bf;
+        const line = new THREE.Line(lineGeo, new THREE.LineBasicMaterial({ color: hex, transparent: true, opacity: 0.42 }));
+        worldGroup.add(line);
+        edgeRefs.push({ from: l.from, to: l.to, line });
+
+        for (let k = 0; k < 3; k++) {
+          const pulseGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3()]);
+          const pulse = new THREE.Points(pulseGeo, new THREE.PointsMaterial({ color: hex, size: k === 0 ? 0.8 : 0.52, map: glowTex, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false }));
+          worldGroup.add(pulse);
+          flowPulses.push({ curve, pulse, t: (Math.random() + k * 0.33) % 1, speed: 0.24 + k * 0.07 });
+        }
+      }
+      targetGoal.set(0, 0, 0);
+      if (nodes.length) selectNode(nodes[0]);
+    }
+
+    function requestView(view) {
+      currentView = view;
+      renderGraph(FALLBACKS[view]);
+      if (invoke) invoke('sidecar_send', { msg: { type: 'viz_open', view } }).catch(() => {});
+    }
+
+    window.__viz3d = (msg) => {
+      if (msg?.type === 'viz_data' && (!msg.view || msg.view === currentView)) renderGraph(msg.payload);
+    };
+
+    for (const b of document.querySelectorAll('.tab-btn[data-view]')) {
+      b.addEventListener('click', () => requestView(b.dataset.view));
+    }
+    document.getElementById('btn-refresh')?.addEventListener('click', () => requestView(currentView));
+    document.getElementById('btn-pop')?.addEventListener('click', () => {
+      if (invoke) invoke('open_viz_cmd', { view: currentView }).catch(() => {});
+    });
+    document.getElementById('btn-add-conn')?.addEventListener('click', () => {
+      renderCatalogs();
+      if (cardConn) cardConn.hidden = !cardConn.hidden;
+      if (cardSkill) cardSkill.hidden = true;
+    });
+    document.getElementById('close-add-conn')?.addEventListener('click', () => { if (cardConn) cardConn.hidden = true; });
+    document.getElementById('btn-add-skill')?.addEventListener('click', () => {
+      renderCatalogs();
+      if (cardSkill) cardSkill.hidden = !cardSkill.hidden;
+      if (cardConn) cardConn.hidden = true;
+    });
+    document.getElementById('close-add-skill')?.addEventListener('click', () => { if (cardSkill) cardSkill.hidden = true; });
+    document.getElementById('cat-conn-submit')?.addEventListener('click', () => {
+      if (!pickedCatalog) return;
+      const secret = document.getElementById('cat-conn-secret')?.value?.trim() || '';
+      showFeedback(`Verbinde ${pickedCatalog.label}…`);
+      send({ type: 'mcp_add_preset', presetId: pickedCatalog.id, secret });
+      if (cardConn) cardConn.hidden = true;
+    });
+    document.getElementById('cust-conn-save')?.addEventListener('click', () => {
+      const name = document.getElementById('cust-conn-name')?.value?.trim() || '';
+      const where = document.getElementById('cust-conn-where')?.value?.trim() || '';
+      if (!name || !where) return showFeedback('Bitte Name und URL/Befehl angeben.');
+      const isUrl = /^https?:\/\//i.test(where);
+      const parts = (where.match(/"[^"]*"|'[^']*'|\S+/g) || []).map((p) => p.replace(/^(['"])(.*)\1$/, '$2'));
+      showFeedback(`Verbinde ${name}…`);
+      send({ type: 'mcp_add_preset', name, ...(isUrl ? { url: where } : { command: parts[0], args: parts.slice(1) }) });
+      if (cardConn) cardConn.hidden = true;
+    });
+    document.getElementById('cust-skill-install')?.addEventListener('click', () => {
+      const source = document.getElementById('cust-skill-src')?.value?.trim() || '';
+      if (!source) return showFeedback('Bitte Skill-Link oder owner/repo angeben.');
+      showFeedback(`Installiere Skill von ${source}…`);
+      send({ type: 'skill_install', source });
+      if (cardSkill) cardSkill.hidden = true;
+    });
+
+    const raycaster = new THREE.Raycaster();
+    const ptr = new THREE.Vector2();
+    canvas.addEventListener('pointerdown', (e) => {
+      const r = canvas.getBoundingClientRect();
+      ptr.x = ((e.clientX - r.left) / r.width) * 2 - 1;
+      ptr.y = -((e.clientY - r.top) / r.height) * 2 + 1;
+      raycaster.setFromCamera(ptr, camera);
+      const hits = raycaster.intersectObjects(hitMeshes, false);
+      if (hits.length) {
+        selectNode(hits[0].object.userData.node, true);
+        controls.autoRotate = false;
+      }
+    });
+    canvas.addEventListener('dblclick', () => {
+      targetGoal.set(0, 0, 0);
+      camera.position.set(0, 12, 32);
+      controls.autoRotate = true;
+    });
+
+    function resize() {
+      const w = Math.max(100, wrap.clientWidth), h = Math.max(100, wrap.clientHeight);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h, false);
+      if (composer) composer.setSize(w, h);
+      if (bloomPass) bloomPass.resolution.set(w, h);
+    }
+    window.addEventListener('resize', resize);
+    resize();
+    requestView(currentView);
+
+    const tmp = new THREE.Vector3();
+    let frameT = 0;
+    function animate() {
+      requestAnimationFrame(animate);
+      frameT += 0.016;
+      controls.target.lerp(targetGoal, 0.08);
+      controls.update();
+      starField.rotation.y += 0.0005;
+      for (const fp of flowPulses) {
+        fp.t = (fp.t + fp.speed * 0.016) % 1;
+        fp.curve.getPoint(fp.t, tmp);
+        fp.pulse.position.copy(tmp);
+      }
+      let idx = 0;
+      for (const ch of worldGroup.children) {
+        if (ch.type === 'Group') {
+          ch.rotation.y += 0.004;
+          const sc = 1 + Math.sin(frameT * 2.1 + idx++) * 0.035;
+          ch.scale.setScalar(sc);
+        }
+      }
+      if (composer) composer.render();
+      else renderer.render(scene, camera);
+
+      const w = wrap.clientWidth, h = wrap.clientHeight;
+      for (const ref of labelRefs) {
+        tmp.copy(ref.pos).project(camera);
+        if (tmp.z > 1) { ref.el.style.opacity = '0'; continue; }
+        ref.el.style.opacity = '1';
+        ref.el.style.left = `${(tmp.x * 0.5 + 0.5) * w}px`;
+        ref.el.style.top = `${(-tmp.y * 0.5 + 0.5) * h}px`;
+      }
+    }
+    animate();
+  })();
+</script>
+</body>
+</html>

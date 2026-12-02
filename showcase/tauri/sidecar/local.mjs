@@ -129,3 +129,26 @@ export const modelBillions = (id) => {
   return m ? Number(m[1]) : null;
 };
 export const isSmallModel = (id) => { const b = modelBillions(id); return b != null && b <= 9; };
+
+/** Thin A2A-Bus adapter (`T020`) for local Ollama (`localOnly: true`, zero cost). */
+export function createLocalBusAdapter({ baseUrl = OLLAMA.baseUrl, model = 'qwen3-vl:8b', fetchImpl = fetch, runner } = {}) {
+  const endpoint = `${String(baseUrl).replace(/\/v1\/?$/, '').replace(/\/+$/, '')}/api/chat`;
+  return {
+    card: {
+      id: 'ollama', label: 'Ollama (Lokal)', capabilities: ['code', 'local_private', 'vision'],
+      localOnly: true, costPer1kEur: { input: 0, output: 0 }, health: 'green',
+    },
+    async execute(task, ctx) {
+      if (runner) return runner(task, ctx);
+      const r = await fetchImpl(endpoint, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ model, stream: false, messages: [{ role: 'user', content: `${task.cardId} [${task.worktreePath}]: ${task.goal || ''}` }] }),
+        signal: ctx.signal,
+      });
+      if (!r.ok) return { status: 'failed', error: `Ollama HTTP ${r.status}` };
+      const data = await r.json().catch(() => ({}));
+      return { status: 'completed', summary: String(data?.message?.content ?? '').trim() };
+    },
+  };
+}

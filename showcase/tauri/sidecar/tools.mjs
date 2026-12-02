@@ -16,16 +16,42 @@ import { addCommitment, forgetFact, getCommitment, parseDue, parseRepeat, repeat
 import { snoozeTarget, snoozeUntil } from './snooze.mjs';
 import { addJob, getJob, jobsText, removeJob, updateJob } from './jobs.mjs';
 import { deleteSkill, fetchSkills, installSkill, listSkills, readSkill, readSkillFile, saveSkill, screenSkill, skillFiles } from './skills.mjs';
+import { guardScreenCapture } from './privacy-screen.mjs';
 
 /** Tools slow enough to want a spoken beat first ("One sec."). In a Live call they also don't block it: she says the
  *  beat and stays free (livebrain.mjs). */
-export const SLOW_TOOLS = new Set(['web_search', 'web_fetch', 'see_photo', 'take_screenshot', 'read_window', 'act_in_app', 'run_command', 'search_files', 'list_windows']);
+export const SLOW_TOOLS = new Set(['web_search', 'web_fetch', 'see_photo', 'take_screenshot', 'read_window', 'act_in_app', 'handoff_antigravity', 'choose_agent', 'run_command', 'search_files', 'list_windows']);
 
 const HOME = os.homedir();
 export const expand = (p) => path.resolve(String(p).replace(/^~(?=$|\/|\\)/, HOME));
 /** A tool's path → itself when it's full (or starts with ~), else joined to dir. */
 export const resolveAt = (p, dir) => { const s = String(p ?? ''); return /^~(?=$|\/|\\)/.test(s) || path.isAbsolute(s) || /^[a-z]:[\\/]/i.test(s) ? s : path.join(dir, s); };
 const clip = (s, n) => (s.length > n ? s.slice(0, n) + `\n…(${s.length - n} more characters)` : s);
+/** Pure-Node regex search fallback when neither rg nor grep is installed (e.g. clean Windows). */
+async function scanTextFiles(root, pattern) {
+  let re;
+  try { re = new RegExp(pattern); } catch { return ''; }
+  const out = [];
+  const walk = async (cur) => {
+    let ents;
+    try { ents = await fs.readdir(cur, { withFileTypes: true }); } catch { return; }
+    for (const e of ents) {
+      if (e.name === '.git' || e.name === 'node_modules') continue;
+      const full = path.join(cur, e.name);
+      if (e.isDirectory()) { await walk(full); continue; }
+      if (!e.isFile()) continue;
+      const buf = await fs.readFile(full).catch(() => null);
+      if (!buf || buf.includes(0)) continue;
+      const lines = buf.toString('utf8').split(/\r?\n/);
+      for (let i = 0, hits = 0; i < lines.length && hits < 5; i++) {
+        if (re.test(lines[i])) { out.push(`${full}:${i + 1}:${lines[i].slice(0, 200)}`); hits++; }
+      }
+      if (out.join('\n').length >= 12_000) return;
+    }
+  };
+  await walk(root);
+  return out.join('\n');
+}
 // windowsHide: no console window flashing up for each command or screenshot on Windows.
 // onLine: called with each line of stderr as it arrives (the hands helper's live progress).
 export const run = (cmd, args, { onLine, ...opts } = {}) => new Promise((res) => {
@@ -371,6 +397,9 @@ export function createTools({ allowActions, ui, ask, openUrl, onCommitments, foc
   // target: "screen", "front" (the window you're working in), an app name ("browser", "Safari", "Figma"),
   // or "window:<id>" from list_windows. Apps that are open but hidden or minimised are brought forward.
   async function screenshot({ target = 'screen' } = {}, ctx) {
+    const fg = await frontNow().catch(() => null);
+    const priv = guardScreenCapture(fg);
+    if (priv.masked) return { content: [{ type: 'text', text: 'Screen masked for privacy (black placeholder frame; audio continues).' }, priv.image] };
     const file = path.join(os.tmpdir(), `sidekick-${Date.now()}.jpg`);
     // Windows without the helper (or when it fails on the whole screen): PowerShell's screenshot below.
     const viaHands = process.platform === 'darwin' || (process.platform === 'win32' && HANDS);
@@ -764,7 +793,7 @@ export function createTools({ allowActions, ui, ask, openUrl, onCommitments, foc
     // The lines were already said (and captioned) as it drew. Said here, right before the reply is written, so the
     // reply doesn't say them again: models restated each step after a walkthrough even with the rule in the prompt.
     const spoken = said.filter(Boolean);
-    const heard = !spoken.length ? '' : later ? `Say these lines out loud now, word for word and in this order, as your reply (the drawing plays as you say them): ${spoken.map((s) => `"${s}"`).join(' ')} Then add nothing, or one short sentence they haven't heard yet.`
+    const heard = !spoken.length ? '' : later ? `Say these lines out loud now ONCE ONLY (never repeat any sentence or announcement you already started before this tool call, and never loop or restate the title): ${spoken.map((s) => `"${s}"`).join(' ')} After saying it once, stop talking.`
       : `Already said out loud as it drew: ${spoken.map((s) => `"${s}"`).join(' ')} Don't repeat or rephrase any of that in your reply: add nothing, or one short sentence they haven't heard yet (a question, or what comes after).`;
     // A quiz is answered on screen: without this, models asked the user to report their score.
     if (beats.some((b) => b.marks.some((m) => m.kind === 'quiz'))) notes.push(`${userName} answers the quiz by clicking and sees right or wrong on the card; how they did reaches you with their next message, so don't ask for their answers or score.`);
@@ -937,6 +966,48 @@ export function createTools({ allowActions, ui, ask, openUrl, onCommitments, foc
           }
         },
       },
+      {
+        name: 'handoff_antigravity',
+        description: `Open a new conversation in the open Antigravity IDE project window and enter or send a prompt in the chat. Always asks ${userName} for explicit confirmation first before typing or sending anything.`,
+        parameters: z.object({
+          prompt: z.string().min(1).max(4000),
+          new_conversation: z.boolean().optional(),
+          submit: z.boolean().optional(),
+        }),
+        executionMode: 'sequential',
+        execute: async ({ prompt, new_conversation: newChat = true, submit = true }, ctx) => {
+          if (!allowActions()) throw new Error(actionsOff);
+          const actionLabel = newChat
+            ? 'In Antigravity neue Projekt-Konversation erstellen und Auftrag eintippen'
+            : 'In den offenen Antigravity-Chat eintippen';
+          const q = `${actionLabel}${submit ? ' & absenden' : ''}?\n"${clip(prompt, 120)}"`;
+          if (!isYes(await ask({ placeholder: q, choices: ['Allow', "Don't allow"] }, ctx?.signal))) {
+            throw new Error(`${userName} said no, so nothing was typed or sent in Antigravity.`);
+          }
+          agentChangesScreen();
+          const allWins = await hands('windows').catch(() => ({ windows: [] }));
+          const win = (allWins?.windows ?? []).find((w) => /antigravity/i.test(`${w.exe ?? ''} ${w.app ?? ''} ${w.title ?? ''}`));
+          if (!win) throw new Error('Antigravity ist nicht geöffnet. Bitte zuerst das Antigravity-Projektfenster öffnen und erneut versuchen.');
+          const uiRes = await hands('ui', `window:${win.id}`).catch(() => null);
+          const ctrls = uiRes?.controls ?? [];
+          const steps = [];
+          if (newChat) {
+            const newBtn = ctrls.find((c) => /new\s*(conversation|chat)|start\s*new|neue\s*(konversation|unterhaltung)/i.test(String(c.label ?? '')));
+            if (newBtn?.id != null) steps.push({ do: 'click', id: newBtn.id }, { do: 'wait', seconds: 0.4 });
+            else steps.push({ do: 'key', key: process.platform === 'darwin' ? 'cmd+shift+l' : 'ctrl+shift+l' }, { do: 'wait', seconds: 0.4 });
+          }
+          const inputCtrl = ctrls.find((c) => /chat|ask|message|prompt|eingabe|nachricht/i.test(String(c.label ?? '')) && /edit|text|field|box/i.test(String(c.role ?? '')))
+            ?? ctrls.find((c) => /edit|textarea|textbox/i.test(String(c.role ?? '')));
+          if (inputCtrl?.id != null) steps.push({ do: 'fill', field: String(inputCtrl.id), text: prompt });
+          else steps.push({ do: 'type', text: prompt });
+          if (submit) steps.push({ do: 'key', key: 'return' });
+          const res = await runAct({ window: win.id, steps }, ctx);
+          lastRead = res.controls ? { win: res.window.id, app: res.window.app, controls: res.controls, turn } : null;
+          const note = (res.done ?? []).some((d) => /couldn't confirm the field took it/.test(d))
+            ? '\nTake_screenshot once to check that the prompt landed in Antigravity before saying it did.' : '';
+          return `In Antigravity (${res.window?.title || win.title || 'IDE'}): ${(res.done ?? []).join(', ')}.${note}`;
+        },
+      },
     ] : []),
     {
       name: 'draw',
@@ -947,7 +1018,7 @@ Which mark: one control they should click: target (with wait 'click' in a walkth
 Walkthroughs ("how do I…"): one beat per step, each a target on that step's control with label and wait 'click'; the next step is found after they click, on the screen as it is then.
 Explanations that a picture makes clearer go on cards beside the window (tie connects a card to what it explains; every card can take a title, and card_size: small for an aside, large for something to read closely (a dense table, a detailed graph or diagram), full to fill the screen for something to study; normal by default. They can still resize it or make it full screen themselves): card (heading, text, items, sources), note (text, tone), list (title, items): a checklist; the user can tick items off, add items and edit them on the card, and what they changed reaches you with their next message (to-dos they want kept and reminded of go in remember_commitment instead), mindmap (title: the topic; branches [{text, items: up to 6 short points, tone}], 2 to 8) for a topic and its parts at a glance (the user clicks a branch to open its points), clip (title, text), sources ([{name, url}]), legend (keys [{tone, text}]).
 photo (query: a thing with a Wikipedia page, or url; text = caption). To name its parts add labels [{text, x, y}], x and y as fractions of the picture from its top left (0 to 1): only after see_photo has shown you that same picture, never from memory.
-Numbers: bars (bars [{label, value, tone}], unit) compares amounts; graph (x_range, y_range, plots [{points, tone, label}], dots [{x, y, label}]) is for curves and change over time; timeline (events [{when, text}]) for dates. table (columns [headings], rows [[one cell per column]], up to ${LIMITS.columns} by ${LIMITS.rows}) compares things side by side: the first column names each row, cells stay short, and a cell of exactly "yes" or "no" is drawn as a tick or a cross.
+Numbers: bars (bars [{label, value, tone}], unit) compares non-negative amounts (values >= 0 only; for negative values like frost temperatures below 0°C, use graph instead); graph (x_range, y_range, plots [{points, tone, label}], dots [{x, y, label}]) is for curves and change over time; timeline (events [{when, text}]) for dates. table (columns [headings], rows [[one cell per column]], up to ${LIMITS.columns} by ${LIMITS.rows}) compares things side by side: the first column names each row, cells stay short, and a cell of exactly "yes" or "no" is drawn as a tick or a cross.
 flow (nodes [{id, text, shape: box|round|diamond, tone}], links [{from, to, label, flow}] by node id, dir: down|right) for a process, cause and effect or a decision: round for a start or an end, diamond for a question, flow: true runs moving dots along a link (what travels: data, blood, current), animate: true on the flow runs them along every link. Up to ${LIMITS.nodes} nodes, a few words each; it lays itself out.
 map (region: world, a continent, or country names with commas between; shade [{name, tone}] colours countries in; pins [{name, lat, lon}]; routes [{from, to}] between pins by name). Country outlines only, no streets: cities, states and very small countries have no outline, so mark them with pins. Without region it fits what is shaded and pinned.
 math (steps [{tex, note}]) writes worked maths one step at a time. tex: one line of LaTeX per step (\\frac{a}{b}, \\sqrt{x}, x^{2}, x_{1}, \\left( \\right), \\text{words}, Greek, \\times \\cdot \\pm \\le \\ne \\approx \\pi \\infty; no \\begin, & or \\\\ line breaks); note: a few plain words on what changed. geometry (vertices [{id, x, y}] in your own units with y up, lines [{from, to, label, dash}], angles [{at, from, to, label}] with at the corner, circles [{at, r, label}]) for triangles, circles and angles.
@@ -992,7 +1063,8 @@ A drawing stays until the user clears it or the window changes; your next drawin
         // -e and -- keep a pattern like "--pre=cmd" from being read as an option (rg --pre runs programs).
         let r = await run('rg', ['-n', '--max-count', '5', '--max-columns', '200', '-e', pattern, '--', d]);
         if (r.err?.code === 'ENOENT') r = await run('grep', ['-rnI', '-m', '5', '-E', '-e', pattern, '--', d]);
-        return clip(r.stdout || 'No matches.', 12_000);
+        const out = r.err?.code === 'ENOENT' ? await scanTextFiles(d, pattern) : r.stdout;
+        return clip(out || 'No matches.', 12_000);
       },
     },
     {
@@ -1002,7 +1074,7 @@ A drawing stays until the user clears it or the window changes; your next drawin
         if (!allowActions()) throw new Error(actionsOff);
         p = at(p);
         const exists = await fs.stat(expand(p)).then(() => true, () => false);
-        const v = checkWrite(p, HOME, { exists, own, readOnly: readOnly() });
+        const v = checkWrite(p, HOME, { exists, own, readOnly: readOnly(), content });
         const f = allowed(v);
         if (v.level === ASK && !(await confirm(v.reason, ctx))) throw new Error(`${userName} said no, so I didn't write ${p}.`);
         await fs.mkdir(path.dirname(f), { recursive: true });
@@ -1221,6 +1293,27 @@ A drawing stays until the user clears it or the window changes; your next drawin
       parameters: z.object({ name: z.string().min(1).max(60) }),
       execute: async ({ name }) => { const s = await deleteSkill(name); if (!s) throw new Error(`No skill called "${name}".`); skills.changed?.(null); return `Removed the skill ${s.slug}.`; },
     }] : []),
+    {
+      name: 'choose_agent',
+      description: `Ask ${userName} which agent should take on a coding, project or multi-step task (Jarvis Subagent crew vs. Antigravity IDE vs. direct reply). Use before delegating project work unless ${userName} already named a specific agent.`,
+      parameters: z.object({
+        task: z.string().min(1).max(300),
+        recommended: z.enum(['subagent', 'antigravity', 'direct']).optional(),
+      }),
+      execute: async ({ task, recommended = 'subagent' }, ctx) => {
+        const chips = recommended === 'antigravity'
+          ? ['Antigravity', 'Jarvis Subagent', 'Direkt', 'Abbrechen']
+          : recommended === 'direct'
+            ? ['Direkt', 'Jarvis Subagent', 'Antigravity', 'Abbrechen']
+            : ['Jarvis Subagent', 'Antigravity', 'Direkt', 'Abbrechen'];
+        const pick = await ask({ placeholder: `Mit welchem Agenten sollen wir das machen?\n${clip(task, 140)}`, choices: chips }, ctx?.signal);
+        const s = String(pick ?? '').trim().toLowerCase();
+        if (!s || /abbrechen|cancel|nein|no\b|stop/.test(s)) return `Cancelled: ${userName} cancelled agent selection.`;
+        if (s.includes('antigravity')) return `Selected agent: antigravity. Call handoff_antigravity (it will ask for final confirmation before typing into the project chat).`;
+        if (s.includes('direkt') || s.includes('selbst') || s.includes('direct')) return `Selected agent: direct. Handle the task directly here with ${userName}.`;
+        return `Selected agent: subagent. Call send_agent with a matching subagent (builder, scout, writer, reviewer or tidier) and a complete brief.`;
+      },
+    },
     ...(focus ? [{
       name: 'start_focus',
       description: `Start a focus block when ${userName} wants to focus or work without distractions for a while ("focus for 45 minutes", "help me stay on task"). While it runs you look at the window in front every 20 seconds and get a note when they stay on a distraction (from their list: YouTube, Reddit, games and so on), so you can nudge them back. minutes: 5 to 240 (25 if they don't say). task: what they're working on, if they said. Starting one replaces a running block.`,
@@ -1253,5 +1346,11 @@ A drawing stays until the user clears it or the window changes; your next drawin
     const b = r?.window?.bounds;
     return Array.isArray(b) && b.length === 4 && b.every(Number.isFinite) ? b : null;
   }
-  return { tools, hands, whereNow, frontNow, frontBounds, ink: inkEvents, nextTurn: () => ++turn };
+  // Windows Desktop icon rectangles & monitor work area for the Win+D live wallpaper icon-avoidance solver.
+  async function desktopIcons() {
+    if (!HANDS) return null;
+    const r = await Promise.race([hands('desktop-icons').catch(() => null), new Promise((res) => setTimeout(() => res(null), 1500))]);
+    return r?.ok && Array.isArray(r.icons) ? { icons: r.icons, workArea: r.workArea ?? null } : null;
+  }
+  return { tools, hands, whereNow, frontNow, frontBounds, desktopIcons, ink: inkEvents, nextTurn: () => ++turn };
 }

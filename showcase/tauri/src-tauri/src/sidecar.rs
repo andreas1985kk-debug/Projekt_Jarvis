@@ -41,11 +41,11 @@ const BACKOFF_SECS: [u64; 3] = [1, 3, 10];
 
 pub(crate) fn spawn_sidecar(app: &AppHandle) {
     let Some(node) = find_node() else {
-        fallback_menu(app, "Jarvis is missing a part; reinstall it");
+        fallback_menu(app, "Jarvis fehlt eine Komponente; bitte neu installieren");
         return;
     };
     let Some(script) = sidecar_script(app) else {
-        fallback_menu(app, "Jarvis is missing a part; reinstall it");
+        fallback_menu(app, "Jarvis fehlt eine Komponente; bitte neu installieren");
         return;
     };
     let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
@@ -60,6 +60,10 @@ pub(crate) fn spawn_sidecar(app: &AppHandle) {
         .stderr(stderr);
     // Linux: "x11" or "wayland", for what the sidecar offers and how it words things (platform.mjs).
     // Windows: which program owns the tray icon, so the sidecar can show it next to the clock (wintray.mjs).
+    // Command Center (`T025`): `board` / `bus_event` JSON lines on stdout route to `command_center`.
+    if let Ok(board_dir) = std::env::var("JARVIS_BOARD_DIR") {
+        cmd.env("JARVIS_BOARD_DIR", board_dir);
+    }
     #[cfg(windows)]
     cmd.env("JARVIS_EXE", std::env::current_exe().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default());
     #[cfg(target_os = "linux")]
@@ -71,7 +75,7 @@ pub(crate) fn spawn_sidecar(app: &AppHandle) {
     let mut child = match cmd.spawn() {
         Ok(c) => c,
         Err(e) => {
-            fallback_menu(app, &format!("Jarvis failed to start: {e}"));
+            fallback_menu(app, &format!("Jarvis konnte nicht starten: {e}"));
             return;
         }
     };
@@ -98,7 +102,7 @@ pub(crate) fn spawn_sidecar(app: &AppHandle) {
         };
         let app2 = app.clone();
         if attempt > BACKOFF_SECS.len() {
-            let _ = app.run_on_main_thread(move || fallback_menu(&app2, "Jarvis stopped"));
+            let _ = app.run_on_main_thread(move || fallback_menu(&app2, "Jarvis gestoppt"));
             return;
         }
         thread::sleep(Duration::from_secs(BACKOFF_SECS[attempt - 1]));

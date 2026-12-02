@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Welcome to Jarvis</title>
+<title>Projekt Jarvis KI-Hub v0.8 Gemini</title>
 <link rel="stylesheet" href="onboarding.css">
 </head>
 <body>
@@ -19,7 +19,7 @@
     </header>
 
     <section class="step" id="step-welcome" data-name="Welcome" aria-labelledby="h-0">
-      <h1 id="h-0">Hi, I'm JARVIS.</h1>
+      <h1 id="h-0">Hi, ich bin Projekt Jarvis KI-Hub (v0.8 Gemini).</h1>
       <p class="lead">I live on your screen, help with your work and keep you on track. Setup takes about a minute.</p>
       <div class="px keyrow">
         <div class="kline stack">
@@ -197,6 +197,16 @@
       <h1 id="h-secondbrain">Your second brain</h1>
       <p class="lead">A folder for your notes and memory. I follow its rules and work from its files.</p>
       <div class="providers" id="brain-choices" role="radiogroup" aria-labelledby="h-secondbrain"></div>
+      <div class="px keyrow" id="brain-new" hidden>
+        <div class="kline">
+          <div><h2>Create in</h2><p id="brain-new-parent"></p></div>
+          <button class="px btn ghost" type="button" id="brain-new-choose">Choose Location</button>
+        </div>
+        <div class="kline">
+          <label for="brain-new-name"><h2>Folder name</h2></label>
+          <div class="px field"><input id="brain-new-name" type="text" spellcheck="false" autocomplete="off"></div>
+        </div>
+      </div>
       <div class="px keyrow" id="brain-pick" hidden>
         <div class="kline">
           <div><h2>Folder</h2><p id="brain-folder">None chosen yet</p></div>
@@ -246,6 +256,7 @@
 <script src="../jarvis/jarvis.js"></script>
 <script src="../jarvis/people.js"></script>
 <script src="../jarvis/10-dither.js"></script>
+<script src="../jarvis/i18n.js"></script>
 <script src="onboarding.js"></script>
 </body>
 </html>

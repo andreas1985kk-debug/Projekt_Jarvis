@@ -3,8 +3,9 @@
 // and tokens in env or headers live in the secret store (secrets.mjs), never in the file. The client is gg's
 // (@kenkaiiii/ggcoder/mcp), which also screens tool descriptions (McpToolGuard) and handles OAuth sign-in.
 // Every call still goes through safety.mjs (checkMcpServer to add, checkMcpCall to use) in tools.mjs.
+import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { z } from 'zod';
@@ -14,7 +15,141 @@ import { DIR, readJson, writeJson } from './store.mjs';
 export const SECRET_MARK = '@jarvis-secret'; // an env or header value kept in the secret store
 // The mark saved before the rename: still read as one, so kept keys keep working.
 export const isSecretMark = (v) => v === SECRET_MARK || v === '@roamies-secret';
+export const GOOGLE_DRIVE_MCP_PRESET = {
+  name: 'gdrive',
+  command: 'npx',
+  args: ['-y', '@piotr-agier/google-drive-mcp'],
+  oauth: { kind: 'pkce', scopes: ['https://www.googleapis.com/auth/drive.readonly'] },
+  enabled: true,
+};
 const PREFIX = (server) => `mcp__${server}__`;
+const DEFAULT_STDIO_TIMEOUT_MS = 120_000;
+
+function winSearchDirs(env = process.env, execPath = process.execPath) {
+  const home = env.USERPROFILE || os.homedir();
+  const local = env.LOCALAPPDATA || path.win32.join(home, 'AppData', 'Local');
+  const roaming = env.APPDATA || path.win32.join(home, 'AppData', 'Roaming');
+  const raw = [
+    ...(String(env.PATH ?? env.Path ?? '').split(';').filter(Boolean)),
+    path.win32.join(home, '.fnm', 'aliases', 'default'),
+    path.win32.join(roaming, 'nvm', 'current'),
+    'C:\\Program Files\\nodejs',
+    'C:\\Program Files (x86)\\nodejs',
+    path.win32.join(home, '.local', 'bin'),
+    path.win32.join(home, '.cargo', 'bin'),
+    path.win32.join(local, 'Microsoft', 'WinGet', 'Links'),
+    path.win32.dirname(execPath),
+  ];
+  return [...new Set(raw.filter(Boolean))];
+}
+
+function findNpxPkgBin(baseDir, pkgSpec, exists = existsSync) {
+  if (!pkgSpec || !baseDir) return null;
+  const clean = pkgSpec.startsWith('@')
+    ? pkgSpec.slice(0, pkgSpec.indexOf('@', pkgSpec.indexOf('/')) > 0 ? pkgSpec.indexOf('@', pkgSpec.indexOf('/')) : undefined)
+    : pkgSpec.split('@')[0];
+  const segs = clean.split('/');
+  const pkgJson = path.win32.join(baseDir, 'node_modules', ...segs, 'package.json');
+  if (!exists(pkgJson)) return null;
+  try {
+    const pkg = JSON.parse(readFileSync(pkgJson, 'utf8'));
+    const bin = typeof pkg.bin === 'string' ? pkg.bin : pkg.bin && typeof pkg.bin === 'object' ? Object.values(pkg.bin)[0] : null;
+    if (!bin) return null;
+    const target = path.win32.join(path.win32.dirname(pkgJson), bin);
+    return exists(target) ? target : null;
+  } catch { return null; }
+}
+
+/** Normalize Windows `.cmd`/PATH lookups so `npx`, `npm` and `uvx` start cleanly without CVE-2024-27980 EINVAL. */
+export function resolveWinMcpCommand(command, args = [], { platform = process.platform, env = process.env, exists = existsSync, execPath = process.execPath } = {}) {
+  const list = Array.isArray(args) ? args.map(String) : [];
+  if (platform !== 'win32' || !command) return { command, args: list };
+  const ext = path.win32.extname(command).toLowerCase();
+  const base = path.win32.basename(command, ext).toLowerCase();
+  const dirs = winSearchDirs(env, execPath);
+  if (base === 'npx' || base === 'npm') {
+    const explicitDir = path.win32.dirname(command);
+    const search = explicitDir && explicitDir !== '.' ? [explicitDir, ...dirs] : dirs;
+    const nodeDir = search.find((d) => exists(path.win32.join(d, 'node_modules', 'npm', 'bin', `${base}-cli.js`)));
+    const nodeBin = nodeDir && exists(path.win32.join(nodeDir, 'node.exe')) ? path.win32.join(nodeDir, 'node.exe') : execPath;
+    if (base === 'npx' && nodeDir) {
+      const pkgIdx = list.findIndex((a) => a && !a.startsWith('-'));
+      const pkgSpec = pkgIdx >= 0 ? list[pkgIdx] : null;
+      const binScript = (!pkgSpec || !/@[^/]/.test(pkgSpec.replace(/^@[^/]+\//, '')) || /@latest$/.test(pkgSpec))
+        ? findNpxPkgBin(nodeDir, pkgSpec, exists) : null;
+      if (binScript) return { command: nodeBin, args: [binScript, ...list.slice(pkgIdx + 1).filter((a) => a !== '--')] };
+    }
+    const onEnvPath = String(env.PATH ?? env.Path ?? '').split(';').some((d) => d && exists(path.win32.join(d, `${base}.cmd`)));
+    if (ext === '.cmd' || ext === '.bat' || !onEnvPath) {
+      if (nodeDir) return { command: nodeBin, args: [path.win32.join(nodeDir, 'node_modules', 'npm', 'bin', `${base}-cli.js`), ...list] };
+      if ((ext === '.cmd' || ext === '.bat') && explicitDir === '.') return { command: base, args: list };
+    }
+    return { command: explicitDir === '.' && ext ? base : command, args: list };
+  }
+  if (base === 'uvx' && path.win32.dirname(command) === '.') {
+    for (const d of dirs) {
+      const hit = path.win32.join(d, 'uvx.exe');
+      if (exists(hit)) return { command: hit, args: list };
+    }
+    try {
+      const wingetRoot = path.win32.join(env.LOCALAPPDATA || path.win32.join(os.homedir(), 'AppData', 'Local'), 'Microsoft', 'WinGet', 'Packages');
+      if (exists(wingetRoot)) {
+        for (const sub of readdirSync(wingetRoot)) {
+          if (!sub.startsWith('astral-sh.uv')) continue;
+          const hit = path.win32.join(wingetRoot, sub, 'uvx.exe');
+          if (exists(hit)) return { command: hit, args: list };
+        }
+      }
+    } catch {}
+  }
+  return { command, args: list };
+}
+
+function runtimeConfig(cfg) {
+  if (!cfg?.command) return cfg;
+  const { command, args } = resolveWinMcpCommand(cfg.command, cfg.args);
+  return { ...cfg, command, args, timeout: cfg.timeout ?? DEFAULT_STDIO_TIMEOUT_MS };
+}
+
+export function explainMcpFailure(rawError, cfg = {}, stderr = '') {
+  const err = String(rawError ?? 'unknown');
+  const cmdStr = [cfg.command, ...(cfg.args ?? [])].join(' ');
+  const detail = String(stderr ?? '').trim().split(/\r?\n/).slice(-5).join(' ').trim();
+  if (/@chrome-devtools\/chrome-devtools-mcp/i.test(cmdStr)) {
+    return 'Das npm-Paket "@chrome-devtools/chrome-devtools-mcp" existiert nicht (404). Verwende stattdessen "chrome-devtools-mcp" (npx -y chrome-devtools-mcp@latest --isolated).';
+  }
+  if (/@feuerdev\/keep-mcp/i.test(cmdStr)) {
+    return 'Das npm-Paket "@feuerdev/keep-mcp" existiert nicht (404; Google Keep bietet keine öffentliche OAuth-API). Nutze Chrome DevTools MCP ("chrome-devtools-mcp") für keep.google.com im Browser.';
+  }
+  if (/@browser-mcp\/server|@modelcontextprotocol\/server-puppeteer/i.test(cmdStr)) {
+    return 'Dieses Browser-Paket ist veraltet oder existiert nicht. Verwende stattdessen das offizielle Chrome DevTools MCP ("chrome-devtools-mcp").';
+  }
+  if (/EINVAL/i.test(err) && /\.cmd\b/i.test(cmdStr)) {
+    return `Windows blockiert direktes Starten von .cmd-Shims (${err}). Verwende "npx" ohne .cmd.`;
+  }
+  if (detail) return `${err} — Detail: ${detail.slice(0, 260)}`;
+  return err;
+}
+
+async function captureStdioStderr(runCfg, timeoutMs = 4500) {
+  if (!runCfg?.command) return '';
+  return new Promise((resolve) => {
+    let errBuf = '', done = false;
+    const finish = (s) => { if (done) return; done = true; clearTimeout(timer); resolve(s); };
+    const child = spawn(runCfg.command, runCfg.args ?? [], {
+      cwd: os.homedir(),
+      env: { ...process.env, ...runCfg.env },
+      stdio: ['pipe', 'ignore', 'pipe'],
+      windowsHide: true,
+    });
+    const timer = setTimeout(() => { try { child.kill(); } catch {} finish(errBuf); }, timeoutMs);
+    timer.unref?.();
+    child.stderr?.on('data', (d) => { errBuf += d; if (errBuf.length > 3000) errBuf = errBuf.slice(-3000); });
+    child.on('error', (e) => finish(errBuf || e.message));
+    child.on('exit', () => finish(errBuf));
+    try { child.stdin.end(); } catch {}
+  });
+}
 
 /** Where other apps keep their MCP lists: GG Coder's, and Claude Desktop's. */
 export function importPaths({ home = os.homedir(), platform = process.platform, env = process.env } = {}) {
@@ -30,7 +165,7 @@ export function toConfig(name, e = {}) {
   return {
     name, ...(e.url ? { url: e.url } : {}), ...(e.command ? { command: e.command, args: Array.isArray(e.args) ? e.args.map(String) : [] } : {}),
     ...(e.env ? { env: { ...e.env } } : {}), ...(e.headers ? { headers: { ...e.headers } } : {}), ...(transport ? { transport } : {}),
-    ...(e.oauth ? { oauth: e.oauth } : {}), enabled: e.enabled !== false,
+    ...(e.oauth ? { oauth: e.oauth } : {}), ...(Number.isFinite(e.timeout) ? { timeout: e.timeout } : {}), enabled: e.enabled !== false,
   };
 }
 
@@ -64,9 +199,15 @@ export function createMcp({ file = path.join(DIR, 'mcp.json'), secrets, manager 
     if (entry.enabled === false) { live.delete(name); return null; }
     const { cfg, missing } = await resolved(name, entry);
     if (missing.length) { live.set(name, { ok: false, tools: [], needsKey: missing, error: `needs ${missing.join(', ')}` }); return live.get(name); }
-    const [r] = await m.connectAllDetailed([cfg]);
-    live.set(name, { ok: !!r?.ok, tools: r?.tools ?? [], error: r?.error ?? null, requiresAuth: !!r?.requiresAuth });
-    log('mcp_connect', { name, ok: !!r?.ok, tools: r?.toolCount ?? 0, error: r?.error ? String(r.error).slice(0, 160) : null });
+    const runCfg = runtimeConfig(cfg);
+    const [r] = await m.connectAllDetailed([runCfg]);
+    let errMsg = r?.error ?? null;
+    if (!r?.ok && cfg.command && !r?.requiresAuth) {
+      const stderr = !manager && /Connection closed before the server finished/i.test(String(errMsg ?? '')) ? await captureStdioStderr(runCfg) : '';
+      errMsg = explainMcpFailure(errMsg, cfg, stderr);
+    }
+    live.set(name, { ok: !!r?.ok, tools: r?.tools ?? [], error: errMsg, requiresAuth: !!r?.requiresAuth });
+    log('mcp_connect', { name, ok: !!r?.ok, tools: r?.toolCount ?? 0, error: errMsg ? String(errMsg).slice(0, 160) : null });
     return live.get(name);
   }
   /** Connects every enabled server once (the first time a connection is needed); later calls wait for that. */
@@ -79,19 +220,31 @@ export function createMcp({ file = path.join(DIR, 'mcp.json'), secrets, manager 
   }
 
   /** Checks a new server works (and lists its tools) without keeping it: { ok, toolCount, error, requiresAuth }. */
-  async function probe({ name, command, args, url, env = {}, headers = {} }) {
+  async function probe({ name, command, args, url, env = {}, headers = {}, timeout }) {
     const v = checkMcpServer({ name, command, args, url });
     if (v.level === BLOCK) throw new Error(v.reason);
     const m = await getManager();
-    const r = await m.probe(toConfig(name, { command, args, url, env, headers }));
-    return { ok: !!r.ok, toolCount: r.toolCount ?? 0, error: r.error ?? null, requiresAuth: !!r.requiresAuth };
+    const cfg = toConfig(name, { command, args, url, env, headers, ...(timeout ? { timeout } : {}) });
+    const runCfg = runtimeConfig(cfg);
+    const r = await m.probe(runCfg);
+    let errMsg = r.error ?? null;
+    if (!r.ok && cfg.command && !r.requiresAuth) {
+      const stderr = !manager && /Connection closed before the server finished/i.test(String(errMsg ?? '')) ? await captureStdioStderr(runCfg) : '';
+      errMsg = explainMcpFailure(errMsg, cfg, stderr);
+    }
+    return { ok: !!r.ok, toolCount: r.toolCount ?? 0, error: errMsg, requiresAuth: !!r.requiresAuth };
   }
 
   /** Saves a server (its secret values to the store) and connects it. secretEnv / secretHeaders: values to keep secret. */
-  async function add({ name, command, args = [], url, env = {}, headers = {}, secretEnv = {}, secretHeaders = {}, transport }) {
+  async function add({ name, command, args = [], url, env = {}, headers = {}, secretEnv = {}, secretHeaders = {}, transport, oauth, timeout }) {
     const v = checkMcpServer({ name, command, args, url });
     if (v.level === BLOCK) throw new Error(v.reason);
-    const entry = { ...(url ? { url, ...(transport ? { type: transport } : {}) } : { command, args: args.map(String) }), enabled: true };
+    const entry = {
+      ...(url ? { url, ...(transport ? { type: transport } : {}) } : { command, args: args.map(String) }),
+      ...(oauth ? { oauth } : {}),
+      ...(Number.isFinite(timeout) ? { timeout } : {}),
+      enabled: true,
+    };
     const e = { ...env }, h = { ...headers };
     for (const [k, val] of Object.entries(secretEnv)) { await secrets.set(secretName(name, `env:${k}`), String(val)); e[k] = SECRET_MARK; }
     for (const [k, val] of Object.entries(secretHeaders)) { await secrets.set(secretName(name, `headers:${k}`), String(val)); h[k] = SECRET_MARK; }
@@ -208,7 +361,7 @@ export function createMcpTools({ mcp, ask, isYes, allowActions = () => true, ski
   return [
     {
       name: 'add_connection',
-      description: `Connect an app or service through its MCP server, when ${userName} asks ("connect my Linear", "hook up Notion"). First find its official server: search the web for "<service> MCP server", prefer the service's own remote https address over a package run on this computer, and use what its docs say. name: a short id (letters, digits, - or _). url: a remote server's address; or command + args for one that runs here (like npx -y @scope/server, uvx, docker). env_keys: names of keys or tokens it needs as environment variables (like NOTION_TOKEN); header_keys: headers it needs (like Authorization, with bearer: true to send "Bearer <key>"). Never ask for a key in your reply or put one in the call: this tool asks ${userName} for each in the chat input, and keeps it safely. It always asks them before connecting, shows the exact command or address, tests the server, and opens a browser sign-in when the server needs one. import_from: "gg" or "claude-desktop" lists the servers saved in GG Coder or Claude Desktop (leave name out); with name, it copies that one.`,
+      description: `Connect an app or service through its MCP server, when ${userName} asks ("connect my Linear", "hook up Notion"). First find its official server: search the web for "<service> MCP server", prefer the service's own remote https address over a package run on this computer, and use what its docs say. name: a short id (letters, digits, - or _). url: a remote server's address; or command + args for one that runs here (like npx -y @scope/server, uvx, docker — always use "npx", never "npx.cmd"). For Chrome / Google Keep / NotebookLM Web use npx with ["-y","chrome-devtools-mcp@latest"] (never @chrome-devtools/..., @browser-mcp/server, puppeteer or @feuerdev/keep-mcp). For Google Drive / Calendar remind ${userName} that a Google Cloud Project with enabled Drive/Calendar APIs + OAuth 2.0 Desktop Client ID (GOOGLE_DRIVE_OAUTH_CREDENTIALS / GOOGLE_OAUTH_CREDENTIALS) is needed. env_keys: names of keys or tokens it needs as environment variables (like NOTION_TOKEN); header_keys: headers it needs (like Authorization, with bearer: true to send "Bearer <key>"). Never ask for a key in your reply or put one in the call: this tool asks ${userName} for each in the chat input, and keeps it safely. It always asks them before connecting, shows the exact command or address, tests the server, and opens a browser sign-in when the server needs one. import_from: "gg" or "claude-desktop" lists the servers saved in GG Coder or Claude Desktop (leave name out); with name, it copies that one.`,
       parameters: z.object({
         name: z.string().max(32).optional(), url: z.string().max(500).optional(), command: z.string().max(200).optional(), args: z.array(z.string().max(500)).max(30).optional(),
         env_keys: z.array(z.string().max(60)).max(8).optional(), header_keys: z.array(z.string().max(60)).max(4).optional(), bearer: z.boolean().optional(),
