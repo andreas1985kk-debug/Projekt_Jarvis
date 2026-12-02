@@ -27,19 +27,19 @@
 macOS and Linux:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/EricTechPro/jarvis/main/get.sh | bash
+curl -fsSL https://raw.githubusercontent.com/andreas1985kk-debug/Projekt_Jarvis/main/get.sh | bash
 ```
 
 Windows (PowerShell):
 
 ```powershell
-curl.exe -fsSL https://raw.githubusercontent.com/EricTechPro/jarvis/main/get.ps1 | powershell -NoProfile -ExecutionPolicy Bypass -Command -
+curl.exe -fsSL https://raw.githubusercontent.com/andreas1985kk-debug/Projekt_Jarvis/main/get.ps1 | powershell -NoProfile -ExecutionPolicy Bypass -Command -
 ```
 
 Build from source instead:
 
 ```bash
-git clone https://github.com/EricTechPro/jarvis.git
+git clone https://github.com/andreas1985kk-debug/Projekt_Jarvis.git
 cd jarvis/showcase/tauri
 (cd sidecar && npm ci && npm test)
 ./build.sh
@@ -91,8 +91,8 @@ your-notes/
 ```md
 # shortcuts.md
 
-talk       ⌃ + ⌥        Ctrl + Alt
-highlight  ⌃ + ⌘        (Mac: hold and circle)
+talk       ⌃ + ⌥        Ctrl + Alt (Live & Classic)
+highlight  ⌃ + ⌘        Ctrl + Shift + A (Freehand circle / Tab rectangle)
 type       ⌥ + ⌘        Ctrl + Shift
 show       ⌃ + ⌥ + S    Ctrl + Shift + S
 ```
@@ -130,6 +130,7 @@ Risky things start off. Defaults:
 ## Settings
 
 - Starters to copy into `~/Jarvis/Data/settings.json` (keys stay in the keychain): [Classic](docs/settings.classic.example.json), [Live](docs/settings.live.example.json)
+- Zentrale interaktive Gesamt- & Gehirn-Dokumentation (Deutsch, mit Auto-Sync): [JARVIS_SYSTEM_DOKUMENTATION.html](docs/JARVIS_SYSTEM_DOKUMENTATION.html)
 
 ---
 
@@ -141,6 +142,6 @@ Risky things start off. Defaults:
 - License: [AGPL-3.0](LICENSE). Share source if you ship changes
 - Other licenses: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
 
-<sub>Art by Ken Kai. Not affiliated with Marvel, Disney or Valve. [Takedown request](https://github.com/EricTechPro/jarvis/issues)</sub>
+<sub>Art by Ken Kai. Not affiliated with Marvel, Disney or Valve. [Takedown request](https://github.com/andreas1985kk-debug/Projekt_Jarvis/issues)</sub>
 
 <p align="center"><sub>Made by Eric Tech</sub></p>
