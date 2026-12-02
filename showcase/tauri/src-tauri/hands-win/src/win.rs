@@ -20,8 +20,8 @@ use windows::Win32::System::Threading::{
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, VK_MENU};
 use windows::Win32::UI::WindowsAndMessaging::{
-    BringWindowToTop, EnumChildWindows, EnumWindows, GetClassNameW, GetForegroundWindow, GetWindowLongW, GetWindowRect, GetWindowTextW,
-    GetWindowThreadProcessId, IsIconic, IsWindowVisible, SetForegroundWindow, ShowWindow, GWL_EXSTYLE, SW_RESTORE, WS_EX_TOOLWINDOW,
+    BringWindowToTop, EnumChildWindows, EnumWindows, FindWindowExW, FindWindowW, GetClassNameW, GetForegroundWindow, GetWindowLongW, GetWindowRect,
+    GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, SetForegroundWindow, ShowWindow, GWL_EXSTYLE, SW_RESTORE, WS_EX_TOOLWINDOW,
 };
 
 pub fn hwnd(id: i64) -> HWND {
@@ -452,4 +452,45 @@ pub fn window_at(x: f64, y: f64) -> Option<Win> {
 
 pub fn front_title() -> String {
     text_of(front_hwnd())
+}
+
+/// Primary monitor's usable work area (excluding taskbar) in screen points `[x, y, w, h]`.
+pub fn primary_work_area() -> [i32; 4] {
+    let m = primary();
+    let pt = POINT { x: (m.px.left + m.px.right) / 2, y: (m.px.top + m.px.bottom) / 2 };
+    let hm = unsafe { MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST) };
+    let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+    if unsafe { GetMonitorInfoW(hm, &mut mi) }.as_bool() {
+        let s = m.scale.max(0.5);
+        let r = mi.rcWork;
+        return [
+            (r.left as f64 / s).round() as i32,
+            (r.top as f64 / s).round() as i32,
+            ((r.right - r.left) as f64 / s).round() as i32,
+            ((r.bottom - r.top) as f64 / s).round() as i32,
+        ];
+    }
+    let p = m.pt();
+    [p.x.round() as i32, p.y.round() as i32, p.w.round() as i32, p.h.round() as i32]
+}
+
+/// Find the Explorer `SysListView32` hosting Windows desktop icons across Win10 & Win11 builds.
+pub fn desktop_listview_hwnd() -> Option<HWND> {
+    let cls_def = wide("SHELLDLL_DefView");
+    let cls_lv = wide("SysListView32");
+    let find_lv = |parent: HWND| -> Option<HWND> {
+        let dv = unsafe { FindWindowExW(Some(parent), None, PCWSTR(cls_def.as_ptr()), PCWSTR::null()) }.ok()?;
+        unsafe { FindWindowExW(Some(dv), None, PCWSTR(cls_lv.as_ptr()), PCWSTR::null()) }.ok()
+    };
+    if let Ok(progman) = unsafe { FindWindowW(PCWSTR(wide("Progman").as_ptr()), PCWSTR::null()) } {
+        if let Some(lv) = find_lv(progman) {
+            return Some(lv);
+        }
+    }
+    for h in top_level() {
+        if let Some(lv) = find_lv(h) {
+            return Some(lv);
+        }
+    }
+    None
 }

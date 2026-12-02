@@ -10,6 +10,12 @@
       "binaries/jarvis-voice",
       "binaries/jarvis-hands",
       "binaries/jarvis-node"
-    ]
+    ],
+    "windows": {
+      "nsis": {
+        "languages": ["German", "English", "Russian"],
+        "displayLanguageSelector": true
+      }
+    }
   }
 }

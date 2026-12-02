@@ -236,6 +236,11 @@ fn windows_main(cmd: &str, args: &[String]) -> ! {
             let Some(plan) = arg(1) else { fail("bad plan") };
             act::act(plan)
         }
+        "desktop-icons" => {
+            let work_area = win::primary_work_area();
+            let icons = win::desktop_listview_hwnd().map(uia::desktop_icons_rects).unwrap_or_default();
+            out(json!({ "ok": true, "icons": icons, "workArea": work_area }))
+        }
         // secret-* is handled by the sidecar on Windows (secrets.mjs).
         other => fail(&format!("unknown command {other}")),
     }

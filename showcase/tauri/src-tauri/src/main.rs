@@ -1,7 +1,7 @@
 // Menu-bar-only shell for the jarvis. One transparent, always-on-top, click-through webview per
 // monitor; a Node sidecar (gg-agent) is the brain and owns the tray menu, settings and logins.
 // No Dock icon (LSUIElement + Accessory policy) and no taskbar entries on Windows/Linux.
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+#![cfg_attr(all(target_os = "windows", not(test)), windows_subsystem = "windows")]
 
 #[cfg(target_os = "macos")]
 mod fullscreen;
@@ -12,6 +12,8 @@ mod sidecar;
 mod snapshot;
 mod tap;
 mod voice;
+#[cfg(target_os = "windows")]
+mod wallpaper;
 
 use std::fs::OpenOptions;
 use std::io::Write;
@@ -37,6 +39,7 @@ static SIDEKICK_OVERLAY: Mutex<Option<String>> = Mutex::new(None);
 static ONBOARDING: AtomicBool = AtomicBool::new(false);
 const ONBOARDING_LABEL: &str = "onboarding";
 const PANEL_LABEL: &str = "panel";
+const COMMAND_CENTER_LABEL: &str = "command_center";
 /// When the panel last hid because it lost focus: a click on the icon that caused it mustn't reopen it.
 static PANEL_BLURRED: Mutex<Option<Instant>> = Mutex::new(None);
 /// Counts opens, so a close that's still playing its animation can tell it was opened again and stay up.
@@ -86,6 +89,11 @@ static INK_WAIT: AtomicBool = AtomicBool::new(false);
 static WRITE_CHORD: AtomicU8 = AtomicU8::new(0);
 /// The cursor is over something clickable in an overlay (a card, its buttons): a click there is on Jarvis, not the app below.
 pub(crate) static OVERLAY_HOT: AtomicBool = AtomicBool::new(false);
+/// True while the floating Jarvis / Live overlay is active so `pump_cursor` follows monitor switches immediately.
+static SIDEKICK_UP: AtomicBool = AtomicBool::new(false);
+static LIVE_UP: AtomicBool = AtomicBool::new(false);
+/// Bounds of the screen currently holding `SIDEKICK_OVERLAY`, in `cursor_global` units, to skip no-op moves.
+static SIDEKICK_BOUNDS: Mutex<(i32, i32, i32, i32)> = Mutex::new((0, 0, 0, 0));
 
 fn is_overlay(label: &str) -> bool {
     label.starts_with("overlay-")
@@ -98,6 +106,11 @@ fn to_sidecar(app: &AppHandle, msg: &Value) {
 }
 
 fn to_overlays(app: &AppHandle, msg: &Value) {
+    if msg.get("kind").and_then(Value::as_str) == Some("live") {
+        if let Some(st) = msg.get("state").and_then(Value::as_str) {
+            LIVE_UP.store(st != "closed", Ordering::Relaxed);
+        }
+    }
     if let Some([x, y, w, h]) = point_target(msg) {
         // A drawing: go to the screen the marked thing is on, even if the cursor is elsewhere.
         move_sidekick_to(app, x + w / 2.0, y + h / 2.0);
@@ -127,6 +140,125 @@ fn to_onboarding(app: &AppHandle, msg: &Value) {
     }
 }
 
+/// Forward live board/A2A-bus payloads into the dedicated Command Center window (never touches the Orb overlay).
+fn to_command_center(app: &AppHandle, msg: &Value) {
+    if let Some(w) = app.get_webview_window(COMMAND_CENTER_LABEL) {
+        let _ = w.eval(format!("window.__commandCenter&&window.__commandCenter({msg})"));
+    }
+}
+
+/// Open or focus the dedicated multi-agent Command Center window (`showcase/jarvis/command-center.html`).
+fn open_command_center(app: &AppHandle) {
+    set_dock(app, true);
+    if let Some(w) = app.get_webview_window(COMMAND_CENTER_LABEL) {
+        let _ = w.show();
+        let _ = w.set_focus();
+        activate_window(app, COMMAND_CENTER_LABEL);
+        return;
+    }
+    let b = WebviewWindowBuilder::new(app, COMMAND_CENTER_LABEL, WebviewUrl::App("jarvis/command-center.html".into()))
+        .title("Projekt Jarvis KI-Hub v0.8 Gemini — Command Center")
+        .inner_size(1520.0, 880.0)
+        .min_inner_size(960.0, 600.0)
+        .resizable(true)
+        .center()
+        .focused(true)
+        .background_color(tauri::window::Color(5, 16, 18, 255));
+    match b.build() {
+        Ok(w) => {
+            let app2 = app.clone();
+            w.on_window_event(move |e| {
+                if let tauri::WindowEvent::Destroyed = e {
+                    set_dock(&app2, false);
+                }
+            });
+            activate_window(app, COMMAND_CENTER_LABEL);
+        }
+        Err(e) => {
+            set_dock(app, false);
+            eprintln!("command center failed to open: {e}");
+        }
+    }
+}
+
+#[tauri::command]
+fn open_command_center_cmd(app: AppHandle) {
+    open_command_center(&app);
+}
+
+#[tauri::command]
+fn board_action(app: AppHandle, msg: Value) {
+    to_sidecar(&app, &msg);
+}
+
+#[tauri::command]
+fn set_wallpaper_buttons(buttons: Value) {
+    #[cfg(target_os = "windows")]
+    wallpaper::update_buttons(buttons);
+    #[cfg(not(target_os = "windows"))]
+    let _ = buttons;
+}
+
+fn viz_label_title(view: &str) -> (&'static str, &'static str, &'static str) {
+    match view {
+        "brain" => ("viz_brain", "jarvis/viz-3d.html?view=brain", "Projekt Jarvis KI-Hub v0.8 Gemini — Gehirn-Architektur (3D)"),
+        "data" => ("viz_data", "jarvis/viz-3d.html?view=data", "Projekt Jarvis KI-Hub v0.8 Gemini — Datenzugriffe (3D)"),
+        "plugins" => ("viz_plugins", "jarvis/viz-3d.html?view=plugins", "Projekt Jarvis KI-Hub v0.8 Gemini — Plugins & Skills (3D)"),
+        _ => ("viz_connectors", "jarvis/viz-3d.html?view=connectors", "Projekt Jarvis KI-Hub v0.8 Gemini — Konnektoren (3D)"),
+    }
+}
+
+/// Open or focus one of the 3 dedicated Three.js 3D visualization windows (`connectors`, `brain`, `data`).
+fn open_viz_window(app: &AppHandle, view: &str) {
+    let (label, url, title) = viz_label_title(view);
+    set_dock(app, true);
+    if let Some(w) = app.get_webview_window(label) {
+        let _ = w.show();
+        let _ = w.set_focus();
+        activate_window(app, label);
+        return;
+    }
+    let b = WebviewWindowBuilder::new(app, label, WebviewUrl::App(url.into()))
+        .title(title)
+        .inner_size(1160.0, 760.0)
+        .min_inner_size(760.0, 520.0)
+        .resizable(true)
+        .center()
+        .focused(true)
+        .background_color(tauri::window::Color(5, 18, 20, 255));
+    match b.build() {
+        Ok(w) => {
+            let app2 = app.clone();
+            w.on_window_event(move |e| {
+                if let tauri::WindowEvent::Destroyed = e {
+                    set_dock(&app2, false);
+                }
+            });
+            activate_window(app, label);
+        }
+        Err(e) => {
+            set_dock(app, false);
+            eprintln!("viz window {label} failed to open: {e}");
+        }
+    }
+}
+
+fn to_viz_window(app: &AppHandle, msg: &Value) {
+    let view = msg.get("view").and_then(Value::as_str).unwrap_or("connectors");
+    let (label, _, _) = viz_label_title(view);
+    for target in [label, "viz_connectors", "viz_brain", "viz_data", "viz_plugins"] {
+        if target != label && ["viz_connectors", "viz_brain", "viz_data", "viz_plugins"].contains(&target) == false { continue; }
+        if let Some(w) = app.get_webview_window(target) {
+            let _ = w.eval(format!("window.__viz3d&&__viz3d({msg})"));
+        }
+    }
+}
+
+#[tauri::command]
+fn open_viz_cmd(app: AppHandle, view: String) {
+    open_viz_window(&app, &view);
+}
+
 // ---------- commands called by the page ----------
 
 /// Jarvis came on screen in this overlay (on), or left it: Esc is held only meanwhile.
@@ -134,7 +266,12 @@ fn to_onboarding(app: &AppHandle, msg: &Value) {
 fn esc_watch(app: AppHandle, window: WebviewWindow, on: bool) {
     let label = window.label().to_owned();
     let app2 = app.clone();
-    let _ = app.run_on_main_thread(move || set_esc(&app2, &label, on));
+    let _ = app.run_on_main_thread(move || {
+        set_esc(&app2, &label, on);
+        if SIDEKICK_OVERLAY.lock().unwrap().as_deref() == Some(label.as_str()) {
+            SIDEKICK_UP.store(on, Ordering::Relaxed);
+        }
+    });
 }
 
 /// A drawing's step waits for a click (on), or stopped waiting: the cursor loop reports left-button presses meanwhile.
@@ -755,7 +892,7 @@ fn show_panel(app: &AppHandle, rect: Option<tauri::Rect>, toggle: bool) {
         Some(w) => w,
         None => {
             let b = WebviewWindowBuilder::new(app, PANEL_LABEL, WebviewUrl::App("panel/index.html".into()))
-                .title("Jarvis")
+                .title("Projekt Jarvis KI-Hub v0.8 Gemini")
                 .inner_size(PANEL_W, PANEL_H)
                 .resizable(false)
                 .maximizable(false)
@@ -913,7 +1050,7 @@ fn open_onboarding(app: &AppHandle, mode: Option<&str>) {
     }
     let url = if chat { "onboarding/index.html?mode=chat" } else { "onboarding/index.html" };
     let mut b = WebviewWindowBuilder::new(app, ONBOARDING_LABEL, WebviewUrl::App(url.into()))
-        .title(if chat { "Get to know you" } else { "Welcome to Jarvis" })
+        .title(if chat { "Kennenlernen — Projekt Jarvis KI-Hub v0.8 Gemini" } else { "Willkommen — Projekt Jarvis KI-Hub v0.8 Gemini" })
         .inner_size(780.0, 540.0)
         .resizable(false)
         .maximizable(false)
@@ -982,6 +1119,7 @@ fn starts_interaction(msg: &Value) -> bool {
     match kind {
         Some("summon" | "say" | "ask" | "list") => true,
         Some("voice") => ty("type") == Some("state") && ty("state") == Some("listening"),
+        Some("live") => ty("state").is_some_and(|s| s != "closed") || msg.get("heard").is_some(),
         Some("agent") => msg.pointer("/e/type").and_then(Value::as_str) == Some("start"),
         _ => false,
     }
@@ -1040,11 +1178,25 @@ fn follow_cursor(app: &AppHandle) {
     }
 }
 
+/// Cache monitor bounds in `cursor_global` units for zero-overhead cross-screen cursor checks.
+fn cache_sidekick_bounds(mon: &tauri::Monitor) {
+    #[cfg(target_os = "macos")]
+    let rect = {
+        let lp = mon.position().to_logical::<f64>(mon.scale_factor());
+        let ls = mon.size().to_logical::<f64>(mon.scale_factor());
+        (lp.x.round() as i32, lp.y.round() as i32, ls.width.round() as i32, ls.height.round() as i32)
+    };
+    #[cfg(not(target_os = "macos"))]
+    let rect = (mon.position().x, mon.position().y, mon.size().width as i32, mon.size().height as i32);
+    *SIDEKICK_BOUNDS.lock().unwrap() = rect;
+}
+
 /// Move the sidekick's overlay to the screen containing (x, y) (cursor_global's units), if it isn't there.
 fn move_sidekick_to(app: &AppHandle, x: f64, y: f64) {
     let Some(label) = SIDEKICK_OVERLAY.lock().unwrap().clone() else { return };
     let Some(w) = app.get_webview_window(&label) else { return };
     let Ok(Some(mon)) = app.monitor_from_point(x, y) else { return };
+    cache_sidekick_bounds(&mon);
     if let Ok(Some(now)) = w.current_monitor() {
         if now.position() == mon.position() && now.size() == mon.size() {
             return;
@@ -1098,6 +1250,7 @@ fn build_overlays(app: &AppHandle) -> tauri::Result<()> {
         let label = format!("overlay-{gen}-{i}");
         if mine.iter().any(|id| id == "\"sidekick\"") {
             *SIDEKICK_OVERLAY.lock().unwrap() = Some(label.clone());
+            cache_sidekick_bounds(mon);
         }
         // COSMIC: built hidden, then shown unmanaged (linux.rs set_unmanaged).
         #[cfg(target_os = "linux")]
@@ -1415,6 +1568,8 @@ fn watch_screens(app: AppHandle) {
                     eprintln!("[overlays] couldn't build them: {e}");
                 }
             }
+            #[cfg(target_os = "windows")]
+            wallpaper::ensure_attached(&app2);
         });
     });
 }
@@ -1430,6 +1585,7 @@ fn pump_cursor(app: AppHandle) {
     let mut next = start;
     let mut sent: std::collections::HashMap<String, (f64, f64)> = std::collections::HashMap::new();
     let mut last_raw = (f64::NAN, f64::NAN);
+    let mut last_mon_switch = start - Duration::from_secs(1);
     let mut was_down = false;
     let mut tap = tap::Tap::new();
     thread::spawn(move || loop {
@@ -1485,12 +1641,24 @@ fn pump_cursor(app: AppHandle) {
             primary_scale = app.primary_monitor().ok().flatten().map_or(1.0, |m| m.scale_factor());
         }
         let Ok(raw) = app.cursor_position() else { continue };
+        #[cfg(target_os = "windows")]
+        wallpaper::on_cursor_tick(&app, raw.x, raw.y);
         // Cursor still: nothing new to send, so skip the per-window lookups (each is a main-thread round trip).
         if (raw.x, raw.y) == last_raw && n % 240 != 1 {
             continue;
         }
         last_raw = (raw.x, raw.y);
         let cur = cursor_from_raw(raw.x, raw.y, primary_scale);
+        if (SIDEKICK_UP.load(Ordering::Relaxed) || LIVE_UP.load(Ordering::Relaxed)) && last_mon_switch.elapsed() > Duration::from_millis(120) {
+            let (bx, by, bw, bh) = *SIDEKICK_BOUNDS.lock().unwrap();
+            let outside = bw <= 0 || cur.0 < bx as f64 || cur.0 >= (bx + bw) as f64 || cur.1 < by as f64 || cur.1 >= (by + bh) as f64;
+            if outside {
+                last_mon_switch = std::time::Instant::now();
+                let app2 = app.clone();
+                let (cx, cy) = cur;
+                let _ = app.run_on_main_thread(move || move_sidekick_to(&app2, cx, cy));
+            }
+        }
         for (label, w) in app.webview_windows() {
             if !is_overlay(&label) {
                 continue;
@@ -1562,8 +1730,8 @@ fn fallback_menu(app: &AppHandle, status: &str) {
     set_menu(app, &[
         json!({ "id": "status", "label": status, "enabled": false }),
         json!({ "sep": true }),
-        json!({ "id": "restart", "label": "Restart Jarvis" }),
-        json!({ "id": "quit", "label": "Quit Jarvis" }),
+        json!({ "id": "restart", "label": "Jarvis neu starten" }),
+        json!({ "id": "quit", "label": "Jarvis beenden" }),
     ]);
 }
 
@@ -1772,6 +1940,19 @@ fn handle_sidecar(app: &AppHandle, msg: Value) {
             }
         }
         Some("panel_show") => show_panel(app, None, false),
+        Some("command_center") => open_command_center(app),
+        Some("open_viz") => open_viz_window(app, msg.get("view").and_then(Value::as_str).unwrap_or("connectors")),
+        Some("viz_data") => to_viz_window(app, &msg),
+        Some("board") => to_command_center(app, &msg),
+        Some("bus_event") => {
+            to_command_center(app, &msg);
+            #[cfg(target_os = "windows")]
+            wallpaper::forward_event(app, &msg);
+        }
+        #[cfg(target_os = "windows")]
+        Some("live_wallpaper") => wallpaper::set_enabled(app, msg.get("on").and_then(Value::as_bool) != Some(false), Some(&msg)),
+        #[cfg(target_os = "windows")]
+        Some("wallpaper_state") => wallpaper::forward_state(app, &msg),
         Some("diagnostics") => {
             let app = app.clone();
             thread::spawn(move || to_sidecar(&app, &diagnostics(&app)));
@@ -1932,7 +2113,7 @@ fn main() {
         .manage(HighlightChord(Mutex::new(vec!["control".into(), "command".into()])))
         .manage(VoiceModel(Mutex::new(None)))
         .manage(PermGuide(Mutex::new(None)))
-        .invoke_handler(tauri::generate_handler![buddy, ink_wait, set_hot, set_hit_rects, sidecar_send, set_typing, perm_status, perm_request, perm_guide, screen_check, open_settings, onboarding_finish, guide_close, panel_hide, pick_folder, esc_watch, relaunch, focus_guide, guide_aside, drag_window])
+        .invoke_handler(tauri::generate_handler![buddy, ink_wait, set_hot, set_hit_rects, sidecar_send, set_typing, perm_status, perm_request, perm_guide, screen_check, open_settings, onboarding_finish, guide_close, panel_hide, open_command_center_cmd, board_action, set_wallpaper_buttons, open_viz_cmd, pick_folder, esc_watch, relaunch, focus_guide, guide_aside, drag_window])
         .on_menu_event(|app, e| match e.id.as_ref() {
             "quit" => app.exit(0),
             "restart" => spawn_sidecar(app),
@@ -1946,12 +2127,12 @@ fn main() {
                 app.set_menu(Menu::default(app.handle())?)?;
             }
 
-            let starting = MenuItem::with_id(app, "status", "Starting Jarvis…", false, None::<&str>)?;
-            let quit = MenuItem::with_id(app, "quit", "Quit Jarvis", true, None::<&str>)?;
+            let starting = MenuItem::with_id(app, "status", "Starte Projekt Jarvis KI-Hub…", false, None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", "Beenden", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&starting, &quit])?;
             // Left click opens the panel; right click shows the short menu.
             let mut tray = TrayIconBuilder::with_id("jarvis")
-                .tooltip("Jarvis")
+                .tooltip("Projekt Jarvis KI-Hub v0.8 Gemini")
                 .menu(&menu)
                 .show_menu_on_left_click(false)
                 .on_tray_icon_event(|tray, e| {

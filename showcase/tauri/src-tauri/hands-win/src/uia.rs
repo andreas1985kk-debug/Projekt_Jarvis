@@ -1,11 +1,11 @@
 // A window's controls and text through UI Automation: the whole tree in one cached round trip, then walked here
 // like walk()/findTextEls()/scanText() in hands/main.swift, with the same roles, ids and output.
 use crate::logic::*;
-use crate::win::{hwnd, monitors, Mon};
+use crate::win::{hwnd, monitors, px_to_pt, Mon};
 use serde_json::{json, Value};
 use std::sync::OnceLock;
 use windows::core::{Interface, BSTR};
-use windows::Win32::Foundation::RECT;
+use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER};
 use windows::Win32::System::Variant::{VariantClear, VARIANT, VT_BOOL, VT_BSTR, VT_I4};
 use windows::Win32::UI::Accessibility::*;
@@ -490,4 +490,25 @@ pub fn browser_address(w: &Win) -> Option<String> {
         // Chromium leaves the https:// off while the bar isn't being edited.
         Some(if v.contains("://") || !v.contains('.') { v.to_string() } else { format!("https://{v}") })
     }
+}
+
+/// Read desktop icon bounding boxes (`[x, y, w, h]` in screen points) safely out-of-process via UI Automation.
+pub fn desktop_icons_rects(list_hwnd: HWND) -> Vec<[i32; 4]> {
+    let mut out = vec![];
+    unsafe {
+        let Ok(root) = uia().a.ElementFromHandle(list_hwnd) else { return out };
+        let Ok(cond) = uia().a.CreatePropertyCondition(UIA_ControlTypePropertyId, &i4(CT_LISTITEM)) else { return out };
+        let Ok(arr) = root.FindAll(TreeScope_Children, &cond) else { return out };
+        let len = arr.Length().unwrap_or(0);
+        for i in 0..len {
+            let Ok(el) = arr.GetElement(i) else { continue };
+            let Ok(px) = el.CurrentBoundingRectangle() else { continue };
+            if px.right <= px.left || px.bottom <= px.top {
+                continue;
+            }
+            let r = px_to_pt(px);
+            out.push([r.x.round() as i32, r.y.round() as i32, r.w.round() as i32, r.h.round() as i32]);
+        }
+    }
+    out
 }

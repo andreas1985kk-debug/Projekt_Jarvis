@@ -743,6 +743,28 @@ pub fn ocr_matches(words: &[(String, Rect)], q: &str) -> Vec<Rect> {
 
 // ---------- checks shared by `cargo test` and `--self-test` ----------
 
+pub fn freehand_bounds(pts: &[(i32, i32)], w: i32, h: i32) -> Option<(i32, i32, i32, i32)> {
+    if pts.is_empty() || w < 4 || h < 4 {
+        return None;
+    }
+    let (mut x0, mut x1, mut y0, mut y1) = (i32::MAX, i32::MIN, i32::MAX, i32::MIN);
+    for &(x, y) in pts {
+        x0 = x0.min(x); x1 = x1.max(x); y0 = y0.min(y); y1 = y1.max(y);
+    }
+    if (x1 - x0).max(y1 - y0) < 12 {
+        return None;
+    }
+    let (mut l, mut r) = (x0 - 48, x1 + 48);
+    let (mut t, mut b) = (y0 - 48, y1 + 48);
+    if r - l < 200 { let d = (200 - (r - l)) / 2; l -= d; r += d; }
+    if b - t < 140 { let d = (140 - (b - t)) / 2; t -= d; b += d; }
+    let cl = l.clamp(0, w - 1);
+    let ct = t.clamp(0, h - 1);
+    let cr = r.clamp(cl + 1, w);
+    let cb = b.clamp(ct + 1, h);
+    Some((cl, ct, cr, cb))
+}
+
 pub fn self_test() -> Vec<(&'static str, bool)> {
     let win = |id: i64, title: &str, w: f64, h: f64| Win { id, pid: 1, app: "App".into(), exe: "app".into(), title: title.into(), r: Rect::new(0.0, 0.0, w, h) };
     let mw = |v: Vec<Win>| main_window(&v).map(|w| w.id);
@@ -831,6 +853,7 @@ pub fn self_test() -> Vec<(&'static str, bool)> {
         ("a field that kept its old text stops", type_verdict(Some("old search"), Some("old search"), "new") == TypeVerdict::Dropped),
         ("a label's … matches three typed dots", fold("Add a reply…") == fold("Add a reply...") && fold("Add a reply…").contains(&fold("Add a reply..."))),
         ("long scrolled-off text keeps its start and end", offscreen_text((0..50).map(|i| (i as f64, format!("line number {i}"))).collect(), 100).last().map(String::as_str) == Some("line number 49")),
+        ("freehand crop pads strokes and rejects tiny clicks", freehand_bounds(&[(100, 100), (140, 140)], 800, 600) == Some((20, 50, 220, 190)) && freehand_bounds(&[(10, 10), (15, 15)], 800, 600).is_none()),
     ]
 }
 
