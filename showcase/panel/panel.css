@@ -81,10 +81,10 @@ html, body { height: 100%; background: transparent; }
 }
 .saying.on { visibility: visible; animation: dissolve-in 200ms step-end both; }
 .by.quiet { visibility: hidden; }
-.who { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.who { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
 .who h1 {
-  margin: 0; font: 900 22px/1.1 var(--display); letter-spacing: 0.02em; color: var(--ink);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  margin: 0; font: 900 18px/1.15 var(--display); letter-spacing: 0.02em; color: var(--ink);
+  min-width: 96px; flex: 1 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 /* The version and the one update button beside the name: Check for updates, then Update to x (the one accent
    fill while it's there), then Done. */
@@ -373,6 +373,20 @@ html, body { height: 100%; background: transparent; }
   .frame.opening, .frame.shutting, .pane.enter > *, .pane.enter .list > li, .navi.ping, .list > li.leaving, .note, .arm[aria-pressed="true"] > .yes { animation: none; }
   .navi, .arm > span, .tab, .ibtn, .ibtn > span { transition: none; }
 }
+
+/* Custom Skill-Profile Dropdown (Jarvis LED aesthetic, no standard OS select) */
+.wf-drop { position: relative; display: inline-block; }
+.wf-menu {
+  position: absolute; left: 0; top: calc(100% + 4px); z-index: 30; min-width: 210px;
+  display: none; flex-direction: column; gap: 3px; padding: 5px;
+  background: var(--bg); border: 1px solid var(--accent); box-shadow: 0 12px 26px rgba(0,0,0,0.65);
+}
+.wf-drop.open .wf-menu { display: flex; }
+.wf-opt {
+  width: 100%; text-align: left; padding: 6px 8px; cursor: pointer; font: 500 var(--t-small)/1.25 var(--mono);
+  color: var(--ink); background: var(--panel); border: 1px solid transparent;
+}
+.wf-opt:hover { border-color: var(--accent); color: var(--accent); background: rgba(14, 92, 96, 0.35); }
 
 /* Arabic and Hebrew in a list (dir=auto on the text): the Arabic font first, for its own word spacing. */
 .item .text:dir(rtl) { font-family: "Jarvis Arabic RTL", var(--mono); }

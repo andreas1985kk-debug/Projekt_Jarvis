@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Projekt Jarvis KI-Hub v0.8 Gemini — Command Center</title>
+<style>
+  :root { --bg:#051012; --card:#0b1c20; --line:#17363d; --text:#e6f6f8; --muted:#8bb2ba; --cyan:#2dd4bf; --green:#22c55e; --yellow:#f59e0b; --red:#ef4444; --gray:#64748b; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:13px/1.45 system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); display:grid; grid-template-rows:auto 1fr auto; height:100vh; }
+  header { display:flex; align-items:center; justify-content:space-between; padding:10px 16px; border-bottom:1px solid var(--line); background:#071518; }
+  header h1 { margin:0; font-size:15px; letter-spacing:.03em; }
+  .badge { padding:2px 8px; border-radius:999px; font-size:11px; border:1px solid var(--line); color:var(--cyan); }
+  main { display:grid; grid-template-columns:0.8fr 1.6fr; gap:12px; padding:12px; min-height:0; }
+  .panel { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px; display:flex; flex-direction:column; min-height:0; overflow:hidden; }
+  .panel h2 { margin:0 0 8px; font-size:13px; text-transform:uppercase; color:var(--muted); letter-spacing:.06em; }
+  .graph-wrap { display:grid; grid-template-columns:1fr 205px; gap:10px; min-height:0; flex:1; }
+  svg#graph-stage { width:100%; height:100%; min-height:0; background:#061316; border:1px solid var(--line); border-radius:8px; }
+  .inspector { border:1px solid var(--line); border-radius:8px; padding:10px; background:#071518; font-size:12px; overflow:auto; }
+  .columns { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); grid-template-rows:repeat(2,minmax(0,1fr)); gap:8px; flex:1; min-height:0; overflow:hidden; }
+  .col { background:#071518; border:1px solid var(--line); border-radius:8px; padding:8px; min-height:0; overflow-y:auto; overflow-x:hidden; }
+  .col h3 { margin:0 0 6px; font-size:11px; text-transform:uppercase; color:var(--muted); }
+  .kcard { background:var(--card); border:1px solid var(--line); border-radius:7px; padding:8px; margin-bottom:6px; cursor:grab; }
+  .kcard.blocked { border-color:var(--red); background:#1f0d10; }
+  .banner { padding:6px 8px; border-radius:6px; background:#3b1219; color:#fecaca; font-size:11px; margin-top:4px; }
+  .test-diff { color:#fca5a5; font-family:ui-monospace,monospace; font-size:11px; margin-top:4px; }
+  .btn { border:1px solid var(--line); background:#071a1c; color:var(--text); border-radius:4px; padding:5px 9px; cursor:pointer; font-size:11px; }
+  .btn:hover { border-color:var(--cyan); color:#78ffe2; }
+  .btn.approve { border-color:var(--green); color:#bbf7d0; }
+  .cc-drop { position:relative; display:inline-block; }
+  .cc-menu { display:none; position:absolute; left:0; top:calc(100% + 4px); z-index:40; min-width:210px; background:#051214; border:1px solid #78ffe2; border-radius:6px; padding:4px; flex-direction:column; gap:3px; box-shadow:0 12px 28px rgba(0,0,0,.7); }
+  .cc-drop.open .cc-menu { display:flex; }
+  .cc-opt { display:flex; justify-content:space-between; align-items:center; width:100%; text-align:left; padding:6px 8px; border:1px solid transparent; background:#071a1c; color:var(--text); border-radius:4px; cursor:pointer; font-size:11px; }
+  .cc-opt:hover { border-color:#78ffe2; color:#78ffe2; background:#0b272a; }
+  footer#media-panel { border-top:1px solid var(--line); padding:8px 16px; background:#071518; display:flex; align-items:center; justify-content:space-between; color:var(--muted); font-size:12px; }
+</style>
+</head>
+<body>
+<header>
+  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+    <h1>Projekt Jarvis KI-Hub <span class="badge">v0.8 Gemini</span></h1>
+    <div id="cc-wf-drop" class="cc-drop">
+      <button class="btn" id="cc-wf-toggle" type="button" style="border-color:var(--cyan);color:#78ffe2">⚡ Skill profile ▾</button>
+      <div class="cc-menu" id="cc-workflows">
+        <button class="cc-opt" type="button" data-wf="new_project">+ New project</button>
+        <button class="cc-opt" type="button" data-wf="research">Research</button>
+        <button class="cc-opt" type="button" data-wf="app">Build app</button>
+        <button class="cc-opt" type="button" data-wf="web">Website</button>
+        <button class="cc-opt" type="button" data-wf="plan">Plan</button>
+        <button class="cc-opt" type="button" data-wf="project_graph">Project graph</button>
+      </div>
+    </div>
+    <button class="btn" type="button" data-wf="viz_connectors">◉ Connectors</button>
+    <button class="btn" type="button" data-wf="viz_brain">◈ Brain</button>
+    <button class="btn" type="button" data-wf="viz_data">▤ Data Access</button>
+  </div>
+  <div><span class="badge" id="bus-status">A2A Bus: Bereit</span> <button class="btn" id="btn-refresh">Aktualisieren</button></div>
+</header>
+<main>
+  <section class="panel" id="graph-panel">
+    <h2>Radiale Graph-Welt</h2>
+    <div class="graph-wrap">
+      <svg id="graph-stage" viewBox="0 0 560 380"></svg>
+      <aside class="inspector" id="node-inspector"><strong>Knoten-Inspektor</strong><p>Knoten im Graphen anklicken.</p></aside>
+    </div>
+  </section>
+  <section class="panel" id="kanban-panel">
+    <h2>Kanban-Board &amp; Verify-Gate</h2>
+    <div class="columns" id="kanban-board"></div>
+  </section>
+</main>
+<footer id="media-panel">
+  <span id="media-slot-label">Medien-Slot (_research Audio/Video Übersicht · bereit für Phase 3)</span>
+  <div id="media-controls"></div>
+</footer>
+<script src="./i18n.js"></script>
+<script type="module">
+  import { mountGraphWorld } from './command-graph.js';
+  import { mountKanbanBoard } from './command-kanban.js';
+  import { mountMediaPlayer } from './command-media.js';
+  const invoke = window.__TAURI_INTERNALS__?.invoke;
+  const sendBoard = (msg) => invoke ? invoke('board_action', { msg }) : null;
+  const graph = mountGraphWorld({ stageEl: document.getElementById('graph-stage'), inspectorEl: document.getElementById('node-inspector'), onSend: sendBoard });
+  const board = mountKanbanBoard({ boardEl: document.getElementById('kanban-board'), onDispatch: sendBoard });
+  const media = mountMediaPlayer({ panelEl: document.getElementById('media-controls') });
+  window.__commandCenter = (msg) => {
+    if (msg?.cards) board.render(msg.cards);
+    if (msg?.mediaEntries) media.setEntries(msg.mediaEntries);
+    if (msg?.kind === 'project_graph' && Array.isArray(msg?.nodes)) {
+      graph.updateNodes(msg.nodes);
+      const st = document.getElementById('bus-status');
+      if (st && msg.summary) st.textContent = `Graph: ${msg.summary.fileCount} Dateien · ${msg.summary.moduleCount} Module`;
+    } else if (msg?.agents || msg?.connectors) {
+      graph.updateNodes([...(msg.agents || []), ...(msg.connectors || [])]);
+    }
+    if (msg?.type === 'bus_event') graph.onBusEvent(msg.event, msg.payload);
+  };
+  const wfDrop = document.getElementById('cc-wf-drop');
+  document.getElementById('cc-wf-toggle')?.addEventListener('click', (e) => { e.stopPropagation(); wfDrop?.classList.toggle('open'); });
+  document.addEventListener('click', () => wfDrop?.classList.remove('open'));
+  document.querySelectorAll('[data-wf]').forEach((b) => {
+    b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      wfDrop?.classList.remove('open');
+      sendBoard({ type: 'workflow_run', id: b.dataset.wf, via: 'command_center' });
+    });
+  });
+  document.getElementById('btn-refresh')?.addEventListener('click', () => sendBoard({ type: 'board_list' }));
+</script>
+</body>
+</html>
