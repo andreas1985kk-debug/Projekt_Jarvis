@@ -17,6 +17,8 @@ import { snoozeTarget, snoozeUntil } from './snooze.mjs';
 import { addJob, getJob, jobsText, removeJob, updateJob } from './jobs.mjs';
 import { deleteSkill, fetchSkills, installSkill, listSkills, readSkill, readSkillFile, saveSkill, screenSkill, skillFiles } from './skills.mjs';
 import { guardScreenCapture } from './privacy-screen.mjs';
+import { createComfy, createGpuPause } from './comfy.mjs';
+import { jarvisDir } from './datadir.mjs';
 
 /** Tools slow enough to want a spoken beat first ("One sec."). In a Live call they also don't block it: she says the
  *  beat and stays free (livebrain.mjs). */
@@ -281,7 +283,12 @@ export function oneYesNoAtATime(ask) {
   };
 }
 
-export function createTools({ allowActions, ui, ask, openUrl, onCommitments, focus = null, firedReminders = () => [], showList, fmtWhen, commitmentsText, userName, onPlan = () => {}, speak = () => false, onHandoff = () => {}, watchClicks = () => {}, onInkGone = () => {}, askShell = async () => ({ ok: false, error: 'Jarvis isn\'t running.' }), workdir = HOME, fileDir = () => '', readOnly = () => [], own = null, sideSearch = async () => null, pointScale = () => 'pixels', skipAllow = () => false, rememberAllow = true, jobs = null, skills = null }) {
+// One ComfyUI for the chat (its agents run in their own process and get their own).
+let comfyOne = null;
+// A local chat model (Bonsai) is paused for the pictures and comes back after; this file says it's paused.
+export const gpuPauseFile = () => path.join(jarvisDir(), 'Data', 'gpu-paused.json');
+const sharedComfy = () => (comfyOne ??= createComfy({ pause: createGpuPause({ marker: gpuPauseFile() }) }));
+export function createTools({ allowActions, ui, ask, openUrl, onCommitments, focus = null, firedReminders = () => [], showList, fmtWhen, commitmentsText, userName, onPlan = () => {}, speak = () => false, onHandoff = () => {}, watchClicks = () => {}, onInkGone = () => {}, askShell = async () => ({ ok: false, error: 'Jarvis isn\'t running.' }), workdir = HOME, fileDir = () => '', readOnly = () => [], own = null, sideSearch = async () => null, pointScale = () => 'pixels', skipAllow = () => false, rememberAllow = true, jobs = null, skills = null, comfy = sharedComfy() }) {
   // Relative paths (and run_command) start in workdir: ~/Jarvis for the chat, its own folder for an agent.
   // fileDir: where the file tools' relative paths and run_command start instead, when set (the chat's second brain,
   // secondbrain.mjs), so `grep x _context/…` finds the same notes read_file does. Its read-only folders still hold.
@@ -1080,6 +1087,24 @@ A drawing stays until the user clears it or the window changes; your next drawin
         await fs.mkdir(path.dirname(f), { recursive: true });
         await fs.writeFile(f, content);
         return `Wrote ${content.length} characters to ${f}.`;
+      },
+    },
+    {
+      name: 'make_image', description: 'Make a picture with the local image model (FLUX on this PC through ComfyUI: free, no quota, nothing leaves the PC) and save it as a PNG. Use it whenever a picture, image, asset or illustration is to be made; never a website or browser for that. prompt: in English, detailed (subject, style, view, lighting, background). path: where to save it, ending in .png. width/height: pixels (default 1024×1024; 1536×1024 for 3:2). Many pictures (a list of prompts): one call each, one after another. The first one can take a minute while the model loads; then about 15 seconds each. workflow (optional, instead of the FLUX default): your own ComfyUI graph in API format, { "1": { "class_type": "CheckpointLoaderSimple", "inputs": {...} }, ... }, links as ["<node id>", <output index>]; a SaveImage after the VAEDecode is added for you when missing. If ComfyUI refuses it, its reason comes back: fix the nodes and call again.',
+      parameters: z.object({ prompt: z.string().max(4000).optional(), path: z.string(), width: z.number().int().optional(), height: z.number().int().optional(), workflow: z.record(z.string(), z.any()).optional() }), executionMode: 'sequential',
+      execute: async ({ prompt, path: p, width, height, workflow }, ctx) => {
+        if (!allowActions()) throw new Error(actionsOff);
+        if (!workflow && (prompt ?? '').trim().length < 3) throw new Error('Give a prompt (or a workflow).');
+        p = at(p);
+        if (!/\.png$/i.test(p)) throw new Error('path must end in .png.');
+        const exists = await fs.stat(expand(p)).then(() => true, () => false);
+        const v = checkWrite(p, HOME, { exists, own, readOnly: readOnly() });
+        const f = allowed(v);
+        if (v.level === ASK && !(await confirm(v.reason, ctx))) throw new Error(`${userName} said no, so I didn't save ${p}.`);
+        const png = await comfy.generate({ prompt, width, height, workflow });
+        await fs.mkdir(path.dirname(f), { recursive: true });
+        await fs.writeFile(f, png);
+        return `Saved the picture (${Math.round(png.length / 1024)} KB) to ${f}.`;
       },
     },
     {
