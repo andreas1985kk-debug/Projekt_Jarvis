@@ -28,6 +28,8 @@ const walk = (name, node, at) => {
   if (!node || typeof node !== 'object') return;
   for (const [k, v] of Object.entries(node)) {
     if (k === 'format' && typeof v === 'string') formats.push(`${name}${at}: ${v}`); // a property named format is an object
+    // Regression: make_image's workflow (z.record) brought propertyNames, which Gemini rejects (400), failing every Gemini request.
+    if (['propertyNames', 'patternProperties'].includes(k) && !at.endsWith('/properties')) formats.push(`${name}${at}: ${k}`);
     walk(name, v, `${at}/${k}`);
   }
 };
@@ -37,7 +39,7 @@ for (const t of tools) walk(t.name, resolveToolSchema(t), '');
   const { liveDeclarations } = await import('../livebrain.mjs');
   assert.deepEqual(liveDeclarations(tools)[0].functionDeclarations.map((d) => d.name), tools.map((t) => t.name), 'every tool is a Live declaration');
 }
-assert.deepEqual(formats, [], 'no tool uses a string format');
+assert.deepEqual(formats, [], 'no tool uses a string format, propertyNames or patternProperties');
 // draw replaced point_at, on every platform (pixels from a screenshot work everywhere).
 assert.ok(tools.some((t) => t.name === 'draw') && !tools.some((t) => t.name === 'point_at'), 'draw, not point_at');
 const drawSchema = JSON.stringify(resolveToolSchema(tools.find((t) => t.name === 'draw')));

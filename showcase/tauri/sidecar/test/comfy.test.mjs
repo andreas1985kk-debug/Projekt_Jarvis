@@ -66,6 +66,13 @@ try {
   assert.match(await make.execute({ prompt: 'a stadium at night', path: out }, {}), /Saved the picture/);
   assert.equal(fs.readFileSync(out, 'utf8'), 'PNG:a stadium at night');
   await assert.rejects(make.execute({ prompt: 'a ball', path: path.join(dir, 'x.jpg') }, {}), /\.png/);
+  // An own workflow comes as JSON text (an object parameter breaks Gemini) and reaches ComfyUI as the graph.
+  const seen = [];
+  const { tools: t2 } = createTools({ allowActions: () => true, ui: () => {}, ask: async () => null, openUrl() {}, onCommitments() {}, showList() {}, fmtWhen: String, commitmentsText: () => '', userName: 'Ken', workdir: dir, own: dir, comfy: { generate: async (a) => { seen.push(a.workflow); return Buffer.from('p'); } } });
+  const make2 = t2.find((t) => t.name === 'make_image');
+  await make2.execute({ path: path.join(dir, 'w.png'), workflow: '{"8":{"class_type":"VAEDecode","inputs":{}}}' }, {});
+  assert.equal(seen[0][8].class_type, 'VAEDecode');
+  await assert.rejects(make2.execute({ path: path.join(dir, 'w2.png'), workflow: '{nope' }, {}), /not valid JSON/);
   // make_images: a jobs file in, a short summary out, the pictures where it says (no model: made, not checked).
   const batch = tools.find((t) => t.name === 'make_images');
   fs.writeFileSync(path.join(dir, 'jobs.json'), JSON.stringify({ out_dir: 'roh', items: [{ id: 'ball', prompt: 'a red ball', filename: 'ball.png' }] }));
