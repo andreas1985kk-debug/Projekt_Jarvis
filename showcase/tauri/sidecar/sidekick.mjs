@@ -200,6 +200,8 @@ const ui = (msg) => {
     if (msg.stop) { send({ type: 'onboard', msg }); return send({ type: 'ui', msg }); }
     if (guideVoices.has(msg.id)) { if (msg.end) guideVoices.delete(msg.id); return send({ type: 'onboard', msg }); }
   }
+  // A long tool's progress (make_images): the status line where "Nutzt: …" shows; an empty text ends it.
+  if (msg.kind === 'progress') return setHud(msg.text ? 'working' : (busy ? 'thinking' : 'idle'), msg.text ?? '');
   if (intro && msg.kind === 'agent') return send({ type: 'onboard', msg: { kind: 'chat', e: msg.e } });
   send({ type: 'ui', msg });
 };

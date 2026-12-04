@@ -128,7 +128,10 @@ export function createComfy({ dir = null, url = COMFY_URL, fetchImpl = fetch, sp
     } finally { pause?.touch(); later(); }
   }
   // hold(): the graphics card stays ours (the local chat model stays paused), e.g. while another local model checks pictures.
-  return { generate, ensure, free, upload, hold: () => pause?.stop(), installed: () => !!(dir ?? findComfy()) };
+  // release(): done for now, the card goes back at once (not after the quiet spell): a paused local chat model may be
+  // the one that has to answer next.
+  const release = async () => { clearTimeout(idle); await free(); pause?.resume(); };
+  return { generate, ensure, free, upload, release, hold: () => pause?.stop(), installed: () => !!(dir ?? findComfy()) };
 }
 
 /**

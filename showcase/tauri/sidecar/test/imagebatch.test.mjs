@@ -4,11 +4,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fluxWorkflow } from '../comfy.mjs';
-import { TRIES, familySeed, genSize, loadBatch, runImageBatch } from '../imagebatch.mjs';
+import { TRIES, capWords, familySeed, genSize, loadBatch, runImageBatch } from '../imagebatch.mjs';
 
 assert.deepEqual(genSize(1600, 1120), [1536, 1088], 'big: long side 1536, multiples of 64');
 assert.deepEqual(genSize(64, 96), [704, 1024], 'small assets are made at 1024 and scaled down later');
 assert.equal(familySeed('internat_1'), familySeed('internat_3'), 'one seed per family');
+assert.equal(capWords('a b c', 5), 'a b c');
+assert.equal(capWords('One two three. Four five six seven', 5), 'One two three.', 'cut after the last sentence that fits');
+assert.equal(capWords('one, two, three, four, five, six', 4), 'one, two, three, four', 'else at the limit, no trailing comma');
 assert.notEqual(familySeed('internat_1'), familySeed('fanshop_1'));
 
 // Image-to-image: the start picture replaces the empty latent.
@@ -46,7 +49,13 @@ try {
     return { ok: true, json: async () => ({ message: { content: JSON.stringify(bad ? { ok: false, reason: 'letters on the roof' } : { ok: true }) } }) };
   };
   const batch = await loadBatch(jobsFile);
-  const sum = await runImageBatch(batch, { comfy, fetchImpl });
+  const said = [];
+  comfy.release = async () => calls.push('release');
+  const sum = await runImageBatch(batch, { comfy, fetchImpl, onProgress: (t) => said.push(t) });
+  assert.ok(said.includes('Bilder: Prompts kürzen 1/1') && said.some((t) => /^Bild 1\/4: haus_1$/.test(t)) && said.some((t) => /^Bilder prüfen 1\/\d+/.test(t)), `progress is told: ${said.slice(0, 4)}`);
+  assert.ok(said.some((t) => /noch ~\d+ min/.test(t)), 'with the time left once pictures have a speed');
+  assert.equal(said.at(-1), '', 'and cleared at the end');
+  assert.equal(calls.at(-1) === 'release' || calls.includes('release'), true, 'the card goes back at the end');
   assert.match(sum, /4 checked ok/);
   assert.match(sum, /Done/);
 
@@ -94,6 +103,10 @@ try {
   const s3 = await runImageBatch(await loadBatch(jobsFile), { comfy, fetchImpl, now: () => (t += 60_000), budgetMs: 150_000 });
   assert.match(s3, /call make_images again/);
   assert.match(await runImageBatch(await loadBatch(jobsFile), { comfy, fetchImpl }), /Done/);
+  // Stopped (the user, or the tool's own signal): it stops after the picture in hand and can carry on later.
+  fs.rmSync(path.join(dir, 'fortschritt.json'));
+  const stop = new AbortController(); stop.abort();
+  assert.match(await runImageBatch(await loadBatch(jobsFile), { comfy, fetchImpl, signal: stop.signal }), /call make_images again/);
 
   // Bad jobs files say what's wrong.
   const bad = (spec) => { fs.writeFileSync(jobsFile, JSON.stringify(spec)); return loadBatch(jobsFile); };

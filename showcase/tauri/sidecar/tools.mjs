@@ -1110,8 +1110,9 @@ A drawing stays until the user clears it or the window changes; your next drawin
       },
     },
     {
-      name: 'make_images', description: 'Make many pictures (an asset set, dozens to hundreds) locally in one go, instead of make_image call by call, which would fill your memory. The loop runs outside the chat: prompts too long for FLUX are shortened by the local model, each picture is made with ComfyUI (FLUX schnell, a fixed seed per family like internat_1…3), checked by the local vision model and made again with another seed up to 4 times; what still fails is listed in offen_nacharbeit.txt. Progress is kept in fortschritt.json, so after about 20 minutes it stops and you call it again with the same file until it says Done (no need to ask the user in between). jobs: path of a JSON file you write first: { "items": "assets_manifest.json" (or a list of { id, prompt, width, height, filename | path, seed?, start_image?, denoise? }), "out_dir": "_rohbilder_eingang", "style": "appended to every prompt", "styles": { "<regex on rel_path|id>": "style for those instead" }, "overrides": { "<id>": { "seed": 3100, "start_image": "@<other id> or a file", "denoise": 0.6, "prompt": "..." } }, "model": "<Ollama vision model; leave out to skip shortening and checks>", "max_words": 70, "check": "what makes a picture fail" }. start_image "@<id>" waits until that picture has passed (stage chains: make the middle stage first). Width/height are the final size; it generates at the same aspect, long side 1024–1536.',
-      parameters: z.object({ jobs: z.string() }), executionMode: 'sequential', timeoutMs: 45 * 60_000, // 20 min of work, plus one picture that started just before
+      name: 'make_images', description: 'Make many pictures (an asset set, dozens to hundreds) locally in one go, instead of make_image call by call, which would fill your memory. The loop runs outside the chat: prompts too long for FLUX are shortened by the local model, each picture is made with ComfyUI (FLUX schnell, a fixed seed per family like internat_1…3), checked by the local vision model and made again with another seed up to 4 times; what still fails is listed in offen_nacharbeit.txt. It runs until all are done (a few hours for hundreds; the user sees its progress on screen), so start it once and wait; never open the ComfyUI web page meanwhile. Progress is kept in fortschritt.json: if it says Not done yet (after 4 hours, a stop or a crash), call it again with the same file (no need to ask the user in between). jobs: path of a JSON file you write first: { "items": "assets_manifest.json" (or a list of { id, prompt, width, height, filename | path, seed?, start_image?, denoise? }), "out_dir": "_rohbilder_eingang", "style": "appended to every prompt", "styles": { "<regex on rel_path|id>": "style for those instead" }, "overrides": { "<id>": { "seed": 3100, "start_image": "@<other id> or a file", "denoise": 0.6, "prompt": "..." } }, "model": "<Ollama vision model; leave out to skip shortening and checks>", "max_words": 70, "check": "what makes a picture fail" }. start_image "@<id>" waits until that picture has passed (stage chains: make the middle stage first). Width/height are the final size; it generates at the same aspect, long side 1024–1536.',
+      // One call for the whole set: with a local chat model on the same graphics card, every return to the chat costs a reload.
+      parameters: z.object({ jobs: z.string() }), executionMode: 'sequential', timeoutMs: 4.5 * 3600_000, // 4 h of work, plus one picture that started just before
       execute: async ({ jobs }, ctx) => {
         if (!allowActions()) throw new Error(actionsOff);
         const file = allowed(checkRead(at(jobs), HOME));
@@ -1123,7 +1124,9 @@ A drawing stays until the user clears it or the window changes; your next drawin
         verdicts.forEach(allowed);
         const asks = verdicts.filter((v) => v.level === ASK);
         if (asks.length && !(await confirm(`Make ${batch.jobs.length} pictures and write them to ${path.dirname(batch.jobs[0].out)}? ${asks[0].reason ?? ''}`.trim(), ctx))) throw new Error(`${userName} said no, so no pictures were made.`);
-        return await runImageBatch(batch, { comfy });
+        // Progress on screen (the status line, an agent's card); an empty text clears it.
+        const onProgress = (text) => ui({ kind: 'progress', text });
+        try { return await runImageBatch(batch, { comfy, budgetMs: 4 * 3600_000, onProgress, signal: ctx?.signal }); } finally { ui({ kind: 'progress', text: '' }); }
       },
     },
     {

@@ -417,6 +417,9 @@ assert.match(agentSystem('maker', { dir: '/x', returns: 'answer' }), /report is 
   await tick();
   const json = JSON.parse(fs.readFileSync(path.join(live.dir, '.agent.json'), 'utf8'));
   fs.writeFileSync(path.join(live.dir, '.agent.json'), JSON.stringify({ ...json, state: 'working' }));
+  // A broken state file (cut off mid-write) skips that one agent; the others still load (first folder by name).
+  fs.mkdirSync(path.join(path.dirname(live.dir), '0000 broken'));
+  fs.writeFileSync(path.join(path.dirname(live.dir), '0000 broken', '.agent.json'), '{"id":"abad"}\n}');
   const again = mk();
   await again.loaded;
   assert.equal(again.get(live.id).state, 'stopped');

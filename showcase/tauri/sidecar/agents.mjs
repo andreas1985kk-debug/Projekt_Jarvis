@@ -288,7 +288,8 @@ export function createAgents({ fork, ui, config, root, userName = 'The user', ru
   const loaded = (async () => {
     const names = await fs.promises.readdir(dirOf).catch(() => []);
     for (const name of names) {
-      const a = await fs.promises.readFile(path.join(dirOf, name, '.agent.json'), 'utf8').then(JSON.parse, () => null);
+      // A broken file skips that agent only (it used to stop the loading of all that came after it).
+      const a = await fs.promises.readFile(path.join(dirOf, name, '.agent.json'), 'utf8').then((s) => { try { return JSON.parse(s); } catch (e) { log('agents_load', { folder: name, error: String(e.message) }); return null; } }, () => null);
       if (!a?.id || agents.has(a.id) || !AGENT_TYPES.includes(a.type)) continue;
       Object.assign(a, { dir: path.join(dirOf, name), folder: name, ask: null, workFrom: null });
       if (a.state === 'working' || a.state === 'waiting') { a.state = 'stopped'; a.reason = 'Jarvis closed'; a.ended = a.ended ?? now(); a.seen = true; a.told = true; await record(a); }

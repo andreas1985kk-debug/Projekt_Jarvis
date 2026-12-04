@@ -8,7 +8,8 @@ import { fluxWorkflow } from './comfy.mjs';
 
 export const OLLAMA_URL = 'http://127.0.0.1:11434';
 export const TRIES = 4;
-const SHORTEN = 'Rewrite this image prompt for FLUX in at most {words} English words: the object first, then its distinguishing features. Drop camera angles, degrees, art-style words, reference-image mentions, file names and pixel sizes. Name signs, shops and scoreboards by their shape, never with words that could become lettering. Answer with the prompt only.';
+// No example objects in here: a small model copies them into every prompt.
+const SHORTEN = 'Rewrite this image prompt for FLUX in at most {words} English words: the object first, then its distinguishing features. Keep only what the prompt itself describes and add nothing. Drop camera angles, degrees, art-style words, reference-image mentions, background wording, file names and pixel sizes. Answer with the prompt only.';
 const CHECK = 'This picture is a game asset. It is not ok if it shows any text, letters or numbers, any people, if the object is cut off at the edge, or if it does not match the description.';
 
 /** Size to generate at: the asset's aspect, long side 1024–1536, both sides multiples of 64 (a script scales down later). */
@@ -26,6 +27,14 @@ export function familySeed(id) {
 }
 
 const words = (s) => String(s ?? '').trim().split(/\s+/).filter(Boolean).length;
+
+/** At most n words (small models overshoot a word limit): cut after the last full sentence that fits, else at n. */
+export function capWords(text, n) {
+  const w = String(text ?? '').trim().split(/\s+/).filter(Boolean);
+  if (w.length <= n) return w.join(' ');
+  const cut = w.slice(0, n).join(' '), end = cut.lastIndexOf('.');
+  return (end > cut.length / 2 ? cut.slice(0, end + 1) : cut).replace(/[,;:\s]+$/, '');
+}
 // (Windows tools like PowerShell write JSON with a byte-order mark)
 const readJson = async (f, dflt) => { try { return JSON.parse((await fs.readFile(f, 'utf8')).replace(/^﻿/, '')); } catch (e) { if (e.code === 'ENOENT') return dflt; throw new Error(`${path.basename(f)} is not valid JSON: ${e.message}`); } };
 
@@ -71,8 +80,8 @@ export async function loadBatch(file) {
  * Works through the batch until it is done or budgetMs is used up; call again to carry on. Returns a short summary.
  * comfy: createComfy(); fetchImpl and now are for tests.
  */
-export async function runImageBatch(batch, { comfy, fetchImpl = fetch, now = Date.now, budgetMs = 20 * 60_000, ollama = OLLAMA_URL, log = () => {} }) {
-  const { spec, jobs, byId, files } = batch, t0 = now(), timeUp = () => now() - t0 > budgetMs;
+export async function runImageBatch(batch, { comfy, fetchImpl = fetch, now = Date.now, budgetMs = 20 * 60_000, ollama = OLLAMA_URL, log = () => {}, onProgress = () => {}, signal = null }) {
+  const { spec, jobs, byId, files } = batch, t0 = now(), timeUp = () => !!signal?.aborted || now() - t0 > budgetMs;
   const prog = await readJson(files.progress, {}), short = await readJson(files.prompts, {});
   const st = (j) => (prog[j.id] ??= { status: 'offen', tries: 0 });
   const save = () => fs.writeFile(files.progress, JSON.stringify(prog, null, 1));
@@ -90,14 +99,22 @@ export async function runImageBatch(batch, { comfy, fetchImpl = fetch, now = Dat
   };
   const text = (j) => [short[j.id] ?? j.prompt, style(j)].filter(Boolean).join(', ');
   const made = model ? ['geprüft'] : ['erzeugt', 'geprüft'];
+  // What it is doing, for the user (a status line): "Bild 34/196 · noch ~70 min".
+  const done = () => jobs.filter((j) => made.includes(st(j).status) || st(j).status === 'nacharbeit').length;
+  const eta = () => {
+    const secs = jobs.map((j) => st(j).secs).filter((s) => typeof s === 'number'), left = jobs.length - done();
+    return secs.length && left ? ` · noch ~${Math.max(1, Math.round((left * secs.reduce((a, b) => a + b, 0)) / secs.length / 60))} min` : '';
+  };
+  const tell = (text) => { try { onProgress(text); } catch {} };
 
   // 1. Prompts FLUX can read (it stops after ~256 tokens), kept in a file so they can be checked and reused.
   const longOnes = model ? jobs.filter((j) => !short[j.id] && words(j.prompt) > maxWords && st(j).status === 'offen') : [];
   if (longOnes.length) {
-    for (const j of longOnes) {
+    for (const [i, j] of longOnes.entries()) {
       if (timeUp()) break;
+      tell(`Bilder: Prompts kürzen ${i + 1}/${longOnes.length}`);
       await comfy.hold?.();
-      short[j.id] = (await chat(`${(spec.shorten ?? SHORTEN).replace('{words}', maxWords)}\n\n${j.prompt}`)).replace(/^["'`]+|["'`]+$/g, '');
+      short[j.id] = capWords((await chat(`${(spec.shorten ?? SHORTEN).replace('{words}', maxWords)}\n\n${j.prompt}`)).replace(/^["'`]+|["'`]+$/g, ''), maxWords);
       await fs.writeFile(files.prompts, JSON.stringify(short, null, 1));
     }
     await unload();
@@ -110,6 +127,7 @@ export async function runImageBatch(batch, { comfy, fetchImpl = fetch, now = Dat
     if (!ready.length && !(model && jobs.some((j) => st(j).status === 'erzeugt'))) break; // (made last time but not checked: check now)
     for (const j of ready) {
       if (timeUp()) break;
+      tell(`Bild ${done() + 1}/${jobs.length}: ${j.id}${eta()}`);
       const p = st(j), t = now(), [width, height] = genSize(j.width, j.height);
       p.seed = (Number.isFinite(Number(j.seed)) && j.seed !== null ? Number(j.seed) : familySeed(j.id)) + 1000 * p.tries;
       const start = j.startRef ? await comfy.upload(byId.get(j.startRef).out) : j.startFile ? await comfy.upload(j.startFile) : null;
@@ -122,8 +140,10 @@ export async function runImageBatch(batch, { comfy, fetchImpl = fetch, now = Dat
     }
     if (!model) continue;
     await comfy.free?.(); // the card to the checking model; FLUX loads again for the next round
-    for (const j of jobs.filter((x) => st(x).status === 'erzeugt')) {
+    const toCheck = jobs.filter((x) => st(x).status === 'erzeugt');
+    for (const [i, j] of toCheck.entries()) {
       if (timeUp()) break;
+      tell(`Bilder prüfen ${i + 1}/${toCheck.length} (${done()}/${jobs.length} fertig)`);
       await comfy.hold?.();
       const p = st(j), img = (await fs.readFile(j.out)).toString('base64');
       const reply = await chat(`${spec.check ?? CHECK}\nDescription: ${short[j.id] ?? j.prompt}\nAnswer only with JSON: {"ok": true or false, "reason": "what is wrong, when not ok"}`, { msg: { images: [img] }, body: { format: 'json' } });
@@ -137,6 +157,9 @@ export async function runImageBatch(batch, { comfy, fetchImpl = fetch, now = Dat
     await unload();
   }
 
+  // The card back to the chat model at once (a local one may be what has to read this summary).
+  await comfy.release?.();
+  tell('');
   // 3. What's left for a human, and a summary short enough for the chat.
   const rework = jobs.filter((j) => st(j).status === 'nacharbeit');
   const stuck = jobs.filter((j) => st(j).status === 'offen' && j.startRef && st(byId.get(j.startRef)).status === 'nacharbeit');
