@@ -16,15 +16,27 @@ export const findComfy = (dirs = DIRS, exists = existsSync) => dirs.find((d) => 
 /** Width and height ComfyUI takes: multiples of 16, 256…2048. */
 export const snap16 = (n, dflt) => Math.min(2048, Math.max(256, Math.round((Number(n) || dflt) / 16) * 16));
 
-/** The FLUX schnell workflow in ComfyUI's API format: 4 steps, cfg 1, as the model is made for. */
-export function fluxWorkflow({ prompt, width = 1024, height = 1024, seed = 0, prefix = 'jarvis' }) {
+/**
+ * The FLUX schnell workflow in ComfyUI's API format: 4 steps, cfg 1, as the model is made for.
+ * start: an uploaded picture (upload()) to start from instead of noise (image-to-image), denoise how much it may change.
+ */
+export function fluxWorkflow({ prompt, width = 1024, height = 1024, seed = 0, prefix = 'jarvis', start = null, denoise = 0.6 }) {
+  const w = snap16(width, 1024), h = snap16(height, 1024);
+  if (start) {
+    const g = fluxWorkflow({ prompt, width, height, seed, prefix });
+    g[10] = { class_type: 'LoadImage', inputs: { image: start } };
+    g[11] = { class_type: 'ImageScale', inputs: { image: ['10', 0], upscale_method: 'lanczos', width: w, height: h, crop: 'center' } };
+    g[6] = { class_type: 'VAEEncode', inputs: { pixels: ['11', 0], vae: ['3', 0] } };
+    g[7].inputs.denoise = Math.min(1, Math.max(0.05, Number(denoise) || 0.6));
+    return g;
+  }
   return {
     1: { class_type: 'UnetLoaderGGUF', inputs: { unet_name: FLUX.unet } },
     2: { class_type: 'DualCLIPLoader', inputs: { clip_name1: FLUX.t5, clip_name2: FLUX.clip, type: 'flux' } },
     3: { class_type: 'VAELoader', inputs: { vae_name: FLUX.vae } },
     4: { class_type: 'CLIPTextEncode', inputs: { text: String(prompt), clip: ['2', 0] } },
     5: { class_type: 'CLIPTextEncode', inputs: { text: '', clip: ['2', 0] } },
-    6: { class_type: 'EmptySD3LatentImage', inputs: { width: snap16(width, 1024), height: snap16(height, 1024), batch_size: 1 } },
+    6: { class_type: 'EmptySD3LatentImage', inputs: { width: w, height: h, batch_size: 1 } },
     7: { class_type: 'KSampler', inputs: { model: ['1', 0], positive: ['4', 0], negative: ['5', 0], latent_image: ['6', 0], seed: Math.abs(Math.floor(seed)) % 2 ** 48, steps: 4, cfg: 1, sampler_name: 'euler', scheduler: 'simple', denoise: 1 } },
     8: { class_type: 'VAEDecode', inputs: { samples: ['7', 0], vae: ['3', 0] } },
     9: { class_type: 'SaveImage', inputs: { images: ['8', 0], filename_prefix: prefix } },
@@ -75,7 +87,19 @@ export function createComfy({ dir = null, url = COMFY_URL, fetchImpl = fetch, sp
   // After a quiet spell: unload the model so the graphics memory is free for the local chat model again.
   const free = () => fetchImpl(`${url}/free`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ unload_models: true, free_memory: true }) }).catch(() => {});
   // ...and a local chat model paused for the pictures (pause: createGpuPause) comes back.
-  const later = () => { clearTimeout(idle); idle = setTimeout(() => { free().then(() => pause?.resume()); }, IDLE_FREE_MS); idle.unref?.(); };
+  // (not while someone still holds the card: hold() keeps the pause fresh, and the sidecar's watch resumes it later)
+  const later = () => { clearTimeout(idle); idle = setTimeout(() => { free().then(() => { if (!pause?.due || pause.due()) pause?.resume(); }); }, IDLE_FREE_MS); idle.unref?.(); };
+  /** Copies a picture into ComfyUI's input folder (for a LoadImage node) and returns the name it got there. */
+  async function upload(file) {
+    await ensure();
+    const form = new FormData();
+    form.append('image', new Blob([readFileSync(file)], { type: 'image/png' }), `jarvis_${path.basename(file)}`);
+    form.append('overwrite', 'true');
+    const r = await fetchImpl(`${url}/upload/image`, { method: 'POST', body: form });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.name) throw new Error(`ComfyUI would not take the start picture ${path.basename(file)} (${r.status}).`);
+    return j.subfolder ? `${j.subfolder}/${j.name}` : j.name;
+  }
   async function generate({ prompt, width, height, seed = Math.floor(Math.random() * 2 ** 40), workflow = null }) {
     const graph = workflow ? withSaveImage(workflow) : fluxWorkflow({ prompt, width, height, seed });
     clearTimeout(idle);
@@ -103,7 +127,8 @@ export function createComfy({ dir = null, url = COMFY_URL, fetchImpl = fetch, sp
       throw new Error('The picture took longer than 10 minutes.');
     } finally { pause?.touch(); later(); }
   }
-  return { generate, ensure, free, installed: () => !!(dir ?? findComfy()) };
+  // hold(): the graphics card stays ours (the local chat model stays paused), e.g. while another local model checks pictures.
+  return { generate, ensure, free, upload, hold: () => pause?.stop(), installed: () => !!(dir ?? findComfy()) };
 }
 
 /**

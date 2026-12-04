@@ -18,6 +18,7 @@ import { addJob, getJob, jobsText, removeJob, updateJob } from './jobs.mjs';
 import { deleteSkill, fetchSkills, installSkill, listSkills, readSkill, readSkillFile, saveSkill, screenSkill, skillFiles } from './skills.mjs';
 import { guardScreenCapture } from './privacy-screen.mjs';
 import { createComfy, createGpuPause } from './comfy.mjs';
+import { loadBatch, runImageBatch } from './imagebatch.mjs';
 import { jarvisDir } from './datadir.mjs';
 
 /** Tools slow enough to want a spoken beat first ("One sec."). In a Live call they also don't block it: she says the
@@ -1091,7 +1092,7 @@ A drawing stays until the user clears it or the window changes; your next drawin
     },
     {
       name: 'make_image', description: 'Make a picture with the local image model (FLUX on this PC through ComfyUI: free, no quota, nothing leaves the PC) and save it as a PNG. Use it whenever a picture, image, asset or illustration is to be made; never a website or browser for that. prompt: in English, detailed (subject, style, view, lighting, background). path: where to save it, ending in .png. width/height: pixels (default 1024×1024; 1536×1024 for 3:2). Many pictures (a list of prompts): one call each, one after another. The first one can take a minute while the model loads; then about 15 seconds each. workflow (optional, instead of the FLUX default): your own ComfyUI graph in API format, { "1": { "class_type": "CheckpointLoaderSimple", "inputs": {...} }, ... }, links as ["<node id>", <output index>]; a SaveImage after the VAEDecode is added for you when missing. If ComfyUI refuses it, its reason comes back: fix the nodes and call again.',
-      parameters: z.object({ prompt: z.string().max(4000).optional(), path: z.string(), width: z.number().int().optional(), height: z.number().int().optional(), workflow: z.record(z.string(), z.any()).optional() }), executionMode: 'sequential',
+      parameters: z.object({ prompt: z.string().max(4000).optional(), path: z.string(), width: z.number().int().optional(), height: z.number().int().optional(), workflow: z.record(z.string(), z.any()).optional() }), executionMode: 'sequential', timeoutMs: 16 * 60_000, // ComfyUI's start (up to 5 min) and the picture (up to 10)
       execute: async ({ prompt, path: p, width, height, workflow }, ctx) => {
         if (!allowActions()) throw new Error(actionsOff);
         if (!workflow && (prompt ?? '').trim().length < 3) throw new Error('Give a prompt (or a workflow).');
@@ -1105,6 +1106,23 @@ A drawing stays until the user clears it or the window changes; your next drawin
         await fs.mkdir(path.dirname(f), { recursive: true });
         await fs.writeFile(f, png);
         return `Saved the picture (${Math.round(png.length / 1024)} KB) to ${f}.`;
+      },
+    },
+    {
+      name: 'make_images', description: 'Make many pictures (an asset set, dozens to hundreds) locally in one go, instead of make_image call by call, which would fill your memory. The loop runs outside the chat: prompts too long for FLUX are shortened by the local model, each picture is made with ComfyUI (FLUX schnell, a fixed seed per family like internat_1…3), checked by the local vision model and made again with another seed up to 4 times; what still fails is listed in offen_nacharbeit.txt. Progress is kept in fortschritt.json, so after about 20 minutes it stops and you call it again with the same file until it says Done (no need to ask the user in between). jobs: path of a JSON file you write first: { "items": "assets_manifest.json" (or a list of { id, prompt, width, height, filename | path, seed?, start_image?, denoise? }), "out_dir": "_rohbilder_eingang", "style": "appended to every prompt", "styles": { "<regex on rel_path|id>": "style for those instead" }, "overrides": { "<id>": { "seed": 3100, "start_image": "@<other id> or a file", "denoise": 0.6, "prompt": "..." } }, "model": "<Ollama vision model; leave out to skip shortening and checks>", "max_words": 70, "check": "what makes a picture fail" }. start_image "@<id>" waits until that picture has passed (stage chains: make the middle stage first). Width/height are the final size; it generates at the same aspect, long side 1024–1536.',
+      parameters: z.object({ jobs: z.string() }), executionMode: 'sequential', timeoutMs: 45 * 60_000, // 20 min of work, plus one picture that started just before
+      execute: async ({ jobs }, ctx) => {
+        if (!allowActions()) throw new Error(actionsOff);
+        const file = allowed(checkRead(at(jobs), HOME));
+        const batch = await loadBatch(file);
+        const verdicts = [
+          ...[...batch.jobs.map((j) => j.out), ...Object.values(batch.files)].map((f) => checkWrite(f, HOME, { exists: existsSync(f), own, readOnly: readOnly() })),
+          ...batch.jobs.filter((j) => j.startFile).map((j) => checkRead(j.startFile, HOME)),
+        ];
+        verdicts.forEach(allowed);
+        const asks = verdicts.filter((v) => v.level === ASK);
+        if (asks.length && !(await confirm(`Make ${batch.jobs.length} pictures and write them to ${path.dirname(batch.jobs[0].out)}? ${asks[0].reason ?? ''}`.trim(), ctx))) throw new Error(`${userName} said no, so no pictures were made.`);
+        return await runImageBatch(batch, { comfy });
       },
     },
     {

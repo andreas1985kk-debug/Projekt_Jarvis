@@ -66,7 +66,15 @@ try {
   assert.match(await make.execute({ prompt: 'a stadium at night', path: out }, {}), /Saved the picture/);
   assert.equal(fs.readFileSync(out, 'utf8'), 'PNG:a stadium at night');
   await assert.rejects(make.execute({ prompt: 'a ball', path: path.join(dir, 'x.jpg') }, {}), /\.png/);
+  // make_images: a jobs file in, a short summary out, the pictures where it says (no model: made, not checked).
+  const batch = tools.find((t) => t.name === 'make_images');
+  fs.writeFileSync(path.join(dir, 'jobs.json'), JSON.stringify({ out_dir: 'roh', items: [{ id: 'ball', prompt: 'a red ball', filename: 'ball.png' }] }));
+  assert.match(await batch.execute({ jobs: path.join(dir, 'jobs.json') }, {}), /1 made[\s\S]*Done/);
+  assert.match(fs.readFileSync(path.join(dir, 'roh', 'ball.png'), 'utf8'), /^PNG:/);
+  fs.writeFileSync(path.join(dir, 'jobs2.json'), JSON.stringify({ items: [{ id: 'k', prompt: 'x', path: path.join(os.homedir(), '.ssh', 'k.png') }] }));
+  await assert.rejects(batch.execute({ jobs: path.join(dir, 'jobs2.json') }, {}), /Blocked for safety/);
   allow = false;
+  await assert.rejects(batch.execute({ jobs: path.join(dir, 'jobs.json') }, {}));
   await assert.rejects(make.execute({ prompt: 'a ball', path: path.join(dir, 'y.png') }, {}));
   assert.ok(!fs.existsSync(path.join(dir, 'y.png')), 'nothing saved with actions off');
 } finally { fs.rmSync(dir, { recursive: true, force: true }); }
