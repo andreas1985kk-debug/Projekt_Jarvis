@@ -3,6 +3,7 @@
 // The page answers through set_hot (click-through; set_hit_rects on Linux), set_typing (keyboard focus) and sidecar_send.
 // A no-op outside Tauri.
 (() => {
+  const jt = (s) => globalThis.jarvisT?.(s) ?? s; // the UI language (i18n.js); tests and old pages keep the English
   const invoke = window.__TAURI__?.core?.invoke;
   if (!invoke) return;
   const send = (msg) => invoke('sidecar_send', { msg }).catch(() => {});
@@ -84,7 +85,7 @@
   Object.assign(field.style, { position: 'fixed', left: '0', top: '0', width: '1px', height: '1px', opacity: '0', pointerEvents: 'none' });
   // Its name is its look's (the sidecar's LOOKS).
   const NAMES = { jarvis: 'JARVIS', glayos: 'GlayOS', ultren: 'Ultren', sarah: 'Sarah', adrian: 'Adrian', rita: 'Rita X' };
-  field.setAttribute('aria-label', 'Message for Jarvis');
+  field.setAttribute('aria-label', jt('Message for Jarvis'));
   field.autocomplete = 'off'; field.spellcheck = false;
   document.addEventListener('DOMContentLoaded', () => document.body.appendChild(field));
   if (document.body) document.body.appendChild(field);
@@ -129,13 +130,17 @@
     field.type = m.mask ? 'password' : 'text';
     // The question goes in the placeholder, so the bubble reads "Paste your API key…" until you type.
     const question = m.prompt || m.placeholder || '';
-    // A yes/no: Allow answers yes, any other button no. The field only takes keys then (Y, N, Tab, arrows, Enter).
+    // A yes/no or multi-choice picker: binary prompts resolve to 'yes' | null; returnChoice prompts resolve to the picked label string.
     const choices = Array.isArray(m.choices) && m.choices.length ? m.choices.map(String) : null;
+    const pickVal = (i) => (m.returnChoice ? (choices?.[i] ?? null) : (i === 0 ? 'yes' : null));
     const h = capR() && choices && !m.mask
-      ? N().prompt(question, choices, (i) => finishAsk(i === 0 ? 'yes' : null))
-      : a.prompt({ placeholder: question, mask: m.mask, onPress: focusField, choices, onChoose: (i) => finishAsk(i === 0 ? 'yes' : null) });
-    ask = { id: m.id, h, choices, sel: -1, label: null };
-    if (choices) { ask.label = field.getAttribute('aria-label'); field.setAttribute('aria-label', `${question} Press Y to allow or N to decline.`); }
+      ? N().prompt(question, choices, (i) => finishAsk(pickVal(i)))
+      : a.prompt({ placeholder: question, mask: m.mask, onPress: focusField, choices, onChoose: (i) => finishAsk(pickVal(i)) });
+    ask = { id: m.id, h, choices, sel: -1, label: null, returnChoice: !!m.returnChoice };
+    if (choices) {
+      ask.label = field.getAttribute('aria-label');
+      field.setAttribute('aria-label', m.returnChoice ? `${question} Use arrow keys and Enter to select or Escape to cancel.` : `${question} Press Y to allow or N to decline.`);
+    }
     focusField();
   };
   // The bubble draws the caret where the field has it, so moving back to fix a word shows where typing goes.
@@ -149,13 +154,15 @@
       if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
       e.preventDefault();
       const n = ask.choices.length, key = e.key.toLowerCase();
-      if (key === 'y') finishAsk('yes');
-      else if (key === 'n' || key === 'escape') finishAsk(null);
+      const pickKey = (i) => (ask.returnChoice ? (ask.choices[i] ?? null) : (i === 0 ? 'yes' : null));
+      if (!ask.returnChoice && key === 'y') finishAsk('yes');
+      else if ((!ask.returnChoice && key === 'n') || key === 'escape') finishAsk(null);
+      else if (ask.returnChoice && /^[1-9]$/.test(key) && Number(key) <= n) finishAsk(pickKey(Number(key) - 1));
       else if (key === 'tab' || key === 'arrowright' || key === 'arrowleft') {
         const back = key === 'arrowleft' || (key === 'tab' && e.shiftKey);
         ask.sel = ask.sel < 0 ? (back ? n - 1 : 0) : (ask.sel + (back ? n - 1 : 1)) % n;
         ask.h.select(ask.sel);
-      } else if ((key === 'enter' || key === ' ') && ask.sel >= 0) finishAsk(ask.sel === 0 ? 'yes' : null);
+      } else if ((key === 'enter' || key === ' ') && ask.sel >= 0) finishAsk(pickKey(ask.sel));
       return;
     }
     setTimeout(syncField, 0); // arrows, Home and End move the caret without an input event
@@ -180,7 +187,7 @@
   };
   // The card opens just past the cursor and the Sidekick beside it.
   const near = () => (cursor ? { cursor, buddy: getAgent()?.pos } : null);
-  const webStatus = (anim) => (anim.variant === 'fetch' && anim.detail ? `Reading ${anim.detail}` : 'Searching the web');
+  const webStatus = (anim) => jt(anim.variant === 'fetch' && anim.detail ? `Reading ${anim.detail}` : 'Searching the web');
   const jobs = [];
   let current = null;
   const MOODS = { hype: 'happy', wave: 'happy', upset: 'annoyed', remind: 'concerned', motivate: 'determined' };
@@ -193,7 +200,7 @@
   const toolWords = (anim) => {
     if (anim.tool === 'web') return webStatus(anim);
     const w = [anim.label, anim.detail].filter(Boolean).join(' ');
-    return w ? w[0].toUpperCase() + w.slice(1) : 'Working';
+    return w ? w[0].toUpperCase() + w.slice(1) : jt('Working');
   };
   const endTalk = () => { speech?.end(); thought?.end(); speech = thought = null; };
   // Auto-listen: a spoken question answered with a question. Once the bubble has typed it out and the voice has said
@@ -305,7 +312,7 @@
       case 'text': {
         if (listen?.open) break;
         if (research) {
-          if (research === 'looking') { research = 'writing'; panel()?.status('Writing it up'); }
+          if (research === 'looking') { research = 'writing'; panel()?.status(jt('Writing it up')); }
           panel()?.append(e.text);
           break;
         }
@@ -314,8 +321,8 @@
           if (LISTY.test(spoken + e.text)) {
             const so = (spoken + e.text).replace(/^\s+/, '');
             spoken = ''; research = 'writing';
-            N().reset(); N().tool('Writing it up');
-            panel()?.open({ status: 'Writing it up', near: near() }).append(so);
+            N().reset(); N().tool(jt('Writing it up'));
+            panel()?.open({ status: jt('Writing it up'), near: near() }).append(so);
             break;
           }
           nextMood = null;
@@ -328,7 +335,7 @@
           const so = (spoken + e.text).replace(/^\s+/, '');
           speech.end(); a.hush(); speech = null; spoken = '';
           research = 'writing';
-          panel()?.open({ status: 'Writing it up', near: near() }).append(so);
+          panel()?.open({ status: jt('Writing it up'), near: near() }).append(so);
           break;
         }
         let text = e.text;
@@ -369,7 +376,7 @@
       // A drawing's next segment (beats with their places already on screen), or clearing what's drawn.
       case 'draw':
         endTalk();
-        if (notchOn()) N().yieldTo('Showing you');
+        if (notchOn()) N().yieldTo(jt('Showing you'));
         Jarvis.ink?.play(e);
         break;
       case 'ink_clear': Jarvis.ink?.clear(e); break;
@@ -405,7 +412,7 @@
         responding = false;
         a.working?.(liveOn);
         if (agentish) { agentish = false; Jarvis.agentHome?.hatchOff(); }
-        if (research) panel()?.end(fromWeb ? 'From the web' : 'Answer');
+        if (research) panel()?.end(jt(fromWeb ? 'From the web' : 'Answer'));
         research = waveTurn = false;
         endTalk();
         if (notchOn()) N().done({ speech: e.speech });
@@ -461,7 +468,7 @@
         Jarvis.sfx?.play('listen');
         return;
       }
-      listen = a.listen({ placeholder: m.mode === 'handsfree' ? 'Listening… tap again to send' : 'Listening…' });
+      listen = a.listen({ placeholder: jt(m.mode === 'handsfree' ? 'Listening… tap again to send' : 'Listening…') });
     } else if (m.type === 'partial') { listen?.set(m.text); if (notchOn()) N().heard(m.text); }
     else if (m.type === 'level') { listen?.level(m.v); if (notchOn()) N().level(m.v); }
     else if (m.type === 'state' && m.state === 'processing') listen?.processing();
@@ -493,7 +500,7 @@
     const a = getAgent();
     if (!a || listen || ask) return;
     endTalk();
-    listen = a.listen({ placeholder: liveHint });
+    listen = a.listen({ placeholder: jt(liveHint) });
   };
   function onLive(m) {
     const a = getAgent();

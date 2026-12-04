@@ -2,7 +2,8 @@
 // Jarvis starts it hidden when a picture is wanted, sends the workflow, fetches the PNG, and after a quiet spell tells
 // it to let go of the graphics memory so a local chat model has it back. Nothing leaves the PC.
 import { execFile, spawn } from 'node:child_process';
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 export const COMFY_URL = 'http://127.0.0.1:8188';
@@ -24,9 +25,18 @@ export function fluxWorkflow({ prompt, width = 1024, height = 1024, seed = 0, pr
   const w = snap16(width, 1024), h = snap16(height, 1024);
   if (start) {
     const g = fluxWorkflow({ prompt, width, height, seed, prefix });
+    const scale = (image) => ({ class_type: 'ImageScale', inputs: { image, upscale_method: 'lanczos', width: w, height: h, crop: 'center' } });
     g[10] = { class_type: 'LoadImage', inputs: { image: start } };
-    g[11] = { class_type: 'ImageScale', inputs: { image: ['10', 0], upscale_method: 'lanczos', width: w, height: h, crop: 'center' } };
-    g[6] = { class_type: 'VAEEncode', inputs: { pixels: ['11', 0], vae: ['3', 0] } };
+    g[11] = scale(['10', 0]);
+    // A transparent start picture is laid on white (its see-through part would turn black, and FLUX keeps that).
+    // LoadImage's mask is 1 where it's see-through (an all-0 64×64 one without alpha), scaled the same way as the picture.
+    g[12] = { class_type: 'MaskToImage', inputs: { mask: ['10', 1] } };
+    g[13] = scale(['12', 0]);
+    g[14] = { class_type: 'ImageToMask', inputs: { image: ['13', 0], channel: 'red' } };
+    g[15] = { class_type: 'InvertMask', inputs: { mask: ['14', 0] } };
+    g[16] = { class_type: 'EmptyImage', inputs: { width: w, height: h, batch_size: 1, color: 0xFFFFFF } };
+    g[17] = { class_type: 'ImageCompositeMasked', inputs: { destination: ['16', 0], source: ['11', 0], x: 0, y: 0, resize_source: false, mask: ['15', 0] } };
+    g[6] = { class_type: 'VAEEncode', inputs: { pixels: ['17', 0], vae: ['3', 0] } };
     g[7].inputs.denoise = Math.min(1, Math.max(0.05, Number(denoise) || 0.6));
     return g;
   }
@@ -141,24 +151,47 @@ export function createComfy({ dir = null, url = COMFY_URL, fetchImpl = fetch, sp
  * agent's process has ended) brings it back. Windows only; elsewhere and with no server running it does nothing.
  * run(cmd, args) → stdout and launch(script) are for tests.
  */
+export const runCmd = (cmd, args) => new Promise((ok) => execFile(cmd, args, { windowsHide: true }, (e, out) => ok(e ? '' : String(out))));
+/**
+ * Starts a server's start script in its own minimized console, detached from Jarvis. Once per 90 s at most, across
+ * processes (a lock file): the wake-up after pictures and the start of a down server can fire in the same moment, and
+ * two servers loading at once each take the graphics memory the other needs. → true when it started it.
+ */
+export function launchScript(script, { lock = path.join(os.tmpdir(), 'jarvis-local-server-start.lock'), now = Date.now(),
+  spawnImpl = spawn } = {}) {
+  try { if (now - statSync(lock).mtimeMs < 90_000) return false; rmSync(lock, { force: true }); } catch {}
+  try { closeSync(openSync(lock, 'wx')); } catch { return false; } // another process took it just now
+  spawnImpl('cmd.exe', ['/c', 'start', '"Bonsai"', '/min', `"${script}"`], { detached: true, stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: true }).unref();
+  return true;
+}
+/** The running llama-server and the start script beside it (start-bonsai.cmd, one folder up or next to it). → { exe, script } */
+export async function serverScript(run = runCmd, exists = existsSync) {
+  const exe = (await run('powershell.exe', ['-NoProfile', '-Command', "(Get-CimInstance Win32_Process -Filter \"name='llama-server.exe'\" | Select-Object -First 1).ExecutablePath"])).trim();
+  if (!exe) return { exe: '', script: null };
+  const script = [path.join(path.dirname(exe), '..', 'start-bonsai.cmd'), path.join(path.dirname(exe), 'start-bonsai.cmd')].map((p) => path.normalize(p)).find((p) => exists(p));
+  return { exe, script: script ?? null };
+}
 export function createGpuPause({ marker, idleMs = IDLE_FREE_MS, now = () => Date.now(), win = process.platform === 'win32',
-  run = (cmd, args) => new Promise((ok) => execFile(cmd, args, { windowsHide: true }, (e, out) => ok(e ? '' : String(out)))),
-  launch = (script) => spawn('cmd.exe', ['/c', 'start', '"Bonsai"', '/min', `"${script}"`], { detached: true, stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: true }).unref(),
-  sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+  run = runCmd, launch = launchScript, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
   const read = () => { try { return JSON.parse(readFileSync(marker, 'utf8')); } catch { return null; } };
   const write = (m) => { try { writeFileSync(marker, JSON.stringify(m)); } catch {} };
+  // Its console window too (it waits on "pause" once the server is gone), then the server itself; true if one was running.
+  const close = async () => {
+    await run('taskkill.exe', ['/F', '/T', '/FI', 'IMAGENAME eq cmd.exe', '/FI', 'WINDOWTITLE eq Bonsai 2.5*']); // only its own console (start-bonsai.cmd sets that title)
+    if (!(await run('taskkill.exe', ['/F', '/IM', 'llama-server.exe']))) return false;
+    await sleep(2000); // the driver hands the memory back
+    return true;
+  };
   async function stop() {
     if (!win) return;
     const m = read();
-    if (m) return write({ ...m, lastUse: now() });
-    const exe = (await run('powershell.exe', ['-NoProfile', '-Command', "(Get-CimInstance Win32_Process -Filter \"name='llama-server.exe'\" | Select-Object -First 1).ExecutablePath"])).trim();
+    // Already paused, but someone may have started it again by hand meanwhile (it then fills the card and the
+    // picture hangs): closed again every time, which costs a quick taskkill when it isn't there.
+    if (m) { write({ ...m, lastUse: now() }); await close(); return; }
+    const { exe, script } = await serverScript(run);
     if (!exe) return; // no local model running: nothing to pause
-    const script = [path.join(path.dirname(exe), '..', 'start-bonsai.cmd'), path.join(path.dirname(exe), 'start-bonsai.cmd')].map((p) => path.normalize(p)).find((p) => existsSync(p));
-    // Its console window too (it waits on "pause" once the server is gone), then the server itself.
-    await run('taskkill.exe', ['/F', '/T', '/FI', 'IMAGENAME eq cmd.exe', '/FI', 'WINDOWTITLE eq Bonsai 2.5*']); // only its own console (start-bonsai.cmd sets that title)
-    await run('taskkill.exe', ['/F', '/IM', 'llama-server.exe']);
-    write({ script: script ?? null, exe, lastUse: now() });
-    await sleep(2000); // the driver hands the memory back
+    write({ script, exe, lastUse: now() }); // first, so nothing that starts a down server (localstart.mjs) brings it back now
+    await close();
   }
   const touch = () => { const m = read(); if (m) write({ ...m, lastUse: now() }); };
   function resume() {

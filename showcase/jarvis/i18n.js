@@ -2,6 +2,8 @@
 // Preserves original DOM strings via WeakMap so switching languages updates live without breaking static HTML/JS tests.
 (() => {
   'use strict';
+  // <script data-manual>: the overlay (desktop.html) only uses jarvisT() and gets no picker and no DOM watcher.
+  const manual = !!document.currentScript?.hasAttribute('data-manual');
   const KEY = 'jarvis.uiLang';
   const origText = new WeakMap();
   const lastText = new WeakMap();
@@ -59,6 +61,7 @@
     'Even the cheapest models from the big providers work well. Small and local ones mostly just chat.':
       'Schon günstige Modelle großer Anbieter arbeiten sauber. Kleine lokale Modelle eignen sich eher zum Chatten.',
     'Lite mode': 'Lite-Modus', 'For small or local models. Fewer features.': 'Für kleine oder lokale Modelle.',
+    'Last used': 'Zuletzt benutzt',
     'Give me a brain': 'Gib mir ein Gehirn (KI verbinden)',
     "Sign in with an AI account you have. Using GG Coder? You're already in.": 'Mit bestehendem KI-Konto anmelden oder API-Key einfügen.',
     'Pick where your key is from, then paste it.': 'Wähle deinen Anbieter und füge den API-Key ein.',
@@ -136,7 +139,7 @@
     'Search what I remember': 'Erinnerungen durchsuchen', 'Forget': 'Vergessen', 'Forget everything': 'Alles vergessen',
     'Skills': 'Fähigkeiten (Skills)', 'Routines': 'Routinen', 'Scheduled jobs': 'Geplante Aufgaben', 'Connections': 'Verbindungen (MCP)', 'View': 'Ansehen',
     'Accounts': 'Konten', 'Local models': 'Lokale Modelle', 'Voice mode': 'Sprach-Modus', 'Pick a model': 'Modell wählen', 'Default model': 'Standard-Modell',
-    'Which AI answers you.': 'Welche KI dir antwortet.', 'Sign in to use their models.': 'Anmelden, um die Modelle zu nutzen.',
+    'Which AI answers you.': 'Welche KI dir antwortet.', 'Sign in to use their models.': 'Anmelden, um die Modelle zu nutzen.', 'Google accounts: switch before one runs out.': 'Google-Konten: wechseln, bevor eins leer ist.', 'One account per row: a name, then its key. Press Use on a row to switch.': 'Pro Konto: oben der Name, darunter der Schlüssel. Zum Wechseln bei einem Konto auf „Nutzen“ drücken.', 'Add an account': 'Konto hinzufügen', 'Name (e.g. Privat)': 'Name (z. B. Privat)', 'Gemini API key': 'Gemini-API-Schlüssel', 'Use': 'Nutzen',
     'Sign in on the Accounts tab first.': 'Zuerst im Tab „Konten“ anmelden.', 'Sign in': 'Anmelden', 'Signed in': 'Angemeldet', 'Sign out': 'Abmelden', 'Signing in…': 'Melde an…',
     'Add key': 'Key hinzufügen', 'Change the': 'Ändern:', 'Add a': 'Hinzufügen:',
     'Effort': 'Denktiefe', 'Off': 'Aus', 'Low': 'Niedrig', 'Medium': 'Mittel', 'High': 'Hoch', 'Extra': 'Extra', 'Max': 'Maximal', 'Ultra': 'Ultra',
@@ -207,6 +210,8 @@
     'Connectors': 'Konnektoren', 'Brain': 'Gehirn', 'Data Access': 'Datenzugriffe',
     '◉ Connectors': '◉ Konnektoren', '◈ Brain': '◈ Gehirn', '▤ Data Access': '▤ Datenzugriffe',
     'Desktop Live-Wallpaper': 'Desktop Live-Hintergrund',
+    'Desktop HUD without live background': 'Desktop-HUD ohne Live-Hintergrund',
+    'Shows the Jarvis HUD (status, background agents, what Jarvis is doing) on your normal desktop when the live wallpaper is off.': 'Zeigt das Jarvis-HUD (Status, Hintergrund-Agenten, was Jarvis gerade macht) auf deinem normalen Desktop, wenn der Live-Hintergrund aus ist.',
     'Always stays on your Windows desktop even on Win+D and dodges icons automatically.': 'Bleibt auch bei Win+D dauerhaft unter deinen Desktop-Icons und weicht ihnen automatisch aus.',
     'Hi, I\'m Projekt Jarvis KI-Hub (v0.8 Gemini).': 'Hi, ich bin Projekt Jarvis KI-Hub (v0.8 Gemini).',
     'Quota': 'Limit', 'Not out yet': 'Noch nicht verfügbar', 'Quit Jarvis': 'Jarvis beenden', 'Confirm: quit Jarvis': 'Bestätigen: Jarvis beenden',
@@ -407,7 +412,7 @@
     'Always stays on your Windows desktop even on Win+D and dodges icons automatically.': 'Всегда остаются на рабочем столе даже при Win+D и автоматически обходят значки.',
     'Hi, I\'m Projekt Jarvis KI-Hub (v0.8 Gemini).': 'Привет! Я Projekt Jarvis KI-Hub (v0.8 Gemini).',
     'Hi, ich bin Projekt Jarvis KI-Hub (v0.8 Gemini).': 'Привет! Я Projekt Jarvis KI-Hub (v0.8 Gemini).',
-    'Radiale Graph-Welt': 'Граф ИИ-агентов', 'Kanban-Board & Verify-Gate': 'Канбан-доска и проверка',
+    'Radiale Graph-Welt': 'Граф ИИ-агентов', '◎ Graph-Welt': '◎ Граф агентов', 'Kanban-Board & Verify-Gate': 'Канбан-доска и проверка',
     'Knoten-Inspektor': 'Инспектор узла', 'Knoten im Graphen anklicken.': 'Нажмите на узел графа.',
     'A2A Bus: Bereit': 'Шина A2A: готова',
     'Send': 'Отправить', 'Continue': 'Продолжить', 'Got it': 'Понятно', 'Kanban Board': 'Канбан-доска',
@@ -425,6 +430,16 @@
   };
 
   const EN_BACK = {
+    // the desktop HUD (live-wallpaper.html) is written in German
+    '⚡ 1-Klick Skill-Profil wählen': '⚡ Pick a 1-click skill profile', '+ Neues Projekt': '+ New project', 'Ordner & Plan': 'Folder & plan',
+    'Recherchieren': 'Research', 'Web & Quellen': 'Web & sources', 'App bauen': 'Build an app', 'Code & Tests': 'Code & tests',
+    'Webseite': 'Website', 'UI & Responsive': 'UI & responsive', 'Planen': 'Plan', 'Projekt-Graph': 'Project graph', 'Repo-Analyse': 'Repo analysis',
+    '◉ Konnektoren': '◉ Connectors', '◈ Gehirn': '◈ Brain', '◈ Hub & Gehirn': '◈ Hub & brain', 'Gehirn (3D)': 'Brain (3D)', 'Schichten & Speicher': 'Layers & memory', '◎ Graph-Welt': '◎ Graph world', '▤ Datenzugriffe': '▤ Data access', 'A2A Bus: Bereit': 'A2A bus: ready',
+    '👁 Sehen': '👁 See', 'Jarvis Tastenkürzel': 'Jarvis shortcuts', '+ Neu': '+ New', 'KI-Modell wechseln': 'Switch AI model',
+    'Chatfenster öffnen (Strg+Umschalt)': 'Open the chat window (Ctrl+Shift)', 'Mikrofon starten/stoppen (Strg+Alt)': 'Start/stop the microphone (Ctrl+Alt)',
+    'Bildschirmbereich zeigen & fragen': 'Show a screen area & ask', 'Gemini Live Sprachgespräch': 'Gemini Live voice call',
+    'Einstellungen öffnen': 'Open settings', 'Tastenkürzel anzeigen/verstecken': 'Show/hide shortcuts', 'Neuen Konnektor hinzufügen': 'Add a new connector',
+    'Bereit · Win+D fest': 'Ready · Win+D safe', 'Bereit · 0 Icon-Konflikte': 'Ready · 0 icon conflicts', 'Aktive Tastenkürzel': 'Active shortcuts',
     'Hi, ich bin Projekt Jarvis KI-Hub (v0.8 Gemini).': "Hi, I'm Projekt Jarvis KI-Hub (v0.8 Gemini).",
   };
 
@@ -507,6 +522,44 @@
     [/^Question (\d+) of (\d+)$/, (_, a, b) => `Вопрос ${a} из ${b}`],
     [/^Nice to meet you\.\s*(.+)$/, (_, s) => `Приятно познакомиться. ${s}`],
   ];
+
+  // The overlay's own words (desktop.html). Checked before DE, whose 'Listening' is the panel page's name.
+  const OVERLAY_DE = {
+    'Listening': 'Hört zu', 'Listening…': 'Hört zu…', 'Listening… tap again to send': 'Hört zu… nochmal tippen zum Senden',
+    'Live · Listening…': 'Live · Hört zu…', 'Live · Connecting…': 'Live · Verbinde…', 'Answering': 'Antwortet', 'Showing you': 'Zeigt es dir',
+    'Thinking': 'Denkt nach', 'Working': 'Arbeitet', 'Something went wrong.': 'Etwas ist schiefgelaufen.', 'Needs your OK': 'Braucht dein OK',
+    'Searching the web': 'Sucht im Web', 'Writing it up': 'Schreibt es auf', 'From the web': 'Aus dem Web', 'Answer': 'Antwort',
+    'Answer from the web': 'Antwort aus dem Web', 'Close': 'Schließen', 'Message for Jarvis': 'Nachricht an Jarvis',
+    'Open folder': 'Ordner öffnen', 'Open file': 'Datei öffnen', 'Open page': 'Seite öffnen', 'Agents': 'Agenten',
+    'Waiting for your yes': 'Wartet auf dein Ja', 'Starting': 'Startet', 'Allow': 'Erlauben', "Don't allow": 'Nicht erlauben', 'Auto (allow all)': 'Auto (alles erlauben)',
+    'Stopping…': 'Stoppt…', 'Carrying on': 'Macht weiter', 'Carrying on without that': 'Macht ohne das weiter', 'Dismiss': 'Ausblenden',
+    'Stop': 'Stopp', 'Done': 'Fertig', 'Stopped': 'Gestoppt', 'something went wrong': 'etwas ist schiefgelaufen',
+    'Copied to your clipboard': 'In die Zwischenablage kopiert', 'Handed off': 'Übergeben', 'Try again': 'Nochmal versuchen',
+    'Right.': 'Richtig.', 'Next': 'Weiter', 'See score': 'Ergebnis ansehen', 'Try it': 'Ausprobieren', 'Today': 'Heute',
+    'Nothing due today': 'Heute ist nichts fällig', 'Nothing on your list yet': 'Noch nichts auf deiner Liste', 'Later': 'Später',
+  };
+  const OVERLAY_PATS_DE = [
+    [/^Live · Listening… tap (.+) or Esc to hang up$/, (_, k) => `Live · Hört zu… ${k} oder Esc tippen zum Auflegen`],
+    [/^Live · Listening… (.+)$/, (_, h) => `Live · Hört zu… ${h}`],
+    [/^Reading (.+)$/, (_, d) => `Liest ${d}`],
+    [/^Couldn't finish: (.+)$/s, (_, r) => `Nicht geschafft: ${jarvisT(r)}`],
+    [/^Not quite: it's ([A-D])\.$/, (_, l) => `Nicht ganz: Es ist ${l}.`],
+    [/^Confirm: stop (.+)$/s, (_, t) => `Bestätigen: ${t} stoppen`],
+    [/^Stop (.+)$/s, (_, t) => `${t} stoppen`],
+    [/^Dismiss (.+)$/s, (_, t) => `${t} ausblenden`],
+  ];
+  // A fixed overlay word in the UI language; anything it doesn't know comes back as it was.
+  function jarvisT(text) {
+    if (typeof text !== 'string' || !text.trim()) return text;
+    const lang = getLang();
+    if (lang === 'de') {
+      const core = text.trim();
+      if (Object.hasOwn(OVERLAY_DE, core)) return OVERLAY_DE[core];
+      for (const [re, fn] of OVERLAY_PATS_DE) { const m = core.match(re); if (m) return fn(...m); }
+    }
+    return lang === 'en' ? text : translateString(text, lang);
+  }
+  window.jarvisT = jarvisT;
 
   const getLang = () => {
     try { return localStorage.getItem(KEY) || 'de'; } catch { return 'de'; }
@@ -661,7 +714,8 @@
     });
   }
 
-  window.JarvisI18n = { getLang, setLang, applyAll, DE, RU };
+  window.JarvisI18n = { getLang, setLang, applyAll, t: jarvisT, DE, RU };
+  if (manual) return;
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 })();

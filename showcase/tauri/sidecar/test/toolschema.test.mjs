@@ -181,3 +181,20 @@ if (process.platform === 'darwin') {
   assert.match(await choose.execute({ task: 'Stop' }), /Cancelled/);
   console.log('choose_agent tests: passed');
 }
+
+// Channel tools (send_whatsapp, place_phone_call) register clean flat schemas when channels provided.
+{
+  const { tools: ct } = createTools({
+    allowActions: true, ui: () => {}, ask: async () => null, openUrl: noop, onCommitments: noop,
+    showList: noop, fmtWhen: String, commitmentsText: () => '', userName: 'Test', skipAllow: () => true,
+    channels: { whatsapp: {}, telephony: {}, ownerPhone: () => '+491701112233', allowedRecipients: () => [], inPhoneCall: () => false },
+  });
+  for (const name of ['send_whatsapp', 'place_phone_call']) {
+    const tool = ct.find((x) => x.name === name);
+    assert.ok(tool, `${name} registered`);
+    walk(name, resolveToolSchema(tool), '');
+  }
+  const { liveDeclarations } = await import('../livebrain.mjs');
+  assert.deepEqual(liveDeclarations(ct)[0].functionDeclarations.map((d) => d.name), ct.map((t) => t.name), 'channel tools convert cleanly for Gemini Live');
+  console.log('channel tools schema tests: passed');
+}

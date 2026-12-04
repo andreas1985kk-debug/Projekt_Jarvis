@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fluxWorkflow } from '../comfy.mjs';
-import { TRIES, capWords, familySeed, genSize, loadBatch, runImageBatch } from '../imagebatch.mjs';
+import { TRIES, batchProgress, capWords, familySeed, genSize, loadBatch, runImageBatch } from '../imagebatch.mjs';
 
 assert.deepEqual(genSize(1600, 1120), [1536, 1088], 'big: long side 1536, multiples of 64');
 assert.deepEqual(genSize(64, 96), [704, 1024], 'small assets are made at 1024 and scaled down later');
@@ -51,7 +51,10 @@ try {
   const batch = await loadBatch(jobsFile);
   const said = [];
   comfy.release = async () => calls.push('release');
-  const sum = await runImageBatch(batch, { comfy, fetchImpl, onProgress: (t) => said.push(t) });
+  const progressFile = path.join(path.dirname(jobsFile), 'image-progress.json'), seen = [];
+  const sum = await runImageBatch(batch, { comfy, fetchImpl, progressFile, onProgress: (t) => { said.push(t); if (t) seen.push(JSON.parse(fs.readFileSync(progressFile, 'utf8')).text); } });
+  assert.deepEqual(seen, said.filter(Boolean), 'each step is in the progress file too (for Jarvis when he did not start the run)');
+  assert.ok(!fs.existsSync(progressFile), 'and the file is gone when the run ends');
   assert.ok(said.includes('Bilder: Prompts kürzen 1/1') && said.some((t) => /^Bild 1\/4: haus_1$/.test(t)) && said.some((t) => /^Bilder prüfen 1\/\d+/.test(t)), `progress is told: ${said.slice(0, 4)}`);
   assert.ok(said.some((t) => /noch ~\d+ min/.test(t)), 'with the time left once pictures have a speed');
   assert.equal(said.at(-1), '', 'and cleared at the end');
@@ -120,5 +123,39 @@ try {
   fs.writeFileSync(jobsFile, JSON.stringify({ items: [{ id: 'a', prompt: 'x' }, { id: 'b', prompt: 'y', start_image: '@a' }] }));
   assert.match(await runImageBatch(await loadBatch(jobsFile), { comfy, fetchImpl: async () => { throw new Error('no ollama'); } }), /2 made[\s\S]*Done/);
 } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+
+// What the tray's resume item shows: every drawn picture counts, but unchecked ones (with a model) are still open,
+// and one waiting on a rework picture is not, also through a chain (e waits on d, which waits on c in rework).
+{
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-prog-')), f = path.join(d, 'jobs.json');
+  try {
+    const start = { d: '@c', e: '@d' };
+    fs.writeFileSync(f, JSON.stringify({ model: 'vision', items: ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id, prompt: id, ...(start[id] ? { start_image: start[id] } : {}) })) }));
+    fs.writeFileSync(path.join(d, 'fortschritt.json'), JSON.stringify({ a: { status: 'geprüft' }, b: { status: 'erzeugt' }, c: { status: 'nacharbeit' } }));
+    assert.deepEqual(await batchProgress(await loadBatch(f)), { done: 3, total: 5, open: 1 });
+    // A new call gives a rework picture new tries with new seeds; when they fail too it says Done, instead of asking
+    // for another call forever.
+    fs.writeFileSync(path.join(d, 'fortschritt.json'), JSON.stringify({ a: { status: 'geprüft' }, b: { status: 'geprüft' }, c: { status: 'nacharbeit', reason: 'x', tries: TRIES } }));
+    for (const id of ['a', 'b', 'c']) fs.writeFileSync(path.join(d, `${id}.png`), 'png'); // (a passed picture whose file is gone is made again)
+    const seeds = [], comfy = { generate: async ({ workflow }) => { seeds.push(workflow[7].inputs.seed); return Buffer.from('png'); }, upload: async () => 'start.png' };
+    const verdict = (ok) => async (u, o) => (u.endsWith('/api/generate') ? { ok: true }
+      : { ok: true, json: async () => ({ message: { content: JSON.stringify({ ok, reason: 'still wrong' }) } }) });
+    const sum = await runImageBatch(await loadBatch(f), { comfy, fetchImpl: verdict(false) });
+    const p = JSON.parse(fs.readFileSync(path.join(d, 'fortschritt.json'), 'utf8'));
+    assert.equal(seeds.length, TRIES, 'TRIES new tries on the new call');
+    assert.equal(new Set(seeds).size, TRIES, 'each with a seed not used before');
+    assert.ok(seeds[0] >= familySeed('c') + 1000 * TRIES);
+    assert.equal(p.c.status, 'nacharbeit');
+    assert.match(sum, /2 wait on a picture that needs rework[\s\S]*Done/);
+    assert.match(fs.readFileSync(path.join(d, 'offen_nacharbeit.txt'), 'utf8'), /e: wartet auf d$/m);
+    // A picture a human replaced by hand counts as done and is never drawn over; the ones waiting on it go on.
+    fs.writeFileSync(path.join(d, 'c.png'), 'fixed by hand');
+    fs.utimesSync(path.join(d, 'c.png'), new Date(), new Date(Date.now() + 5000));
+    seeds.length = 0;
+    assert.match(await runImageBatch(await loadBatch(f), { comfy, fetchImpl: verdict(true) }), /Done/);
+    assert.equal(fs.readFileSync(path.join(d, 'c.png'), 'utf8'), 'fixed by hand');
+    assert.equal(seeds.length, 2, 'only d and e were made');
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
+}
 
 console.log('imagebatch tests: passed');

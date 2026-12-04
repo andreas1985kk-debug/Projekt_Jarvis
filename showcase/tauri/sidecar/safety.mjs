@@ -29,6 +29,7 @@ const PRIVATE = [
   /(^|\/)Library\/(Containers|Group Containers|Application Support\/com\.apple\.TCC|Mail|Messages|Safari|Calendars|Photos|Accounts)(\/|$)/,
   /(^|\/)Pictures\/Photos Library\.photoslibrary(\/|$)/, /(^|\/)Music\/(Music|iTunes)(\/|$)/,
   /(^|\/)AppData\/Local\/Packages(\/|$)/i,
+  /(^|\/)Documents\/Privates-Brain(\/|$)/i,
 ];
 // Writing here could let something run on its own later, or break the Mac.
 const NO_WRITE = [
@@ -96,6 +97,8 @@ export function redactArgs(name, args = {}) {
   if (name === 'use_connection') return { ...args, args: len(args.args) };
   if (name === 'save_skill') return { ...args, steps: len(args.steps) };
   if (name === 'schedule_job') return { ...args, brief: len(args.brief) };
+  if (name === 'send_whatsapp') return { to: args.to, recipient: args.recipient, message: len(args.message) };
+  if (name === 'place_phone_call') return { reason: len(args.reason) };
   return args;
 }
 /** A tool call's 'tool' line in the activity log, the same for Classic and Live: its arguments through redactArgs. */
@@ -111,6 +114,15 @@ export function checkRead(p, home, { recursive = false } = {}) {
     return { ...verdict(BLOCK, `Searching all of ${p} reaches into other apps' data and sets off macOS privacy prompts. Pick a specific folder, or use Spotlight (mdfind) to find files by name.`), path: abs };
   }
   return { ...verdict(SAFE), path: abs };
+}
+
+// Kanban "Übergeben an": only these tools (fixed command lines, nothing typed in), and only in a folder that may be read.
+export const HANDOFF_TARGETS = ['jarvis', 'claude-code', 'codex', 'opencode', 'antigravity', 'vscode'];
+export function checkHandoff(to, dir, home) {
+  if (!HANDOFF_TARGETS.includes(to)) return verdict(BLOCK, `I only hand work to ${HANDOFF_TARGETS.join(', ')}.`);
+  if (!dir || !nodePath.isAbsolute(String(dir))) return verdict(BLOCK, 'That card has no folder to hand over.');
+  const r = checkRead(dir, home);
+  return r.level === BLOCK ? verdict(BLOCK, r.reason) : verdict(SAFE);
 }
 
 // Read-only folders (the second brain's raw evidence folder, _raw or wherever it's set): reading is fine, changing anything never.
@@ -588,8 +600,11 @@ export function checkLink(url) {
   return verdict(SAFE);
 }
 
+// Any no anywhere wins, so "ja, lieber nicht" or "ok, wait" is not a yes.
+const NO_WORD = /(?<!\p{L})(no|not|nope|nah|never|dont|nein|nicht|nö|kein|keine|nie|niemals|cancel|stop|wait|warte|abbrechen)(?!\p{L})|n['’]t(?!\p{L})/iu;
+
 /** A yes from the user, typed or spoken. */
-export const isYes = (text) => /^\s*(y|yes|yeah|yep|yup|ja|jo|klar|genau|ok|okay|sure|go|go ahead|do it|run it|mach das|erlauben|bestätigen|einverstanden|allow|confirm)\b/i.test(String(text ?? ''));
+export const isYes = (text) => !NO_WORD.test(String(text ?? '')) && /^\s*(y|yes|yeah|yep|yup|ja|jo|klar|genau|ok|okay|sure|go|go ahead|do it|run it|mach das|erlauben|bestätigen|einverstanden|allow|confirm)\b/i.test(String(text ?? ''));
 
 // ---------- drawing on screen ----------
 
@@ -682,4 +697,38 @@ export function checkMcpCall({ name, annotations } = {}) {
   if (a.destructiveHint === true || MCP_RISKY.test(snake(name))) return { ...verdict(ASK, 'It can change, send or delete things.'), always: true };
   if (a.readOnlyHint === true) return verdict(SAFE);
   return { ...verdict(ASK, "The server doesn't say it only reads."), always: false };
+}
+
+/** Normalize a phone number into strict E.164 format (+<country><digits>), or null if invalid. */
+export function normalizeE164(raw) {
+  let s = String(raw ?? '').trim().replace(/[\s().-]+/g, '');
+  if (!s) return null;
+  if (s.startsWith('00')) s = `+${s.slice(2)}`;
+  return /^\+[1-9]\d{6,14}$/.test(s) ? s : null;
+}
+
+/** Outbound WhatsApp check: always requires explicit confirmation (always: true) and blocks bad/disallowed targets. */
+export function checkWhatsappSend({ to, message, ownerPhone = '', allowedRecipients = [] } = {}) {
+  const e164 = normalizeE164(to);
+  if (!e164) return verdict(BLOCK, 'WhatsApp benötigt eine gültige Zielrufnummer im internationalen Format (z. B. +49...).');
+  const body = String(message ?? '').trim();
+  if (!body) return verdict(BLOCK, 'Der Nachrichtentext für WhatsApp darf nicht leer sein.');
+  if (body.length > 2000) return verdict(BLOCK, 'Die WhatsApp-Nachricht ist länger als 2000 Zeichen.');
+  const owner = normalizeE164(ownerPhone);
+  const allow = (Array.isArray(allowedRecipients) ? allowedRecipients : []).map(normalizeE164).filter(Boolean);
+  if (allow.length && e164 !== owner && !allow.includes(e164)) {
+    return verdict(BLOCK, `Die Nummer ${e164} steht nicht in der erlaubten Empfängerliste.`);
+  }
+  return { ...verdict(ASK, `WhatsApp-Nachricht an ${e164} senden?`), always: true, to: e164 };
+}
+
+/** Outbound Twilio call check: allows proactive calls ONLY to the configured ownerPhone (prevents toll fraud). */
+export function checkPhoneCall({ to = '', ownerPhone = '' } = {}) {
+  const owner = normalizeE164(ownerPhone);
+  if (!owner) return verdict(BLOCK, 'Keine eigene Handynummer (ownerPhone) für Rückrufe konfiguriert.');
+  const target = to ? normalizeE164(to) : owner;
+  if (!target || target !== owner) {
+    return verdict(BLOCK, 'Ausgehende Telefonanrufe sind aus Sicherheitsgründen ausschließlich an deine hinterlegte eigene Nummer erlaubt.');
+  }
+  return { ...verdict(ASK, `Ausgehenden Jarvis-Anruf an ${owner} starten?`), always: true, to: owner };
 }

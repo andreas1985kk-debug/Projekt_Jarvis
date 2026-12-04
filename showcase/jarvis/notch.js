@@ -16,6 +16,7 @@
 //      .tool(label) .text(chunk) .done({ speech }) .fail(message) .say(text) .prompt(question, choices, onChoose)
 //      .close() .rect()
 (() => {
+  const jt = (s) => globalThis.jarvisT?.(s) ?? s; // the UI language (i18n.js); tests and old pages keep the English
   const R = window.Jarvis;
   if (typeof document === 'undefined' || !R) return;
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -790,26 +791,26 @@
     },
     get active() { return st.open; },
     listen() {
-      fresh(); setMode('listen', 'Listening'); render(); show();
+      fresh(); setMode('listen', jt('Listening')); render(); show();
     },
     level(v) { st.mic = clamp(+v || 0, 0, 1); },
     heard(text) { st.heard = String(text ?? ''); if (!st.text) render(); },
     // Where replies show: 'capsule' (default) or 'cursor' (the sidekick's bubble; the capsule shows the state only).
     replies: 'capsule',
     // Replies at the cursor: the capsule shows it's answering, the words are elsewhere.
-    replying() { st.tokAt = performance.now(); st.lingerAt = 0; if (st.mode !== 'talk') setMode('reply', 'Answering'); show(); },
+    replying() { st.tokAt = performance.now(); st.lingerAt = 0; if (st.mode !== 'talk') setMode('reply', jt('Answering')); show(); },
     // The answer is being drawn on screen: the capsule folds its text away (one place for the answer) and says so.
     // A click on the pill still opens the text.
-    yieldTo(words) { st.folded = true; st.lingerAt = 0; setMode('tool', words || 'Showing you'); show(); refit(); },
+    yieldTo(words) { st.folded = true; st.lingerAt = 0; setMode('tool', words || jt('Showing you')); show(); refit(); },
     // A new request: clears the last reply, then thinks.
     begin() { fresh(); this.think(); },
     think(text) {
       if (closing() || st.lingerAt) fresh();
       st.lingerAt = 0;
-      if (st.mode !== 'tool' || text == null) setMode('think', 'Thinking');
+      if (st.mode !== 'tool' || text == null) setMode('think', jt('Thinking'));
       show();
     },
-    tool(words) { if (closing() || st.lingerAt) fresh(); st.lingerAt = 0; setMode('tool', words || 'Working'); show(); },
+    tool(words) { if (closing() || st.lingerAt) fresh(); st.lingerAt = 0; setMode('tool', words || jt('Working')); show(); },
     text(chunk) {
       if (closing()) fresh();
       st.lingerAt = 0;
@@ -830,7 +831,7 @@
     fail(message) {
       if (st.mode === 'listen' && st.open) return;
       if (closing()) fresh();
-      st.text = String(message ?? 'Something went wrong.'); st.speech = null;
+      st.text = String(message ?? jt('Something went wrong.')); st.speech = null;
       setMode('error', 'Couldn’t finish'); render(); show(); linger(); announce(st.text);
     },
     // A line on its own (a reminder, a greeting): out, said, back in.
@@ -844,7 +845,7 @@
       st.prompt = me; st.lingerAt = 0; st.folded = false;
       st.reply = st.text; // the reply so far comes back once it's answered
       st.text = String(question ?? '');
-      setMode('ask', 'Needs your OK');
+      setMode('ask', jt('Needs your OK'));
       announce(st.text);
       choicesEl.textContent = '';
       choices.forEach((c, i) => {
@@ -854,7 +855,7 @@
         choicesEl.appendChild(b);
       });
       const keys = document.createElement('span');
-      keys.className = 'nc-keys'; keys.textContent = 'Y or N';
+      keys.className = 'nc-keys'; keys.textContent = choices.length > 2 ? 'Click to pick' : 'Y or N';
       choicesEl.appendChild(keys);
       choicesEl.hidden = false;
       render(); show();

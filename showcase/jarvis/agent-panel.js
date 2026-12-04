@@ -6,6 +6,7 @@
 // The overlay is click-through, so the host asks Jarvis.panelHit(x, y) whether the cursor is over it.
 // API: Jarvis.panel.open({ status, near }) .status(text) .append(text) .end() .fail(text) .close() .isOpen .onLink
 (() => {
+  const jt = (s) => globalThis.jarvisT?.(s) ?? s; // the UI language (i18n.js); tests and old pages keep the English
   const R = window.Jarvis;
   const css = `
 .rp { --bg: #051214; --panel: #071a1c; --ink: #e8fffa; --ink-2: #b4d8d1; --ink-3: #8ab8b0; --accent: #78ffe2;
@@ -219,7 +220,7 @@
     get center() { if (!api.isOpen) return null; const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; },
     // Where it is, so drawn cards keep off it: [x, y, w, h], or null when it's closed.
     get rect() { if (!api.isOpen) return null; const r = el.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; },
-    open({ status = 'Searching the web', near } = {}) {
+    open({ status = jt('Searching the web'), near } = {}) {
       clearTimeout(closeTimer);
       if (!el) build();
       const wasOpen = api.isOpen;
@@ -234,7 +235,7 @@
     },
     status(s) { if (el) statusEl.textContent = s; return api; },
     append(s) { if (!el) return api; text += s; schedule(); return api; },
-    end(label = 'From the web') {
+    end(label = jt('From the web')) {
       if (!el) return api;
       streaming = false; el.classList.remove('busy'); statusEl.textContent = label;
       schedule(); armClose();

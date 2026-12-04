@@ -2,6 +2,7 @@
 // Writes are atomic (temp file, fsync, rename) and serialised per file, files are private (0600),
 // and a file that fails to parse is kept aside as *.corrupt-<time> instead of being overwritten.
 import { dataPaths, jarvisDir } from './datadir.mjs';
+import { shrinkSteps } from './context-shrink.mjs';
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, renameSync } from 'node:fs';
 import fs from 'node:fs/promises';
@@ -140,7 +141,7 @@ const KEEP_SHOTS = 3;
  * message changes at most once and the prompt cache keeps hitting. If the history is over budget, the
  * oldest exchanges are dropped (cutting at a user message so tool calls stay paired).
  */
-export function fitContext(messages, { budgetTokens, force = false }) {
+export function fitContext(messages, { budgetTokens, force = false, stash }) {
   // Images come from screenshot tool results and from area snaps in the user's own message.
   const hasImage = (m) => m.role === 'tool'
     ? m.content.some((r) => Array.isArray(r.content) && r.content.some((p) => p?.type === 'image'))
@@ -162,19 +163,22 @@ export function fitContext(messages, { budgetTokens, force = false }) {
   });
   const budget = (force ? 0.6 : 1) * budgetTokens * 3.6;
   let total = out.reduce((n, m) => n + approxChars(m), 0);
-  if (total <= budget) return out;
+  if (total <= budget && !force) return out;
   const sys = out.filter((m) => m.role === 'system');
-  let rest = out.filter((m) => m.role !== 'system');
+  let rest = out.filter((m) => m.role !== 'system'), trimmed = false;
   while (total > budget && rest.length > 2) {
     let cut = rest.findIndex((m, i) => i > 0 && m.role === 'user');
     if (cut < 0) break;
     total -= rest.slice(0, cut).reduce((n, m) => n + approxChars(m), 0);
     rest = rest.slice(cut);
+    trimmed = true;
   }
   const first = rest[0];
   const note = '[Older parts of this conversation were trimmed to save space.]\n';
-  if (first?.role === 'user' && typeof first.content === 'string' && !first.content.startsWith(note)) rest[0] = { ...first, content: note + first.content };
-  return [...sys, ...rest];
+  if (trimmed && first?.role === 'user' && typeof first.content === 'string' && !first.content.startsWith(note)) rest[0] = { ...first, content: note + first.content };
+  // One long task can still be too big on its own (many tool steps after one request): shrink inside it.
+  const res = [...sys, ...rest];
+  return shrinkSteps(res, { from: res.findLastIndex(isRequest), budgetChars: budget, stash, force: force && !trimmed });
 }
 
 // ---------- folding old turns into a summary ----------

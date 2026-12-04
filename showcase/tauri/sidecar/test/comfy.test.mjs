@@ -100,9 +100,11 @@ try {
     assert.ok(ran.some((r) => r.startsWith('taskkill.exe /F /IM llama-server.exe')), 'the server is closed');
     assert.ok(ran.some((r) => r.includes('IMAGENAME eq cmd.exe') && r.includes('WINDOWTITLE eq Bonsai 2.5*')), 'only its own console window');
     assert.ok(p.paused());
-    const killed = ran.length;
+    ran.length = 0;
     T += 60_000; await p.stop();
-    assert.equal(ran.length, killed, 'already paused: nothing closed twice');
+    assert.ok(!ran.some((r) => r.startsWith('powershell')), 'already paused: no slow lookup again');
+    assert.ok(ran.some((r) => r.startsWith('taskkill.exe /F /IM llama-server.exe')), 'but closed again, in case it was started by hand meanwhile');
+    assert.ok(p.paused());
     T += 100_000; assert.ok(!p.due(), 'a picture a minute ago: still busy');
     T += 30_000; assert.ok(p.due(), 'quiet for two minutes: time to come back');
     p.resume();

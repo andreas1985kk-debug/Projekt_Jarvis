@@ -96,3 +96,40 @@ function mount(relHtml) {
 }
 
 console.log('i18n tests: passed');
+
+{ // 9. The overlay (desktop.html) loads i18n.js in manual mode: jarvisT for its own words, no picker, no watcher
+  const html = fs.readFileSync(new URL('../../../desktop.html', import.meta.url), 'utf8');
+  assert.match(html, /<script src="jarvis\/i18n\.js" data-manual><\/script>\s*<script src="jarvis\/core\.js">/);
+  const w = parseHTML('<html><body></body></html>');
+  const store = new Map();
+  let watched = false;
+  const ctx = {
+    window: null, document: w.document, NodeFilter: w.window.NodeFilter,
+    MutationObserver: class { observe() { watched = true; } },
+    localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) },
+  };
+  ctx.window = ctx;
+  Object.defineProperty(w.document, 'currentScript', { value: { hasAttribute: (a) => a === 'data-manual' } });
+  vm.runInContext(i18nJs, vm.createContext(ctx));
+  assert.equal(watched, false);
+  assert.equal(w.document.getElementById('jarvis-lang'), null);
+  const t = ctx.jarvisT;
+  assert.equal(t('Listening…'), 'Hört zu…');
+  assert.equal(t('Listening'), 'Hört zu'); // not the panel page's "Zuhören & Mikro"
+  assert.equal(t('Live · Listening… tap Ctrl+Alt or Esc to hang up'), 'Live · Hört zu… Ctrl+Alt oder Esc tippen zum Auflegen');
+  assert.equal(t('Reading example.com'), 'Liest example.com');
+  assert.equal(t("Couldn't finish: something went wrong"), 'Nicht geschafft: etwas ist schiefgelaufen');
+  assert.equal(t('Stop Website draft'), 'Website draft stoppen');
+  assert.equal(t('Some reply the model wrote'), 'Some reply the model wrote');
+  store.set('jarvis.uiLang', 'en');
+  assert.equal(t('Listening…'), 'Listening…');
+}
+
+{ // 10. The desktop HUD is German; in English its fixed words come back through EN_BACK
+  const { doc, api } = mount('../../../jarvis/live-wallpaper.html');
+  api.setLang('en');
+  assert.equal(doc.querySelector('.wf-opt[data-wf="viz_brain"] span').textContent, 'Brain (3D)');
+  assert.equal(doc.getElementById('hud-event').textContent, 'A2A bus: ready');
+  api.setLang('de');
+  assert.equal(doc.getElementById('hud-event').textContent, 'A2A Bus: Bereit');
+}

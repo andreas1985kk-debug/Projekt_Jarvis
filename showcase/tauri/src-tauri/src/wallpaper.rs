@@ -22,6 +22,10 @@ pub struct HotBtn {
 }
 
 static WALLPAPER_ON: AtomicBool = AtomicBool::new(false);
+// Desktop HUD without the live background: the same page in a small window, so the real wallpaper stays visible.
+static HUD_ONLY: AtomicBool = AtomicBool::new(false);
+const HUD_W: f64 = 372.0; // logical px, like the HUD card plus its activity list
+const HUD_H: f64 = 560.0;
 static WALLPAPER_ORIGIN: Mutex<(i32, i32, f64)> = Mutex::new((0, 0, 1.0));
 static HOT_BTNS: Mutex<Vec<HotBtn>> = Mutex::new(Vec::new());
 static HOVER_STATE: Mutex<Option<String>> = Mutex::new(None);
@@ -201,7 +205,7 @@ pub fn ensure_attached(app: &AppHandle) {
     if !WALLPAPER_ON.load(Ordering::Relaxed) {
         return;
     }
-    let mon = primary_monitor_px(app);
+    let mon = target_px(app);
     *WALLPAPER_ORIGIN.lock().unwrap() = (mon.0, mon.1, mon.4);
     let Some(w) = app.get_webview_window(WALLPAPER_LABEL) else {
         set_enabled(app, true, None);
@@ -217,12 +221,22 @@ pub fn ensure_attached(app: &AppHandle) {
     if !need_reattach {
         let mut r = Rect::default();
         if unsafe { GetWindowRect(hwnd, &mut r) } != 0 {
-            need_reattach = (r.right - r.left) != mon.2 || (r.bottom - r.top) != mon.3;
+            need_reattach = (r.right - r.left) != mon.2 || (r.bottom - r.top) != mon.3 || r.left != mon.0 || r.top != mon.1;
         }
     }
     if need_reattach {
         attach_to_desktop(&w, (mon.0, mon.1, mon.2, mon.3));
     }
+}
+
+/// Where the wallpaper window goes, in physical px: the whole primary monitor, or (HUD only) its top-right corner.
+fn target_px(app: &AppHandle) -> (i32, i32, i32, i32, f64) {
+    let m = primary_monitor_px(app);
+    if !HUD_ONLY.load(Ordering::Relaxed) {
+        return m;
+    }
+    let (w, h, pad) = ((HUD_W * m.4) as i32, ((HUD_H * m.4) as i32).min(m.3), (18.0 * m.4) as i32);
+    (m.0 + m.2 - w - pad, m.1 + pad, w, h, m.4)
 }
 
 fn primary_monitor_px(app: &AppHandle) -> (i32, i32, i32, i32, f64) {
@@ -236,7 +250,10 @@ fn primary_monitor_px(app: &AppHandle) -> (i32, i32, i32, i32, f64) {
 
 pub fn set_enabled(app: &AppHandle, on: bool, state: Option<&Value>) {
     WALLPAPER_ON.store(on, Ordering::Relaxed);
-    let mon = primary_monitor_px(app);
+    if let Some(only) = state.and_then(|s| s.get("hudOnly")).and_then(Value::as_bool) {
+        HUD_ONLY.store(only, Ordering::Relaxed);
+    }
+    let mon = target_px(app);
     *WALLPAPER_ORIGIN.lock().unwrap() = (mon.0, mon.1, mon.4);
     if !on {
         if let Some(w) = app.get_webview_window(WALLPAPER_LABEL) {
@@ -398,6 +415,10 @@ pub fn on_cursor_tick(app: &AppHandle, raw_x: f64, raw_y: f64) {
                     let _ = w.eval("window.__wallpaperToggleMenu&&__wallpaperToggleMenu()");
                 } else if id == "__sc_toggle__" {
                     let _ = w.eval("window.__wallpaperToggleShortcuts&&__wallpaperToggleShortcuts()");
+                } else if id == "__md_toggle__" {
+                    let _ = w.eval("window.__wallpaperToggleModels&&__wallpaperToggleModels()");
+                } else if id == "__act_toggle__" {
+                    let _ = w.eval("window.__wallpaperToggleActivity&&__wallpaperToggleActivity()");
                 } else {
                     let _ = w.eval("window.__wallpaperCloseMenu&&__wallpaperCloseMenu()");
                     to_sidecar(app, &json!({ "type": "workflow_run", "id": id, "via": "wallpaper" }));

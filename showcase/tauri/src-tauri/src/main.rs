@@ -40,6 +40,8 @@ static ONBOARDING: AtomicBool = AtomicBool::new(false);
 const ONBOARDING_LABEL: &str = "onboarding";
 const PANEL_LABEL: &str = "panel";
 const COMMAND_CENTER_LABEL: &str = "command_center";
+/// The radial graph world in its own window: the Command Center page with `?view=graph`, fed the same messages.
+const GRAPH_WORLD_LABEL: &str = "graph_world";
 /// When the panel last hid because it lost focus: a click on the icon that caused it mustn't reopen it.
 static PANEL_BLURRED: Mutex<Option<Instant>> = Mutex::new(None);
 /// Counts opens, so a close that's still playing its animation can tell it was opened again and stay up.
@@ -142,24 +144,34 @@ fn to_onboarding(app: &AppHandle, msg: &Value) {
 
 /// Forward live board/A2A-bus payloads into the dedicated Command Center window (never touches the Orb overlay).
 fn to_command_center(app: &AppHandle, msg: &Value) {
-    if let Some(w) = app.get_webview_window(COMMAND_CENTER_LABEL) {
-        let _ = w.eval(format!("window.__commandCenter&&window.__commandCenter({msg})"));
+    for label in [COMMAND_CENTER_LABEL, GRAPH_WORLD_LABEL] {
+        if let Some(w) = app.get_webview_window(label) {
+            let _ = w.eval(format!("window.__commandCenter&&window.__commandCenter({msg})"));
+        }
     }
 }
 
 /// Open or focus the dedicated multi-agent Command Center window (`showcase/jarvis/command-center.html`).
 fn open_command_center(app: &AppHandle) {
+    open_board_window(app, COMMAND_CENTER_LABEL, "jarvis/command-center.html", "Projekt Jarvis KI-Hub v0.8 Gemini — Command Center", (1520.0, 880.0));
+}
+
+fn open_graph_world(app: &AppHandle) {
+    open_board_window(app, GRAPH_WORLD_LABEL, "jarvis/command-center.html?view=graph", "Projekt Jarvis KI-Hub v0.8 Gemini — Radiale Graph-Welt", (1100.0, 760.0));
+}
+
+fn open_board_window(app: &AppHandle, label: &str, url: &str, title: &str, size: (f64, f64)) {
     set_dock(app, true);
-    if let Some(w) = app.get_webview_window(COMMAND_CENTER_LABEL) {
+    if let Some(w) = app.get_webview_window(label) {
         let _ = w.show();
         let _ = w.set_focus();
-        activate_window(app, COMMAND_CENTER_LABEL);
+        activate_window(app, label);
         return;
     }
-    let b = WebviewWindowBuilder::new(app, COMMAND_CENTER_LABEL, WebviewUrl::App("jarvis/command-center.html".into()))
-        .title("Projekt Jarvis KI-Hub v0.8 Gemini — Command Center")
-        .inner_size(1520.0, 880.0)
-        .min_inner_size(960.0, 600.0)
+    let b = WebviewWindowBuilder::new(app, label, WebviewUrl::App(url.into()))
+        .title(title)
+        .inner_size(size.0, size.1)
+        .min_inner_size(760.0, 520.0)
         .resizable(true)
         .center()
         .focused(true)
@@ -172,11 +184,11 @@ fn open_command_center(app: &AppHandle) {
                     set_dock(&app2, false);
                 }
             });
-            activate_window(app, COMMAND_CENTER_LABEL);
+            activate_window(app, label);
         }
         Err(e) => {
             set_dock(app, false);
-            eprintln!("command center failed to open: {e}");
+            eprintln!("{label} failed to open: {e}");
         }
     }
 }
@@ -836,8 +848,8 @@ fn tray_image() -> tauri::image::Image<'static> {
 // ---------- panel ----------
 
 // Wide enough for the sidebar beside a page as roomy as the old one-column panel.
-const PANEL_W: f64 = 560.0;
-const PANEL_H: f64 = 560.0;
+const PANEL_W: f64 = 680.0;
+const PANEL_H: f64 = 640.0;
 
 /// Plays the panel's close animation, then hides it (unless it was opened again meanwhile). why: what closed it,
 /// for the log (blur, icon, esc, panel).
@@ -1941,6 +1953,7 @@ fn handle_sidecar(app: &AppHandle, msg: Value) {
         }
         Some("panel_show") => show_panel(app, None, false),
         Some("command_center") => open_command_center(app),
+        Some("graph_world") => open_graph_world(app),
         Some("open_viz") => open_viz_window(app, msg.get("view").and_then(Value::as_str).unwrap_or("connectors")),
         Some("viz_data") => to_viz_window(app, &msg),
         Some("board") => to_command_center(app, &msg),

@@ -4,6 +4,7 @@
 // window and stay until closed. The sidecar (draw.mjs, tools.mjs) sends beats already checked and placed in global
 // screen points; this overlay draws what falls on its own monitor. No model-written code runs here.
 (() => {
+  const jt = (s) => globalThis.jarvisT?.(s) ?? s; // the UI language (i18n.js); tests and old pages keep the English
   const R = window.Jarvis;
   if (!R || typeof document === 'undefined') return;
 
@@ -550,9 +551,9 @@
       } });
       await rest(x + w, y + h);
     },
-    async copy(m) { sfx('tick'); leaveAfter(toast('Copied to your clipboard', m.text), 1800); },
+    async copy(m) { sfx('tick'); leaveAfter(toast(jt('Copied to your clipboard'), m.text), 1800); },
     async open(m) { let h = m.url; try { h = new URL(m.url).hostname.replace(/^www\./, ''); } catch {} sfx('whoosh'); leaveAfter(toast(`Opening ${h}`, m.url, { spin: true }), 1800); },
-    async handoff(m) { sfx('toolstart'); leaveAfter(toast('Handed off', m.task || m.text || m.label || '', { spin: true }), 2200); },
+    async handoff(m) { sfx('toolstart'); leaveAfter(toast(jt('Handed off'), m.task || m.text || m.label || '', { spin: true }), 2200); },
     async button(m) {
       const k = 1.15, w = Math.round(textW(m.text, CHIP(k)) + 34), h = 32;
       const r = m.at ? nameSpot(rectOf(m), m.text, [w, h]) : place(w, h, m.part);
@@ -1800,8 +1801,8 @@
           wrapped(b, rows, x + PAD + 26, y + sumTops[i], 16, TD, TEXT, aa / 0.3);
         });
         // One thing to do next: have another go (the card's × puts it away).
-        const bw = Math.round(textW('Try again', CHIP()) + 30), br = [x + w - PAD - bw, y + h - 26 - 44, bw, 28];
-        chip(b, br[0], br[1], br[2], br[3], 'Try again', a - 0.6, { hover: this.hoverId === 'again', down: now() - S.down < 0.15 });
+        const bw = Math.round(textW(jt('Try again'), CHIP()) + 30), br = [x + w - PAD - bw, y + h - 26 - 44, bw, 28];
+        chip(b, br[0], br[1], br[2], br[3], jt('Try again'), a - 0.6, { hover: this.hoverId === 'again', down: now() - S.down < 0.15 });
         hits.push({ rect: br, kind: 'pick', id: 'again' });
         return;
       }
@@ -1822,9 +1823,9 @@
         if (!answered) hits.push({ rect: r, kind: 'pick', id: `o${k}` });
       });
       if (!answered) return;
-      typed(b, picked === q.right ? 'Right.' : `Not quite: it's ${'ABCD'[q.right]}.`, x + PAD, y + pg.whyY, TD1, TEXT, since / 0.25);
+      typed(b, jt(picked === q.right ? 'Right.' : `Not quite: it's ${'ABCD'[q.right]}.`), x + PAD, y + pg.whyY, TD1, TEXT, since / 0.25);
       wrapped(b, pg.why, x + PAD, y + pg.whyY + 18, 14, SMALL, DIM, (since - 0.2) / 0.5);
-      const label = S.i < qs.length - 1 ? 'Next' : 'See score', bw = Math.round(textW(label, CHIP()) + 30), br = [x + w - PAD - bw, y + h - 26 - 44, bw, 28];
+      const label = jt(S.i < qs.length - 1 ? 'Next' : 'See score'), bw = Math.round(textW(label, CHIP()) + 30), br = [x + w - PAD - bw, y + h - 26 - 44, bw, 28];
       chip(b, br[0], br[1], br[2], br[3], label, since - 0.15, { hover: this.hoverId === 'next', down: now() - S.down < 0.15 });
       hits.push({ rect: br, kind: 'pick', id: 'next' });
     }, { title: m.title || 'quiz' });
@@ -1849,7 +1850,7 @@
   async function drawTicket(m) {
     const w = 270, TF = `800 18px ${DOTO}`, titles = wrapRows(m.title, w - 36 - (m.n != null ? 34 : 0), TF), off = (titles.length - 1) * 22;
     const rows = m.text ? wrapRows(m.text, w - 40, `400 12px ${MONO}`) : [], btn = m.action ? 36 : 0, h = 64 + off + rows.length * 17 + btn + 14;
-    const k = 1.05, btnText = ellipsize(m.label || 'Try it', w - 80, CHIP(k)), realBw = Math.round(textW(btnText, CHIP(k)) + 34);
+    const k = 1.05, btnText = ellipsize(m.label || jt('Try it'), w - 80, CHIP(k)), realBw = Math.round(textW(btnText, CHIP(k)) + 34);
     let hover = false, down = 0, br = null;
     const c = await card(m, w, h, function (b, l, t, x, y, age) {
       // a ticket: notches on both sides, a dashed tear line, a big number
@@ -2109,9 +2110,9 @@
     let yy = 26 + 8;
     const head = (label, n, gap) => { if (gap) yy += 8; rows.push({ head: label, n, gap, y: yy, h: 26 }); yy += 26; };
     const item = (i) => { const lines = wrapRows(i.text, tw, BODY, 3), h = lines.length * 19 + 10; rows.push({ i, lines, when: remWhen(i), y: yy, h }); yy += h; };
-    head('Today', today.filter((i) => !i.done).length);
-    if (today.length) today.forEach(item); else { rows.push({ note: later.length ? 'Nothing due today' : 'Nothing on your list yet', y: yy, h: 26 }); yy += 26; }
-    if (later.length) { head('Later', later.length, true); later.forEach(item); }
+    head(jt('Today'), today.filter((i) => !i.done).length);
+    if (today.length) today.forEach(item); else { rows.push({ note: jt(later.length ? 'Nothing due today' : 'Nothing on your list yet'), y: yy, h: 26 }); yy += 26; }
+    if (later.length) { head(jt('Later'), later.length, true); later.forEach(item); }
     const max = maxCardH();
     let hidden = 0;
     if (yy + 10 > max) {

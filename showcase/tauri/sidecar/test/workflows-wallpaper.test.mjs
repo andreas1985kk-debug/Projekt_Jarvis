@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WORKFLOW_PRESETS, buildProjectGraph, buildTrayMenu, getWorkflowPreset, scaffoldProjectDir, slugifyProjectName, workflowPromptFor } from '../workflows.mjs';
-import { buildBrainGraph, buildConnectorsGraph, buildDataAccessGraph } from '../viz-graphs.mjs';
+import { brainDocs, buildBrainGraph, buildConnectorsGraph, buildDataAccessGraph } from '../viz-graphs.mjs';
 
 const require = createRequire(import.meta.url);
 const { placeHudInFreeZone } = require('../../../jarvis/wallpaper-layout.js');
@@ -67,13 +67,14 @@ const hud = { w: 410, h: 260 };
 // 6. Wire sanity checks for live-wallpaper.html (Custom Dropdown + 3D viz buttons), viz-3d.html, and wallpaper.rs
 const readRel = (p) => fs.readFileSync(fileURLToPath(new URL(p, import.meta.url)), 'utf8');
 const wpHtml = readRel('../../../jarvis/live-wallpaper.html');
-for (const wfId of ['new_project', 'research', 'app', 'web', 'plan', 'project_graph', 'viz_connectors', 'viz_brain', 'viz_data', 'command_center']) {
+for (const wfId of ['new_project', 'research', 'app', 'web', 'plan', 'project_graph', 'viz_connectors', 'viz_brain', 'command_center']) {
   assert.ok(wpHtml.includes(`data-wf="${wfId}"`), `live-wallpaper has workflow/viz action ${wfId}`);
 }
 const panelJs = readRel('../../../panel/panel.js');
 assert.ok(panelJs.includes("id: 'command_center'"), 'panel Home exposes Kanban Board (command_center) button');
 const ccHtml = readRel('../../../jarvis/command-center.html');
 assert.ok(ccHtml.includes('data-wf="project_graph"') && ccHtml.includes('data-wf="viz_connectors"'), 'command-center exposes dropdown & 3D views');
+assert.ok(ccHtml.includes('data-wf="graph_world"') && ccHtml.includes("get('view') === 'graph'"), 'the graph world opens as its own window (command-center.html?view=graph)');
 const wpRs = readRel('../../src-tauri/src/wallpaper.rs');
 assert.match(wpRs, /SHELLDLL_DefView/, 'wallpaper.rs inspects SHELLDLL_DefView for Win+D WorkerW/Progman layering');
 assert.match(wpRs, /WS_EX_TRANSPARENT/, 'wallpaper.rs marks live wallpaper click-through via WS_EX_TRANSPARENT');
@@ -93,6 +94,13 @@ assert.match(wpRs, /HWND_BOTTOM/, 'wallpaper.rs uses HWND_BOTTOM instead of HWND
   assert.ok(ru.some((i) => i.id === 'quit' && i.label === 'Выйти из Jarvis'));
   const en = buildTrayMenu({ lang: 'en', name: 'JARVIS' });
   assert.ok(en.some((i) => i.id === 'quit' && i.label === 'Quit Jarvis'));
+  // The last long job: a resume item while it's open, greyed out (no second run) while it runs.
+  assert.ok(!de.some((i) => i.id === 'resume_job'), 'no item without an open job');
+  const open = buildTrayMenu({ resume: { label: 'Bilder 87/212', running: false } }).find((i) => i.id === 'resume_job');
+  assert.deepEqual([open.label, open.enabled], ['Letzten Auftrag fortsetzen · Bilder 87/212', true]);
+  const running = buildTrayMenu({ resume: { label: 'Bilder 88/212', running: true, mine: true } });
+  assert.equal(running.find((i) => i.id === 'resume_job').enabled, false);
+  assert.equal(running.find((i) => i.id === 'stop').enabled, true, 'Stop ends a resumed run');
 }
 
 // 8. Three.js 3D graph builders (Connectors, Brain, Data Access) & offline bundle check
@@ -101,6 +109,19 @@ assert.match(wpRs, /HWND_BOTTOM/, 'wallpaper.rs uses HWND_BOTTOM instead of HWND
   assert.equal(cg.view, 'connectors');
   assert.ok(cg.nodes.some((n) => n.id === 'mcp-linear' && n.status === 'green'));
   const bg = buildBrainGraph({ lookName: 'JARVIS', factsCount: 5, commitmentsCount: 2, skillsCount: 3 });
+  { // The brain shows the second brain's folders and their newest documents (names only).
+    const fsm = await import('node:fs'), osm = await import('node:os'), pm = await import('node:path');
+    const root = fsm.mkdtempSync(pm.join(osm.tmpdir(), 'sb-')), ctx = pm.join(root, 'context');
+    fsm.mkdirSync(pm.join(ctx, 'sub'), { recursive: true });
+    for (const n of ['a.md', 'b.md', '.hidden']) fsm.writeFileSync(pm.join(ctx, n), 'x');
+    const docs = brainDocs([{ key: 'context', label: 'context', path: ctx, dir: true }, { key: 'gone', path: pm.join(root, 'nope'), dir: true }]);
+    assert.equal(docs.length, 1); assert.equal(docs[0].count, 2); assert.equal(docs[0].folders, 1);
+    assert.deepEqual([...docs[0].docs].sort(), ['a.md', 'b.md']);
+    const g = buildBrainGraph({ brainName: 'Brain', docs });
+    assert.ok(g.nodes.some((n) => n.id === 'sb' && n.status === 'green') && g.nodes.some((n) => n.label === 'a.md' && n.ring === 3), 'brain lists second brain folders and documents');
+    assert.ok(buildBrainGraph({}).nodes.some((n) => n.id === 'sb' && n.status === 'gray'), 'no second brain: one gray node');
+    fsm.rmSync(root, { recursive: true, force: true });
+  }
   assert.equal(bg.view, 'brain');
   assert.ok(bg.nodes.length >= 8 && bg.links.length >= 6);
   const dg = buildDataAccessGraph({ allowActions: false, mcpConnections: [{ name: 'gdrive', enabled: true, state: 'connected' }] });
@@ -147,6 +168,7 @@ assert.match(wpRs, /HWND_BOTTOM/, 'wallpaper.rs uses HWND_BOTTOM instead of HWND
   assert.equal(pg.view, 'plugins');
   assert.ok(pg.nodes.some((n) => n.id === 'mcp-gdrive' && n.toggleable));
   assert.ok(pg.nodes.some((n) => n.id === 'skill-beta' && n.status === 'gray' && n.enabled === false));
+  assert.ok(pg.nodes.every((n) => typeof n.label === 'string' && n.label), 'every plugin, connector and skill node has a name, not only an icon');
 
   let addedSpec = null;
   await addConnectorFromCatalog({
@@ -185,13 +207,18 @@ assert.match(wpRs, /HWND_BOTTOM/, 'wallpaper.rs uses HWND_BOTTOM instead of HWND
 
   const wp = readRel('../../../jarvis/live-wallpaper.html');
   assert.ok(wp.includes('data-wf="open_settings"') && wp.includes('gear-btn'), 'HUD has bottom-right settings gear button');
-  assert.ok(wp.includes('data-wf="open_chat"') && wp.includes('data-wf="toggle_mic"') && wp.includes('data-wf="snap_area"') && wp.includes('data-wf="toggle_live"') && wp.includes('data-wf="open_model"'), 'HUD includes Chat/Mic/Screen/Live buttons and clickable model pill');
-  assert.ok(wp.includes('data-wf="__sc_toggle__"') && wp.includes('__wallpaperToggleShortcuts'), 'Live-Wallpaper includes collapsible top-right Shortcuts drawer');
-  assert.ok(wp.includes("c.kind === 'local' || c.kind === 'agent') ? 'open_model'"), 'model/provider chips route to Model page instead of connectors');
-  assert.ok(wp.includes('data-wf="viz_plugins"') && wp.includes('brand-icons.js') && wp.includes('hud-conns'), 'HUD shows colored connectors & Plugins/Skills button');
+  assert.ok(wp.includes('data-wf="open_chat"') && wp.includes('data-wf="toggle_mic"') && wp.includes('data-wf="snap_area"') && wp.includes('data-wf="toggle_live"'), 'HUD includes Chat/Mic/Screen/Live buttons');
+  assert.ok(wp.includes('data-wf="__sc_toggle__"') && wp.includes('__wallpaperToggleShortcuts'), 'HUD includes the Shortcuts window toggle');
+  assert.ok(/class="hud-tr">\s*<span id="brain-bars"[^>]*>(<i><\/i>){4}<\/span>\s*<div id="sc-box"/.test(wp) && wp.includes('dot-btn yellow'), 'Shortcuts open from the small yellow button at the top right, beside the model (after the local model\'s four bars)');
+  assert.ok(wp.includes("'localBrain' in msg") && wp.includes('function renderBrain'), 'the four bars follow the local model loading');
+  assert.ok(!wp.includes('data-wf="viz_plugins"') && !wp.includes('data-wf="viz_data"') && wp.includes('brand-icons.js') && !wp.includes('id="hud-conns"'), 'data access and plugins live behind the Konnektoren button, not in the card');
+  assert.ok(wp.includes('dot-btn magenta hot-target" data-wf="__md_toggle__"') && wp.includes('__wallpaperToggleModels') && !wp.includes('btn-hud-local') && !wp.includes('toggle_local'), 'the magenta dot opens the model window (no Model button in the quick row)');
+  assert.match(wpRs, /__md_toggle__[\s\S]*__wallpaperToggleModels/, 'wallpaper.rs relays the model dot to the HUD');
+  const sk = readRel('../sidekick.mjs');
+  assert.ok(sk.includes("String(m.id).startsWith('model:')") && /models: MENU_PROVIDERS/.test(sk), 'sidecar sends the HUD its models and takes a model: pick');
 
   const viz = readRel('../../../jarvis/viz-3d.html');
-  assert.ok(viz.includes('data-view="plugins"') && viz.includes('btn-add-conn') && viz.includes('btn-add-skill') && viz.includes('spriteCanvas'), 'viz-3d includes brand sprites, add drawers & Plugins tab');
+  assert.ok(viz.includes('data-view="plugins"') && viz.includes('btn-add-conn') && viz.includes('btn-add-skill') && viz.includes('spriteCanvas') && !viz.includes('btn-pop') && viz.includes('function syncAddButtons'), 'viz-3d includes brand sprites, add drawers (only on their tab) & Plugins tab, no Extra-Fenster');
   assert.ok(fs.existsSync(fileURLToPath(new URL('../../../jarvis/brand-icons.js', import.meta.url))), 'brand-icons.js exists');
 
   const { STABLE_GEMINI_MODELS, registerStableGeminiModels } = await import('../connectors-catalog.mjs');
@@ -199,6 +226,19 @@ assert.match(wpRs, /HWND_BOTTOM/, 'wallpaper.rs uses HWND_BOTTOM instead of HWND
   registerStableGeminiModels({ getModel: (id) => reg.get(id), registerRuntimeModels: (ms) => ms.forEach((m) => reg.set(m.id, m)) });
   assert.ok(reg.has('gemini-2.5-flash') && reg.has('gemini-2.5-flash-lite'), 'stable Gemini 2.5 Flash models registered');
   assert.equal(STABLE_GEMINI_MODELS.every((m) => m.authStorageKeys?.includes('gemini-api')), true);
+
+  const hudHtml = readRel('../../../jarvis/live-wallpaper.html');
+  assert.ok(hudHtml.includes('data-wf="viz_connectors"') && hudHtml.includes('data-wf="command_center"') && hudHtml.includes('data-wf="viz_brain"'), 'merged Hub & Brain + Kanban + viz_brain dropdown in HUD');
+  assert.ok(hudHtml.includes('class="ide-row"') && hudHtml.includes('id="btn-hud-ag"') && hudHtml.includes('data-wf="connect_antigravity"'), 'HUD Antigravity connection button present');
+  assert.ok(hudHtml.includes('id="btn-hud-cc"') && hudHtml.includes('data-wf="connect_claude_code"') && hudHtml.includes('msg.ideSession'), 'HUD Claude Code connection button & state sync present');
+  assert.ok(hudHtml.indexOf("menuOpen ? document.querySelectorAll('.wf-opt')") < hudHtml.indexOf('...fixed'), 'open dropdown options precede fixed hot-targets in hit testing');
+
+  const hostJs = readRel('../../../jarvis/host.js');
+  assert.ok(hostJs.includes('m.returnChoice') && hostJs.includes('ask.returnChoice'), 'host.js supports returnChoice multi-option pickers');
+
+  const sidekickSrc = readRel('../sidekick.mjs');
+  assert.ok(sidekickSrc.includes('connectIdeSession') && sidekickSrc.includes('ideSession:') && sidekickSrc.includes('activeIde: () => activeIde'), 'sidekick wires HUD IDE connection picker & activeIde');
+  assert.equal(sidekickSrc.match(/createLiveGadgetManager\(/g)?.length, 1, 'only one module-level liveGadgets manager exists');
 }
 
 console.log('workflows-wallpaper tests: passed');

@@ -2,6 +2,7 @@
 // only sees a short summary per call. Prompts too long for FLUX are shortened, pictures made through ComfyUI, then
 // checked by a local vision model (Ollama) and made again with another seed when they fail. Progress is kept in a
 // file, so a call that runs out of time, a crash or a restart carries on where it stopped.
+import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fluxWorkflow } from './comfy.mjs';
@@ -77,15 +78,50 @@ export async function loadBatch(file) {
 }
 
 /**
+ * Waits on a picture that went to rework, also through a chain (haltestelle_4 → _3 → _2 in rework): no call can make
+ * it until a human fixes that picture. status(job) gives the job's status in the progress file.
+ */
+const stuckOn = (byId, status) => {
+  const stuck = (j, depth = 0) => status(j) === 'offen' && !!j.startRef && depth < byId.size
+    && (status(byId.get(j.startRef)) === 'nacharbeit' || stuck(byId.get(j.startRef), depth + 1));
+  return stuck;
+};
+
+/** What a next call still has to do: draw (not waiting on rework), or check when there is a model. One count for all. */
+const openCount = (jobs, byId, status, model) => {
+  const todo = model ? ['offen', 'erzeugt'] : ['offen'], stuck = stuckOn(byId, status);
+  return jobs.filter((j) => todo.includes(status(j)) && !stuck(j)).length;
+};
+
+/**
+ * How far a batch got, from its progress file: { done, total, open }. done counts every picture drawn, as the run's
+ * "Bild 34/196" does; open is what a next call still has to do (draw, or check when there is a model).
+ */
+export async function batchProgress({ spec, jobs, byId, files }) {
+  const prog = await readJson(files.progress, {}), status = (j) => prog[j.id]?.status ?? 'offen';
+  return { done: jobs.filter((j) => status(j) !== 'offen').length, total: jobs.length, open: openCount(jobs, byId, status, spec.model) };
+}
+
+/**
  * Works through the batch until it is done or budgetMs is used up; call again to carry on. Returns a short summary.
  * comfy: createComfy(); fetchImpl and now are for tests.
  */
-export async function runImageBatch(batch, { comfy, fetchImpl = fetch, now = Date.now, budgetMs = 20 * 60_000, ollama = OLLAMA_URL, log = () => {}, onProgress = () => {}, signal = null }) {
+export async function runImageBatch(batch, { comfy, fetchImpl = fetch, now = Date.now, budgetMs = 20 * 60_000, ollama = OLLAMA_URL, log = () => {}, onProgress = () => {}, signal = null, progressFile = null }) {
+  // progressFile: the same progress for whoever didn't start the run (Jarvis shows it in his status line); gone when it ends.
+  if (progressFile) { const shown = onProgress; onProgress = (text) => { if (text) fsSync.writeFileSync(progressFile, JSON.stringify({ text, at: now() })); else fsSync.rmSync(progressFile, { force: true }); shown(text); }; }
   const { spec, jobs, byId, files } = batch, t0 = now(), timeUp = () => !!signal?.aborted || now() - t0 > budgetMs;
   const prog = await readJson(files.progress, {}), short = await readJson(files.prompts, {});
   const st = (j) => (prog[j.id] ??= { status: 'offen', tries: 0 });
   const save = () => fs.writeFile(files.progress, JSON.stringify(prog, null, 1));
-  for (const j of jobs) { const p = st(j); if (p.status !== 'offen' && p.status !== 'nacharbeit' && !(await fs.stat(j.out).then(() => true, () => false))) p.status = 'offen'; }
+  const mtime = (f) => fs.stat(f).then((s) => s.mtimeMs, () => null);
+  for (const j of jobs) {
+    const p = st(j);
+    if (p.status === 'nacharbeit') {
+      // A new call gives rejected pictures new tries (new seeds), unless a human replaced the file meanwhile.
+      const m = await mtime(j.out);
+      if (m !== null && p.mtime != null && m !== p.mtime) { p.status = 'geprüft'; delete p.reason; } else { p.status = 'offen'; p.tries ??= 0; p.limit = p.tries + TRIES; }
+    } else if (p.status !== 'offen' && (await mtime(j.out)) === null) p.status = 'offen';
+  }
   const model = spec.model ?? null, maxWords = Number(spec.max_words) || 70;
   const chat = async (content, extra = {}) => {
     const r = await fetchImpl(`${ollama}/api/chat`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model, stream: false, think: false, keep_alive: '10m', messages: [{ role: 'user', content, ...extra.msg }], ...extra.body }) });
@@ -127,7 +163,8 @@ export async function runImageBatch(batch, { comfy, fetchImpl = fetch, now = Dat
     if (!ready.length && !(model && jobs.some((j) => st(j).status === 'erzeugt'))) break; // (made last time but not checked: check now)
     for (const j of ready) {
       if (timeUp()) break;
-      tell(`Bild ${done() + 1}/${jobs.length}: ${j.id}${eta()}`);
+      // Every picture already drawn counts, checked or not (counting only checked ones looked like starting over).
+      tell(`Bild ${jobs.filter((x) => st(x).status !== 'offen').length + 1}/${jobs.length}: ${j.id}${eta()}`);
       const p = st(j), t = now(), [width, height] = genSize(j.width, j.height);
       p.seed = (Number.isFinite(Number(j.seed)) && j.seed !== null ? Number(j.seed) : familySeed(j.id)) + 1000 * p.tries;
       const start = j.startRef ? await comfy.upload(byId.get(j.startRef).out) : j.startFile ? await comfy.upload(j.startFile) : null;
@@ -150,7 +187,8 @@ export async function runImageBatch(batch, { comfy, fetchImpl = fetch, now = Dat
       let v; try { v = JSON.parse(reply); } catch { v = { ok: false, reason: `check gave no JSON: ${reply.slice(0, 80)}` }; }
       if (v.ok === true) { p.status = 'geprüft'; delete p.reason; } else {
         p.tries += 1; p.reason = String(v.reason || 'failed the check').slice(0, 200);
-        p.status = p.tries >= TRIES ? 'nacharbeit' : 'offen';
+        p.status = p.tries >= (p.limit ?? TRIES) ? 'nacharbeit' : 'offen';
+        if (p.status === 'nacharbeit') p.mtime = await mtime(j.out);
       }
       await save();
     }
@@ -162,12 +200,12 @@ export async function runImageBatch(batch, { comfy, fetchImpl = fetch, now = Dat
   tell('');
   // 3. What's left for a human, and a summary short enough for the chat.
   const rework = jobs.filter((j) => st(j).status === 'nacharbeit');
-  const stuck = jobs.filter((j) => st(j).status === 'offen' && j.startRef && st(byId.get(j.startRef)).status === 'nacharbeit');
-  await fs.writeFile(files.rework, [...rework.map((j) => `${j.id}: ${st(j).reason}`), ...stuck.map((j) => `${j.id}: wartet auf ${j.startRef} (Nacharbeit)`)].join('\n'));
+  const isStuck = stuckOn(byId, (j) => st(j).status), stuck = jobs.filter((j) => isStuck(j));
+  await fs.writeFile(files.rework, [...rework.map((j) => `${j.id}: ${st(j).reason}`), ...stuck.map((j) => `${j.id}: wartet auf ${j.startRef}${st(byId.get(j.startRef)).status === 'nacharbeit' ? ' (Nacharbeit)' : ''}`)].join('\n'));
   await save();
   const count = (s) => jobs.filter((j) => st(j).status === s).length;
   const secs = jobs.map((j) => st(j).secs).filter(Boolean);
-  const open = count('offen') - stuck.length + (model ? count('erzeugt') : 0);
+  const open = openCount(jobs, byId, (j) => st(j).status, model);
   return [
     `${jobs.length} pictures: ${count('geprüft')} checked ok, ${count('erzeugt')} made (not checked yet), ${count('offen')} still to make, ${rework.length} for rework.`,
     secs.length ? `About ${Math.round(secs.reduce((a, b) => a + b, 0) / secs.length)} s per picture.` : '',

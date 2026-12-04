@@ -39,3 +39,9 @@ for (const t of [mac, win, linux]) {
 assert.match(mac, /kept in the Keychain\) and Routines/);
 assert.match(win, /kept in the Windows key store\) and Routines/);
 console.log('about (jobs, skills, connections) tests: passed');
+// The Windows fork's own parts (HUD, Command Center, 3D windows) only in the Windows copy.
+const winHud = aboutJarvis({ ...base, win: true });
+assert.match(winHud, /Desktop HUD without live background/);
+assert.match(winHud, /Command Center \(open_view command_center/);
+assert.match(winHud, /In the background list/);
+assert.ok(!/Command Center/.test(mac) && !/Command Center/.test(linux), 'not on macOS or Linux');

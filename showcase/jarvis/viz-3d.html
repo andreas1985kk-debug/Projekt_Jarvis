@@ -100,7 +100,6 @@
     <button class="tab-btn" data-view="plugins">Plugins &amp; Skills</button>
     <button class="tab-btn" id="btn-add-conn">+ Konnektor</button>
     <button class="tab-btn" id="btn-add-skill">+ Skill</button>
-    <button class="tab-btn" id="btn-pop" title="Gewählte Ansicht als separates Fenster öffnen">Extra-Fenster</button>
     <button class="tab-btn" id="btn-refresh">Aktualisieren</button>
   </div>
 </header>
@@ -265,6 +264,7 @@
       const next = !node.enabled;
       if (node.toggleKind === 'mcp') send({ type: 'mcp_toggle', name: node.targetId, enabled: next });
       else if (node.toggleKind === 'skill') send({ type: 'skill_toggle', slug: node.targetId, enabled: next });
+      else if (node.toggleKind === 'gadget') send({ type: 'gadget_toggle', id: node.targetId, enabled: next });
       else if (node.toggleKind === 'a2a') send({ type: 'connector_toggle', id: node.targetId, enabled: next });
     };
 
@@ -422,6 +422,14 @@
           vb.addEventListener('click', () => send({ type: 'skill_view', slug: node.targetId }));
           insActions.appendChild(vb);
         }
+        if (node.group === 'gadget') {
+          for (const [team, label] of [['bayern', 'Test: Tor!'], ['opponent', 'Test: Gegentor']]) {
+            const tb = document.createElement('button');
+            tb.type = 'button'; tb.className = 'mini-btn'; tb.textContent = label;
+            tb.addEventListener('click', () => send({ type: 'gadget_test', id: node.targetId, team }));
+            insActions.appendChild(tb);
+          }
+        }
         if (node.removable) {
           const rb = document.createElement('button');
           rb.type = 'button'; rb.className = 'mini-btn bad'; rb.textContent = 'Entfernen';
@@ -478,11 +486,13 @@
       document.getElementById('viz-title').textContent = (data.title || '3D VISUALISIERUNG').toUpperCase();
       document.getElementById('viz-sub').textContent = data.subtitle || `${data.nodes?.length || 0} Knoten`;
       for (const b of document.querySelectorAll('.tab-btn[data-view]')) b.classList.toggle('active', b.dataset.view === currentView);
+      syncAddButtons();
 
       const nodes = data.nodes || [];
       currentNodes = nodes;
       const ring1 = nodes.filter((n) => n.ring === 1);
-      const ring2 = nodes.filter((n) => n.ring >= 2);
+      const ring2 = nodes.filter((n) => n.ring === 2);
+      const ring3 = nodes.filter((n) => n.ring >= 3); // documents: an outer ring, each near its folder
       const coords = new Map();
 
       nodes.forEach((n) => {
@@ -496,9 +506,13 @@
         const a = (i / Math.max(1, ring2.length)) * Math.PI * 2 + 0.4;
         coords.set(n.id, new THREE.Vector3(Math.cos(a) * 15.5, Math.cos(a * 3) * 3.4, Math.sin(a) * 15.5));
       });
+      ring3.forEach((n, i) => {
+        const a = (i / Math.max(1, ring3.length)) * Math.PI * 2 + 0.2;
+        coords.set(n.id, new THREE.Vector3(Math.cos(a) * 22, Math.sin(a * 4) * 3, Math.sin(a) * 22));
+      });
 
       // Subtle orbital reference rings
-      for (const rad of [8.5, 15.5]) {
+      for (const rad of ring3.length ? [8.5, 15.5, 22] : [8.5, 15.5]) {
         const ringGeo = new THREE.TorusGeometry(rad, 0.035, 8, 96);
         const ringMat = new THREE.MeshBasicMaterial({ color: 0x1d4a48, transparent: true, opacity: 0.45 });
         const ringMesh = new THREE.Mesh(ringGeo, ringMat);
@@ -587,8 +601,15 @@
       if (nodes.length) selectNode(nodes[0]);
     }
 
+    // "+ Konnektor" only on the Konnektoren tab, "+ Skill" only on Plugins & Skills.
+    function syncAddButtons() {
+      const conn = document.getElementById('btn-add-conn'), skill = document.getElementById('btn-add-skill');
+      if (conn) conn.style.display = currentView === 'connectors' ? '' : 'none';
+      if (skill) skill.style.display = currentView === 'plugins' ? '' : 'none';
+    }
     function requestView(view) {
       currentView = view;
+      syncAddButtons();
       renderGraph(FALLBACKS[view]);
       if (invoke) invoke('sidecar_send', { msg: { type: 'viz_open', view } }).catch(() => {});
     }
@@ -601,9 +622,7 @@
       b.addEventListener('click', () => requestView(b.dataset.view));
     }
     document.getElementById('btn-refresh')?.addEventListener('click', () => requestView(currentView));
-    document.getElementById('btn-pop')?.addEventListener('click', () => {
-      if (invoke) invoke('open_viz_cmd', { view: currentView }).catch(() => {});
-    });
+    syncAddButtons();
     document.getElementById('btn-add-conn')?.addEventListener('click', () => {
       renderCatalogs();
       if (cardConn) cardConn.hidden = !cardConn.hidden;
