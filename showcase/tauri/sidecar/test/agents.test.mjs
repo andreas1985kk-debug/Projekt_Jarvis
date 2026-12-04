@@ -321,6 +321,23 @@ assert.match(agentSystem('maker', { dir: '/x', returns: 'answer' }), /report is 
   assert.deepEqual(mgr.news(), []);
   await tick();
   assert.equal(JSON.parse(fs.readFileSync(path.join(a.dir, '.agent.json'), 'utf8')).told, true, 'saved told');
+  { // Saves never overlap: a slow long write and a quick short one used to leave the long one's tail (broken JSON).
+    const real = fs.promises.writeFile;
+    let busy = 0, most = 0, first = true;
+    fs.promises.writeFile = async (f, data) => {
+      if (!String(f).endsWith('.agent.json')) return real(f, data);
+      most = Math.max(most, ++busy);
+      if (first) { first = false; await new Promise((r) => setTimeout(r, 100)); }
+      try { return await real(f, data); } finally { busy--; }
+    };
+    try {
+      mgr.get(a.id).step = 'x'.repeat(500); mgr.dismiss(a.id);
+      mgr.get(a.id).step = 'short'; mgr.dismiss(a.id);
+      await tick();
+    } finally { fs.promises.writeFile = real; }
+    assert.equal(most, 1, 'one write at a time');
+    assert.equal(JSON.parse(fs.readFileSync(path.join(a.dir, '.agent.json'), 'utf8')).step, 'short', 'the newest state wins');
+  }
   const hist = fs.readFileSync(path.join(a.dir, 'history.md'), 'utf8');
   assert.match(hist, /## Run 1 · 2026-11-13 14:05 · done\nAsked: Make a landing page for Woof Co\.\nOutcome: Made a one-page site for Woof Co\.\nFiles: files\/index\.html \(the page\)/);
   const index = fs.readFileSync(path.join(root, 'Agents', 'index.md'), 'utf8');

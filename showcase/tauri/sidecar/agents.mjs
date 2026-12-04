@@ -289,9 +289,15 @@ export function createAgents({ fork, ui, config, root, userName = 'The user', ru
   const tell = (type, a) => ui({ kind: 'agents', e: { type, agent: pub(a) } });
   const pending = new Map(); // id → timer: progress updates go out at most every 300 ms
   const update = (a) => { if (pending.has(a.id)) return; pending.set(a.id, setTimeout(() => { pending.delete(a.id); if (agents.get(a.id) === a) tell('update', a); }, 300)); };
+  // One write at a time per agent: two overlapping writes left the tail of the longer one behind (broken JSON).
+  const saving = new Map(); // id → the last write in line
   const saveState = (a) => {
     const { workFrom, ...keep } = a;
-    return fs.promises.writeFile(path.join(a.dir, '.agent.json'), JSON.stringify({ ...keep, workMs: pub(a).workMs }, null, 2)).catch((e) => log('agent_save', { id: a.id, error: String(e.message) }));
+    const json = JSON.stringify({ ...keep, workMs: pub(a).workMs }, null, 2), file = path.join(a.dir, '.agent.json');
+    const p = (saving.get(a.id) ?? Promise.resolve()).then(() => fs.promises.writeFile(file, json)).catch((e) => log('agent_save', { id: a.id, error: String(e.message) }));
+    saving.set(a.id, p);
+    p.then(() => { if (saving.get(a.id) === p) saving.delete(a.id); });
+    return p;
   };
   const stamp = (t) => `${dayOf(new Date(t))} ${clockOf(new Date(t))}`;
   async function record(a) {

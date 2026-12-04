@@ -1,6 +1,6 @@
 # REPO_MAP.md
 
-Generated: 2026-12-04T23:46:28.197Z | Files: 276
+Generated: 2026-12-04T23:55:47.255Z | Files: 276
 
 - `.github/scripts/check-inline-node.mjs` (24L) — exports: - | imports: node:fs, node:path, node:vm
 - `showcase/jarvis/10-dither.js` (965L) — exports: -
@@ -38,7 +38,7 @@ Generated: 2026-12-04T23:46:28.197Z | Files: 276
 - `showcase/tauri/sidecar/about.mjs` (5L) — exports: aboutJarvis:4
 - `showcase/tauri/sidecar/activity.mjs` (73L) — exports: describe:11, createActivity:53
 - `showcase/tauri/sidecar/agentrun.mjs` (163L) — exports: trimRun:64 | imports: @kenkaiiii/gg-agent, @kenkaiiii/gg-core, node:url, zod, ./claudecode.mjs, ./codex.mjs, ./agentstream.mjs, ./tools.mjs, ./context-shrink.mjs, node:fs, node:path, ./loopguard.mjs, ./agents.mjs
-- `showcase/tauri/sidecar/agents.mjs` (634L) — exports: agentsRoot:14, AGENT_TYPES:15, RETURNS:17, DEFAULT_RETURNS:18, OPERATOR_TOOLS:24, TYPE_TOOLS:25, SCREEN_TOOLS:26, toolsFor:29, dayOf:32, clockOf:33, folderName:36, wantsAgent:49, liveAgentsText:52, agentNote:80, agentBoardCards:88, agentNews:94, newsText:113, canNudge:119, newsDesk:127, steersAfterTurn:183, holdAfterLaunch:191, checkFinish:205, agentSystem:236, createAgents:278 | imports: node:fs, node:os, node:path, zod, ./quote.mjs, ./store.mjs, ./subagents.mjs
+- `showcase/tauri/sidecar/agents.mjs` (640L) — exports: agentsRoot:14, AGENT_TYPES:15, RETURNS:17, DEFAULT_RETURNS:18, OPERATOR_TOOLS:24, TYPE_TOOLS:25, SCREEN_TOOLS:26, toolsFor:29, dayOf:32, clockOf:33, folderName:36, wantsAgent:49, liveAgentsText:52, agentNote:80, agentBoardCards:88, agentNews:94, newsText:113, canNudge:119, newsDesk:127, steersAfterTurn:183, holdAfterLaunch:191, checkFinish:205, agentSystem:236, createAgents:278 | imports: node:fs, node:os, node:path, zod, ./quote.mjs, ./store.mjs, ./subagents.mjs
 - `showcase/tauri/sidecar/agentstream.mjs` (27L) — exports: agentEvents:3, stallWatch:10
 - `showcase/tauri/sidecar/areaask.mjs` (29L) — exports: LISTEN_MS:4, listenThenAsk:12
 - `showcase/tauri/sidecar/beats/make.mjs` (54L) — exports: - | imports: node:fs, node:path, node:url, ../fish.mjs, ../speaker.mjs, ../secrets.mjs
@@ -113,7 +113,7 @@ Generated: 2026-12-04T23:46:28.197Z | Files: 276
 - `showcase/tauri/sidecar/test/activity.test.mjs` (60L) — exports: - | imports: node:assert/strict, ../activity.mjs
 - `showcase/tauri/sidecar/test/agenthome.test.mjs` (59L) — exports: - | imports: node:assert/strict, node:fs, node:vm
 - `showcase/tauri/sidecar/test/agentrun.test.mjs` (130L) — exports: - | imports: node:assert/strict, node:child_process, node:fs, node:os, node:path, node:url
-- `showcase/tauri/sidecar/test/agents.test.mjs` (568L) — exports: - | imports: node:assert/strict, node:fs, node:os, node:path, node:events, ../agents.mjs, ../safety.mjs
+- `showcase/tauri/sidecar/test/agents.test.mjs` (585L) — exports: - | imports: node:assert/strict, node:fs, node:os, node:path, node:events, ../agents.mjs, ../safety.mjs
 - `showcase/tauri/sidecar/test/agentstream.test.mjs` (44L) — exports: - | imports: node:assert/strict, @kenkaiiii/gg-agent, ../agentstream.mjs
 - `showcase/tauri/sidecar/test/arabic.test.mjs` (36L) — exports: - | imports: node:assert/strict, node:fs
 - `showcase/tauri/sidecar/test/areaask.test.mjs` (62L) — exports: - | imports: node:assert/strict, node:fs, ../areaask.mjs
