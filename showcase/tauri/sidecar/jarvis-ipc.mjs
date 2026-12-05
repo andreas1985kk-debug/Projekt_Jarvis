@@ -38,7 +38,7 @@ export async function createJarvisIpc({ dataDir, handlers = {} } = {}) {
         const result = await fn(msg.params ?? {});
         reply(200, { ok: true, result });
       } catch (e) {
-        reply(500, { ok: false, error: String(e?.message ?? e) });
+        reply(500, { ok: false, error: e instanceof Error ? e.message : 'Internal error' }); // the message only, never a stack
       }
     });
   });

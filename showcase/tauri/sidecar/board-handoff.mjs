@@ -190,7 +190,7 @@ export function buildIdePickerChoices({ kind, agWindows = [], claudeList = [], c
 export function findAntigravityWindow(windows = [], dir = '', excludeIds = null) {
   const ag = (Array.isArray(windows) ? windows : []).filter(isAntigravityWindow);
   if (!dir) return ag[0] ?? null;
-  const folder = path.basename(String(dir)).trim().toLowerCase();
+  const folder = path.win32.basename(String(dir)).trim().toLowerCase(); // win32 splits on both \ and /, on any OS
   if (folder) {
     const esc = folder.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const exact = new RegExp(`(?:^|[\\\\/\\s—])${esc}(?:$|[\\\\/\\s—])`, 'i');

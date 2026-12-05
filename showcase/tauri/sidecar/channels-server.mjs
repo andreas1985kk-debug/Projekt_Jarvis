@@ -40,9 +40,12 @@ export async function createChannelsServer({ port = 49800, whatsapp, telephony }
       res.writeHead(404, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: false, error: 'Not found' }));
     } catch (err) {
+      // Webhook callers are outside: they get a fixed message, the details stay in our log.
+      const tooBig = err?.message === 'Payload too large';
+      if (!tooBig) console.error('[channels]', u.pathname, err);
       if (!res.headersSent) {
-        res.writeHead(err?.message === 'Payload too large' ? 413 : 500, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ ok: false, error: String(err?.message ?? err) }));
+        res.writeHead(tooBig ? 413 : 500, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: false, error: tooBig ? 'Payload too large' : 'Internal error' }));
       }
     }
   });
