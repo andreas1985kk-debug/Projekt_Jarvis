@@ -1,4 +1,4 @@
-// Localhost-only HTTP + WebSocket bridge routing Meta WhatsApp Cloud webhooks & Twilio Voice Media Streams.
+// Localhost-only HTTP + WebSocket bridge routing WhatsApp Cloud API webhooks & mobile Browser-Live-Call.
 import http from 'node:http';
 
 const MAX_WEBHOOK_BODY = 256 * 1024;
@@ -17,24 +17,24 @@ function readBody(req) {
   });
 }
 
-/** Start local loopback-only HTTP/WS channel server (`127.0.0.1`) for WhatsApp & Twilio webhooks. */
-export async function createChannelsServer({ port = 49800, whatsapp, telephony } = {}) {
+/** Start local loopback-only HTTP/WS channel server (`127.0.0.1`) for WhatsApp & free Browser-Live-Call. */
+export async function createChannelsServer({ port = 49800, whatsapp, webcall } = {}) {
   const server = http.createServer(async (req, res) => {
     const u = new URL(req.url || '/', 'http://127.0.0.1');
     try {
       if (u.pathname === '/health' && req.method === 'GET') {
-        const [wa, tw] = await Promise.all([whatsapp?.status?.(), telephony?.status?.()]);
+        const [wa, wc] = await Promise.all([whatsapp?.status?.(), webcall?.status?.()]);
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ ok: true, whatsapp: wa ?? null, twilio: tw ?? null }));
+        res.end(JSON.stringify({ ok: true, whatsapp: wa ?? null, webcall: wc ?? null }));
+        return;
+      }
+      if (u.pathname === '/call' && req.method === 'GET' && webcall) {
+        await webcall.handleHttp(req, res);
         return;
       }
       const rawBody = req.method === 'POST' ? await readBody(req) : Buffer.alloc(0);
       if (u.pathname === '/whatsapp/webhook' && whatsapp) {
         await whatsapp.handleHttp(req, res, rawBody);
-        return;
-      }
-      if ((u.pathname === '/twilio/voice' || u.pathname === '/twilio/outbound') && telephony) {
-        await telephony.handleVoiceWebhook({ req, res, rawBody, outbound: u.pathname === '/twilio/outbound' });
         return;
       }
       res.writeHead(404, { 'Content-Type': 'application/json' });
@@ -52,8 +52,8 @@ export async function createChannelsServer({ port = 49800, whatsapp, telephony }
 
   server.on('upgrade', (req, socket, head) => {
     const u = new URL(req.url || '/', 'http://127.0.0.1');
-    if (u.pathname === '/twilio/stream' && telephony) {
-      telephony.handleUpgrade(req, socket, head);
+    if (u.pathname === '/call/stream' && webcall) {
+      webcall.handleUpgrade(req, socket, head);
       return;
     }
     socket.write('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
@@ -68,7 +68,7 @@ export async function createChannelsServer({ port = 49800, whatsapp, telephony }
   return {
     port: typeof addr === 'object' && addr ? addr.port : port,
     close: () => {
-      telephony?.dispose?.();
+      webcall?.dispose?.();
       const done = new Promise((r) => server.close(() => r()));
       server.closeAllConnections(); // idle keep-alive sockets would hold close() open forever
       return done;

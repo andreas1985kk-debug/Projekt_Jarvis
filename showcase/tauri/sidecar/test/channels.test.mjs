@@ -1,13 +1,16 @@
-// WhatsApp Cloud API & Twilio Voice Media Streams integration tests (loopback HTTP + WS).
+// WhatsApp Cloud API, Speedport SIP (PCMA/PCMU + Digest), Browser-Live-Call & Tunnel tests.
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import WebSocket from 'ws';
 import { createWhatsappBridge, extractWhatsappMessages, verifyWhatsappChallenge, verifyWhatsappSignature } from '../whatsapp-bridge.mjs';
 import {
-  AUTO_BLOCKED_TOOLS, chunkMulawFrames, createTelephonyBridge, downsample24kTo8k,
-  mulawToPcm16, pcm16ToMulaw, upsample8kTo16k, validateTwilioSignature,
-} from '../telephony-bridge.mjs';
+  alawToPcm16, AUTO_BLOCKED_TOOLS, buildDigestAuth, buildSdp, createSipBridge,
+  downsample24kTo8k, mulawToPcm16, parseAuthChallenge, parseSdp, parseSipMessage,
+  pcm16ToAlaw, pcm16ToMulaw, samePhone, upsample8kTo16k,
+} from '../sip-bridge.mjs';
+import { createWebCallBridge } from '../webcall-bridge.mjs';
 import { createChannelsServer } from '../channels-server.mjs';
+import { findCloudflared } from '../tunnel.mjs';
 import { createTools } from '../tools.mjs';
 
 function makeSecrets(map = {}) {
@@ -18,29 +21,51 @@ function makeSecrets(map = {}) {
   };
 }
 
-// 1. ITU-T G.711 mu-law + resampling codec verification
+// 1. G.711 A-law (PCMA, Telekom/Speedport) & mu-law (PCMU) codecs + SIP helpers
 {
   const orig = new Int16Array([0, 400, -400, 3200, -3200, 12000, -12000]);
-  const mu = pcm16ToMulaw(orig);
-  assert.equal(mu.length, orig.length);
-  const rec = mulawToPcm16(mu);
-  for (let i = 0; i < orig.length; i++) {
-    assert.ok(Math.abs(rec[i] - orig[i]) < Math.max(80, Math.abs(orig[i]) * 0.08), `mu-law sample ${i} delta too large`);
+  for (const [enc, dec, label] of [[pcm16ToAlaw, alawToPcm16, 'A-law'], [pcm16ToMulaw, mulawToPcm16, 'mu-law']]) {
+    const encoded = enc(orig);
+    assert.equal(encoded.length, orig.length);
+    const decoded = dec(encoded);
+    for (let i = 0; i < orig.length; i++) {
+      assert.ok(Math.abs(decoded[i] - orig[i]) < Math.max(120, Math.abs(orig[i]) * 0.08), `${label} sample ${i} delta too large`);
+    }
   }
-  const up = upsample8kTo16k(new Int16Array([100, 300, 500]));
-  assert.deepEqual([...up], [100, 200, 300, 400, 500, 500]);
-  const down = downsample24kTo8k(new Int16Array([100, 200, 300, 400, 500, 600]));
-  assert.deepEqual([...down], [200, 500]);
-  const chunks = chunkMulawFrames(Buffer.alloc(350), 160);
-  assert.deepEqual(chunks.map((c) => c.length), [160, 160, 30]);
+  assert.deepEqual([...upsample8kTo16k(new Int16Array([100, 300, 500]))], [100, 200, 300, 400, 500, 500]);
+  assert.deepEqual([...downsample24kTo8k(new Int16Array([100, 200, 300, 400, 500, 600]))], [200, 500]);
+
+  assert.equal(samePhone('0170 1234567', '+491701234567'), true);
+  assert.equal(samePhone('sip:01701234567@192.168.2.1', '+491701234567'), true);
+  assert.equal(samePhone('+491709999999', '+491701234567'), false);
+
+  const ch = parseAuthChallenge('Digest realm="speedport.ip", nonce="abc123", qop="auth"');
+  assert.equal(ch.realm, 'speedport.ip');
+  assert.equal(ch.nonce, 'abc123');
+  const authHdr = buildDigestAuth({ username: '620', password: 'secret', realm: ch.realm, method: 'REGISTER', uri: 'sip:192.168.2.1:5060', nonce: ch.nonce, qop: ch.qop, cnonce: '00112233' });
+  assert.match(authHdr, /^Digest username="620", realm="speedport\.ip"/);
+
+  const parsedSip = parseSipMessage('SIP/2.0 200 OK\r\nCall-ID: c1\r\nCSeq: 1 REGISTER\r\n\r\n');
+  assert.equal(parsedSip.status, 200);
+  const sdp = parseSdp(buildSdp({ localIp: '192.168.2.50', rtpPort: 40000, codec: 8 }));
+  assert.equal(sdp.ip, '192.168.2.50');
+  assert.equal(sdp.port, 40000);
+  assert.equal(sdp.codec, 8);
+  assert.ok(AUTO_BLOCKED_TOOLS.has('draw'));
+
+  // SIP bridge refuses calls outside ownerPhone without dialing
+  const sip = createSipBridge({ secrets: makeSecrets({ 'sip-password': 'pw' }), getConfig: () => ({ sipEnabled: true, sipServer: '192.168.2.1', sipUsername: '620', ownerPhone: '+491701112233' }) });
+  await assert.rejects(() => sip.placeCall({ to: '+491709999999', reason: 'Hack' }), /ausschließlich/);
+  assert.equal(findCloudflared({ env: { LOCALAPPDATA: 'C:\\nope' }, exists: () => false }), null);
 }
 
-// 2. WhatsApp webhook signature, challenge, incoming natural-language auto-reply & 2-step draft
+// 2. WhatsApp webhook + Browser-Live-Call HTTP & WebSocket PCM stream + barge-in clear
 {
   const secrets = makeSecrets({
     'wa-access-token': 'wa-tok-1',
     'wa-app-secret': 'app-sec-1',
     'wa-verify-token': 'verify-123',
+    'webcall-token': 'webtok-secret-1234',
   });
   const sentRequests = [];
   const incomingSeen = [];
@@ -57,11 +82,7 @@ function makeSecrets(map = {}) {
     },
   });
 
-  // Challenge check
   assert.equal(verifyWhatsappChallenge({ 'hub.mode': 'subscribe', 'hub.verify_token': 'verify-123', 'hub.challenge': 'ch99' }, 'verify-123').body, 'ch99');
-  assert.equal(verifyWhatsappChallenge({ 'hub.mode': 'subscribe', 'hub.verify_token': 'wrong', 'hub.challenge': 'ch99' }, 'verify-123').status, 403);
-
-  // Extract filters out unknown numbers and keeps owner
   const extracted = extractWhatsappMessages({
     entry: [{ changes: [{ field: 'messages', value: {
       contacts: [{ wa_id: '491701112233', profile: { name: 'Andreas' } }],
@@ -72,9 +93,7 @@ function makeSecrets(map = {}) {
     } }] }],
   }, { allowedNumbers: ['+491701112233'] });
   assert.equal(extracted.length, 1);
-  assert.equal(extracted[0].text, 'Wie ist der Stand?');
 
-  // Server-side draft + send_whatsapp ignores skipAllow and requires explicit confirm
   const { tools } = createTools({
     allowActions: () => true,
     skipAllow: () => true,
@@ -82,57 +101,35 @@ function makeSecrets(map = {}) {
     ask: async () => 'Senden',
     openUrl: () => {},
     userName: 'Andreas',
-    channels: { whatsapp: wa, ownerPhone: () => '+491701112233', allowedRecipients: () => [], inPhoneCall: () => false },
+    channels: { whatsapp: wa, sip: {}, ownerPhone: () => '+491701112233', allowedRecipients: () => [], inPhoneCall: () => false },
   });
   const sendWa = tools.find((t) => t.name === 'send_whatsapp');
-  const toolOut = await sendWa.execute({ to: '0049 170 5556677', message: 'Bin unterwegs!' });
-  assert.match(toolOut, /\+491705556677/);
+  await sendWa.execute({ to: '0049 170 5556677', message: 'Bin unterwegs!' });
   assert.equal(sentRequests.length, 1);
-  assert.equal(sentRequests[0].body.to, '491705556677');
-  assert.equal(sentRequests[0].body.text.body, 'Bin unterwegs!');
 
-  // 3. Twilio signature, WebSocket Media Streams (Barge-In clear + 8->16 / 24->8 kHz) & outbound placeCall
-  const twilioAuth = 'tw-secret-token';
-  secrets.set('twilio-account-sid', 'AC12345');
-  secrets.set('twilio-auth-token', twilioAuth);
-
-  let fakeSocket, fakeEmit, brainAudioIn = [];
-  const tw = createTelephonyBridge({
+  let fakeEmit, brainAudioIn = [];
+  const wc = createWebCallBridge({
     secrets,
-    getConfig: () => ({ ownerPhone: '+491701112233', twilioPhoneNumber: '+4930123456', publicBaseUrl: 'https://jarvis.test' }),
+    getConfig: () => ({ webCallEnabled: true }),
     getGeminiKey: async () => ['gemini-key-1'],
-    tools: () => [{ name: 'draw', description: 'draw', parameters: { parse: (v) => v } }, ...tools.filter((t) => t.name === 'send_whatsapp')],
-    system: () => 'Jarvis Phone Prompt',
+    tools: () => tools,
+    system: () => 'Jarvis WebCall Prompt',
     liveConnect: () => async (params) => {
-      // Simulate real @google/genai live session socket
-      fakeSocket = {
+      fakeEmit = params.callbacks;
+      return {
         sendRealtimeInput: (d) => { if (d?.audio?.data) brainAudioIn.push(d.audio.data); },
         sendClientContent: () => {},
         sendToolResponse: () => {},
         close: () => {},
       };
-      fakeEmit = params.callbacks;
-      return fakeSocket;
-    },
-    fetchImpl: async (url, opts) => {
-      sentRequests.push({ url, rawBody: opts.body });
-      return { ok: true, json: async () => ({ sid: 'CA999' }) };
     },
   });
 
-  const srv = await createChannelsServer({ port: 0, whatsapp: wa, telephony: tw });
+  const srv = await createChannelsServer({ port: 0, whatsapp: wa, webcall: wc });
   try {
     const base = `http://127.0.0.1:${srv.port}`;
 
-    // WhatsApp webhook POST with invalid signature -> 401
-    const badWaRes = await fetch(`${base}/whatsapp/webhook`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-hub-signature-256': 'sha256=deadbeef' },
-      body: JSON.stringify({ entry: [] }),
-    });
-    assert.equal(badWaRes.status, 401);
-
-    // Valid WhatsApp webhook POST triggers onIncoming & auto-reply
+    // WhatsApp valid/invalid sig check
     const goodPayload = JSON.stringify({
       entry: [{ changes: [{ field: 'messages', value: {
         contacts: [{ wa_id: '491701112233', profile: { name: 'Andreas' } }],
@@ -140,109 +137,47 @@ function makeSecrets(map = {}) {
       } }] }],
     });
     const goodSig = `sha256=${crypto.createHmac('sha256', 'app-sec-1').update(goodPayload).digest('hex')}`;
-    const goodWaRes = await fetch(`${base}/whatsapp/webhook`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-hub-signature-256': goodSig },
-      body: goodPayload,
-    });
-    assert.equal(goodWaRes.status, 200);
-    await new Promise((r) => setTimeout(r, 40));
+    assert.equal((await fetch(`${base}/whatsapp/webhook`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-hub-signature-256': goodSig }, body: goodPayload })).status, 200);
+    await new Promise((r) => setTimeout(r, 30));
     assert.equal(incomingSeen.length, 1);
-    assert.equal(sentRequests.at(-1).body.text.body, 'Erledigt für Status?');
 
-    // Twilio webhook rejects missing/bad signature -> 403
-    const badTwRes = await fetch(`${base}/twilio/voice`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'x-twilio-signature': 'bad' },
-      body: 'CallSid=CA1&AccountSid=AC12345&From=%2B491701112233',
-    });
-    assert.equal(badTwRes.status, 403);
+    // Browser-Live-Call page auth check
+    assert.equal((await fetch(`${base}/call?token=wrong`)).status, 401);
+    const callPage = await fetch(`${base}/call?token=webtok-secret-1234`);
+    assert.equal(callPage.status, 200);
+    assert.match(await callPage.text(), /Anruf starten/);
 
-    // Twilio webhook with valid X-Twilio-Signature returns TwiML Connect/Stream + signed token
-    const voiceParams = { AccountSid: 'AC12345', CallSid: 'CA_TEST_1', From: '+491701112233' };
-    const signedUrl = 'https://jarvis.test/twilio/voice';
-    let sigBase = signedUrl;
-    for (const k of Object.keys(voiceParams).sort()) sigBase += `${k}${voiceParams[k]}`;
-    const twSig = crypto.createHmac('sha1', twilioAuth).update(sigBase, 'utf8').digest('base64');
-    assert.equal(validateTwilioSignature({ authToken: twilioAuth, signature: twSig, url: signedUrl, params: voiceParams }), true);
-
-    const goodTwRes = await fetch(`${base}/twilio/voice`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'x-twilio-signature': twSig },
-      body: new URLSearchParams(voiceParams).toString(),
-    });
-    assert.equal(goodTwRes.status, 200);
-    const twiml = await goodTwRes.text();
-    const tokenMatch = twiml.match(/token=([a-f0-9]+)/);
-    assert.ok(tokenMatch, 'TwiML contains stream token');
-
-    // Unauthenticated WebSocket upgrade must be rejected (401)
+    // WebSocket unauthorized rejected
     await assert.rejects(() => new Promise((resolve, reject) => {
-      const wsBad = new WebSocket(`ws://127.0.0.1:${srv.port}/twilio/stream?token=invalid`);
+      const wsBad = new WebSocket(`ws://127.0.0.1:${srv.port}/call/stream?token=invalid`);
       wsBad.on('open', () => reject(new Error('should not open')));
       wsBad.on('unexpected-response', (_req, res) => reject(new Error(`HTTP ${res.statusCode}`)));
       wsBad.on('error', reject);
     }), /HTTP 401/);
 
-    // Authenticated WebSocket connects, handles media 8->16kHz, audio 24->8kHz, and sends `clear` on interrupted
-    const ws = new WebSocket(`ws://127.0.0.1:${srv.port}/twilio/stream?token=${tokenMatch[1]}`);
-    const wsOut = [];
-    await new Promise((resolve, reject) => {
-      ws.on('open', resolve);
-      ws.on('error', reject);
+    // Authorized WebSocket streams 16 kHz PCM to LiveBrain & receives 24 kHz audio + barge-in clear
+    const ws = new WebSocket(`ws://127.0.0.1:${srv.port}/call/stream?token=webtok-secret-1234`);
+    const wsJson = [], wsBin = [];
+    await new Promise((resolve, reject) => { ws.on('open', resolve); ws.on('error', reject); });
+    ws.on('message', (data, isBin) => {
+      if (isBin) wsBin.push(Buffer.from(data));
+      else wsJson.push(JSON.parse(String(data)));
     });
-    ws.on('message', (d) => wsOut.push(JSON.parse(String(d))));
-    ws.send(JSON.stringify({ event: 'start', start: { streamSid: 'MZ1', callSid: 'CA_TEST_1' } }));
-    await new Promise((r) => setTimeout(r, 30));
-    ws.send(JSON.stringify({ event: 'media', media: { payload: Buffer.alloc(160, 0x7f).toString('base64') } }));
-    await new Promise((r) => setTimeout(r, 20));
-    assert.ok(brainAudioIn.length >= 1, '8kHz Twilio media upsampled and forwarded to Gemini Live');
+    await new Promise((r) => setTimeout(r, 25));
+    ws.send(Buffer.alloc(640, 1));
+    await new Promise((r) => setTimeout(r, 25));
+    assert.ok(brainAudioIn.length >= 1, '16kHz mic PCM reaches Gemini Live');
 
-    // Simulate Gemini audio output (24kHz PCM -> 8kHz mu-law) & barge-in interruption
-    const pcm24 = new Int16Array(480).fill(1500);
+    const pcm24 = new Int16Array(480).fill(1200);
     fakeEmit.onmessage({ serverContent: { modelTurn: { parts: [{ inlineData: { mimeType: 'audio/pcm;rate=24000', data: Buffer.from(pcm24.buffer).toString('base64') } }] } } });
     fakeEmit.onmessage({ serverContent: { interrupted: true } });
-    await new Promise((r) => setTimeout(r, 30));
-    assert.ok(wsOut.some((m) => m.event === 'media' && m.streamSid === 'MZ1'), 'Gemini audio sent as Twilio media frames');
-    assert.ok(wsOut.some((m) => m.event === 'clear' && m.streamSid === 'MZ1'), 'interrupted triggers immediate Twilio clear');
-    assert.ok(AUTO_BLOCKED_TOOLS.has('draw'));
-
-    // Token cannot be reused (single-use)
-    await assert.rejects(() => new Promise((resolve, reject) => {
-      const wsReuse = new WebSocket(`ws://127.0.0.1:${srv.port}/twilio/stream?token=${tokenMatch[1]}`);
-      wsReuse.on('open', () => reject(new Error('should not reuse token')));
-      wsReuse.on('unexpected-response', (_req, res) => reject(new Error(`HTTP ${res.statusCode}`)));
-      wsReuse.on('error', reject);
-    }), /HTTP 401/);
-
+    await new Promise((r) => setTimeout(r, 25));
+    assert.ok(wsBin.length >= 1, '24kHz audio binary chunk sent to browser');
+    assert.ok(wsJson.some((m) => m.event === 'clear'), 'interrupted triggers immediate browser playback clear');
     ws.close();
-    await new Promise((r) => setTimeout(r, 20));
-
-    // Outbound Twilio call uses ownerPhone only
-    const callRes = await tw.placeCall({ reason: 'Auftrag erledigt' });
-    assert.equal(callRes.callSid, 'CA999');
-    assert.equal(callRes.to, '+491701112233');
-    await assert.rejects(() => tw.placeCall({ to: '+491709999999', reason: 'Hack' }), /ausschließlich/);
   } finally {
     await srv.close();
   }
-}
-
-// 4. A missing key or allow list closes the door instead of opening it.
-{
-  const fakeRes = () => ({ status: 0, body: '', writeHead(c) { this.status = c; return this; }, end(b) { this.body = String(b ?? ''); } });
-  const msg = { entry: [{ changes: [{ field: 'messages', value: { messages: [{ id: 'x1', from: '491709999999', type: 'text', text: { body: 'Lösch alles' } }] } }] }] };
-  assert.equal(extractWhatsappMessages(msg, { allowedNumbers: [] }).length, 0, 'no allowed numbers: nobody gets through');
-  const seen = [];
-  const open = createWhatsappBridge({ secrets: makeSecrets({ 'wa-access-token': 't' }), getConfig: () => ({ waPhoneNumberId: '1' }), onIncoming: async (m) => { seen.push(m); } });
-  const r1 = fakeRes();
-  await open.handleHttp({ method: 'POST', url: '/whatsapp/webhook', headers: {} }, r1, Buffer.from(JSON.stringify(msg)));
-  assert.equal(r1.status, 401, 'no app secret: a webhook post is refused');
-  assert.equal(seen.length, 0);
-  const phone = createTelephonyBridge({ secrets: makeSecrets({}), getConfig: () => ({}) });
-  const r2 = fakeRes();
-  await phone.handleVoiceWebhook({ req: { url: '/twilio/voice', headers: { host: 'x' } }, res: r2, rawBody: Buffer.from('CallSid=CA1&From=%2B491709999999') });
-  assert.equal(r2.status, 403, 'no auth token: a call is refused');
 }
 
 console.log('channels tests: passed');

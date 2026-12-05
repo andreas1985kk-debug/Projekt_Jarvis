@@ -131,9 +131,14 @@ export async function detectTools() {
   return out;
 }
 
+/** Write only `JARVIS_HANDOFF.md` into `dir` without spawning the tool process. */
+export function writeHandoffFile(dir, note) {
+  fs.writeFileSync(path.join(dir, HANDOFF_FILE), note, 'utf8');
+}
+
 /** Write the note and start the tool in the folder (a CLI in a new terminal window, an app with the folder). */
 export function launchTool(tool, dir, note) {
-  fs.writeFileSync(path.join(dir, HANDOFF_FILE), note, 'utf8');
+  writeHandoffFile(dir, note);
   const opts = { cwd: dir, detached: true, stdio: 'ignore', windowsHide: false };
   const child = tool.kind === 'cli'
     // cmd /k ""exe" "arg"": the outer quotes keep cmd from stripping the inner ones (paths with spaces).
@@ -191,10 +196,15 @@ export function findAntigravityWindow(windows = [], dir = '', excludeIds = null)
   const ag = (Array.isArray(windows) ? windows : []).filter(isAntigravityWindow);
   if (!dir) return ag[0] ?? null;
   const folder = path.win32.basename(String(dir)).trim().toLowerCase(); // win32 splits on both \ and /, on any OS
-  if (folder) {
-    const esc = folder.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const exact = new RegExp(`(?:^|[\\\\/\\s—])${esc}(?:$|[\\\\/\\s—])`, 'i');
-    const hit = ag.find((w) => exact.test(String(w?.title ?? ''))) ?? ag.find((w) => String(w?.title ?? '').toLowerCase().includes(folder));
+  const normFolder = folder.replace(/\s+/g, ' ');
+  if (normFolder) {
+    const matchFolder = (cand) => {
+      const esc = cand.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const exact = new RegExp(`(?:^|[\\\\/\\s—])${esc}(?:$|[\\\\/\\s—])`, 'i');
+      return ag.find((w) => exact.test(String(w?.title ?? '').replace(/\s+/g, ' ')))
+        ?? ag.find((w) => String(w?.title ?? '').replace(/\s+/g, ' ').toLowerCase().includes(cand));
+    };
+    const hit = matchFolder(normFolder) ?? (folder !== normFolder ? matchFolder(folder) : null);
     if (hit) return hit;
   }
   return excludeIds ? (ag.find((w) => !excludeIds.has(w.id)) ?? null) : null;
@@ -216,12 +226,23 @@ export function shouldStartNewAntigravityChat({ existingWindow = false, inputCtr
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Open/focus the matching Antigravity project window and submit the prompt in an existing or new chat. */
-export async function sendPromptToAntigravity({ hands, runAct, prompt, projectDir = '', windowId = null, newConversation = 'auto', submit = true, launchIfMissing = null, waitMs = 10_000, pollMs = 350, onWindow = null, ctx = null }) {
-  const beforeWins = (projectDir || windowId) ? ((await hands('windows').catch(() => null))?.windows ?? []) : [];
-  const existingWin = (windowId ? beforeWins.find((w) => w.id === windowId && isAntigravityWindow(w)) : null)
+export async function sendPromptToAntigravity({ hands, runAct, prompt, projectDir = '', windowId = null, newConversation = 'auto', submit = true, launchIfMissing = null, waitMs = 25_000, pollMs = 350, onWindow = null, ctx = null }) {
+  let beforeWins = (projectDir || windowId) ? ((await hands('windows').catch(() => null))?.windows ?? []) : [];
+  let existingWin = (windowId ? beforeWins.find((w) => w.id === windowId && isAntigravityWindow(w)) : null)
     ?? (projectDir ? findAntigravityWindow(beforeWins, projectDir) : null);
-  const beforeIds = new Set(beforeWins.filter(isAntigravityWindow).map((w) => w.id));
-  if (launchIfMissing) await launchIfMissing();
+  let beforeIds = new Set(beforeWins.filter(isAntigravityWindow).map((w) => w.id));
+
+  // Minimized windows are omitted from `windows`; waking Antigravity once via `locate` lets an existing project window match before spawning another.
+  if (!existingWin && (projectDir || windowId) && beforeIds.size === 0) {
+    const woke = (await hands('locate', 'app:Antigravity').catch(() => null))?.window ?? null;
+    if (woke) {
+      beforeWins = (await hands('windows').catch(() => null))?.windows ?? [woke];
+      existingWin = (windowId ? beforeWins.find((w) => w.id === windowId && isAntigravityWindow(w)) : null)
+        ?? (projectDir ? findAntigravityWindow(beforeWins, projectDir) : null);
+      beforeIds = new Set(beforeWins.filter(isAntigravityWindow).map((w) => w.id));
+    }
+  }
+  if (!existingWin && launchIfMissing) await launchIfMissing();
 
   let win = null;
   if (!projectDir) {
@@ -230,12 +251,15 @@ export async function sendPromptToAntigravity({ hands, runAct, prompt, projectDi
     win = (await hands('locate', `window:${existingWin.id}`).catch(() => null))?.window ?? existingWin;
   } else {
     const deadline = Date.now() + Math.max(0, waitMs);
+    let lastWins = beforeWins;
     do {
-      const wins = (await hands('windows').catch(() => null))?.windows ?? [];
-      win = findAntigravityWindow(wins, projectDir, beforeIds);
+      lastWins = (await hands('windows').catch(() => null))?.windows ?? [];
+      win = findAntigravityWindow(lastWins, projectDir, beforeIds);
       if (win || Date.now() >= deadline) break;
       await sleep(pollMs);
     } while (true);
+    // In case launching reused or switched an already-open HWND's title without creating a new window ID.
+    if (!win) win = findAntigravityWindow(lastWins, projectDir);
     if (!win && beforeIds.size === 0) {
       const loc = (await hands('locate', 'app:Antigravity').catch(() => null))?.window ?? null;
       if (loc && (findAntigravityWindow([loc], projectDir) || isAntigravityWindow(loc))) win = loc;

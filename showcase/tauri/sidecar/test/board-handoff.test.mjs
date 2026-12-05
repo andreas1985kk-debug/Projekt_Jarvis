@@ -85,6 +85,8 @@ assert.equal(findAntigravityWindow(wins, 'D:\\Work\\app')?.id, 2, 'prefers exact
 assert.equal(findAntigravityWindow(wins, 'D:\\Work\\missing'), null, 'never hijacks another project window');
 assert.equal(findAntigravityWindow(wins, 'D:\\Work\\missing', new Set([1]))?.id, 2, 'accepts newly opened window when excludeIds given');
 
+assert.equal(findAntigravityWindow([{ id: 3, app: 'Antigravity', title: 'BMH V2 AK Edition — Antigravity' }], 'D:\\KI_Projekte\\Games\\BMH V2  AK Edition')?.id, 3, 'matches folder names when multiple spaces collapse');
+
 assert.equal(shouldStartNewAntigravityChat({ existingWindow: true, inputCtrl: { id: 5 }, newConversation: 'auto' }), false, 'existing project chat continues');
 assert.equal(shouldStartNewAntigravityChat({ existingWindow: true, inputCtrl: null, newConversation: 'auto' }), true, 'existing window without chat opens new chat');
 assert.equal(shouldStartNewAntigravityChat({ existingWindow: false, inputCtrl: { id: 5 }, newConversation: 'auto' }), true, 'freshly opened window starts new chat');
@@ -265,6 +267,27 @@ await assert.rejects(
   });
   const noHandsRead = await noHandsTools.tools.find((t) => t.name === 'read_ide_session').execute({ target: 'antigravity' });
   assert.ok(noHandsRead.includes('Desktop-Steuerung'));
+}
+
+// Case 5: minimized Antigravity window wakes via locate BEFORE launchIfMissing and reuses existing chat without spawning another instance
+{
+  let launched = false, restored = false;
+  const acts = [];
+  const res = await sendPromptToAntigravity({
+    prompt: 'Lies JARVIS_HANDOFF.md',
+    projectDir: 'D:\\KI\\K_Tresor',
+    launchIfMissing: async () => { launched = true; },
+    hands: async (cmd) => {
+      if (cmd === 'windows') return { windows: restored ? [{ id: 44, app: 'Antigravity', title: 'K_Tresor — Antigravity' }] : [] };
+      if (cmd === 'locate') { restored = true; return { window: { id: 44, app: 'Antigravity', title: 'K_Tresor — Antigravity' } }; }
+      if (cmd === 'ui') return { controls: [{ id: 7, role: 'textbox', label: 'Ask anything' }] };
+      return {};
+    },
+    runAct: async (plan) => { acts.push(plan); return { window: { id: 44, app: 'Antigravity' }, done: plan.steps.map((s) => s.do) }; },
+  });
+  assert.equal(launched, false, 'must not spawn another instance when minimized window matches');
+  assert.equal(res.useNewChat, false);
+  assert.equal(res.window.id, 44);
 }
 
 console.log('board handoff tests: passed');

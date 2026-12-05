@@ -98,7 +98,7 @@ export function redactArgs(name, args = {}) {
   if (name === 'save_skill') return { ...args, steps: len(args.steps) };
   if (name === 'schedule_job') return { ...args, brief: len(args.brief) };
   if (name === 'send_whatsapp') return { to: args.to, recipient: args.recipient, message: len(args.message) };
-  if (name === 'place_phone_call') return { reason: len(args.reason) };
+  if (name === 'place_sip_call') return { reason: len(args.reason) };
   return args;
 }
 /** A tool call's 'tool' line in the activity log, the same for Classic and Live: its arguments through redactArgs. */
@@ -722,7 +722,7 @@ export function checkWhatsappSend({ to, message, ownerPhone = '', allowedRecipie
   return { ...verdict(ASK, `WhatsApp-Nachricht an ${e164} senden?`), always: true, to: e164 };
 }
 
-/** Outbound Twilio call check: allows proactive calls ONLY to the configured ownerPhone (prevents toll fraud). */
+/** Outbound router SIP call check: allows proactive calls ONLY to the configured ownerPhone (prevents toll fraud). */
 export function checkPhoneCall({ to = '', ownerPhone = '' } = {}) {
   const owner = normalizeE164(ownerPhone);
   if (!owner) return verdict(BLOCK, 'Keine eigene Handynummer (ownerPhone) für Rückrufe konfiguriert.');
@@ -730,5 +730,5 @@ export function checkPhoneCall({ to = '', ownerPhone = '' } = {}) {
   if (!target || target !== owner) {
     return verdict(BLOCK, 'Ausgehende Telefonanrufe sind aus Sicherheitsgründen ausschließlich an deine hinterlegte eigene Nummer erlaubt.');
   }
-  return { ...verdict(ASK, `Ausgehenden Jarvis-Anruf an ${owner} starten?`), always: true, to: owner };
+  return { ...verdict(ASK, `Ausgehenden Jarvis-Anruf über deinen Router an ${owner} starten?`), always: true, to: owner };
 }

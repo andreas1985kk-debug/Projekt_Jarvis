@@ -308,9 +308,9 @@ export async function lastJob() {
   return open > 0 || running ? { ...j, done, total, running } : null;
 }
 const sharedComfy = () => (comfyOne ??= createComfy({ pause: createGpuPause({ marker: gpuPauseFile() }) }));
-export function createTools({ allowActions, ui, ask, openUrl, onCommitments, focus = null, firedReminders = () => [], showList, fmtWhen, commitmentsText, userName, onPlan = () => {}, speak = () => false, onHandoff = () => {}, watchClicks = () => {}, onInkGone = () => {}, askShell = async () => ({ ok: false, error: 'Jarvis isn\'t running.' }), workdir = HOME, fileDir = () => '', readOnly = () => [], own = null, sideSearch = async () => null, pointScale = () => 'pixels', skipAllow = () => false, rememberAllow = true, jobs = null, skills = null, comfy = sharedComfy(), activeIde = () => null, hands: customHands = null, runAct: customRunAct = null, channels = null }) {
-  const ideHands = customHands || (HANDS ? hands : null);
-  const ideRunAct = customRunAct || runAct;
+export function createTools({ allowActions, ui, ask, openUrl, onCommitments, focus = null, firedReminders = () => [], showList, fmtWhen, commitmentsText, userName, onPlan = () => {}, speak = () => false, onHandoff = () => {}, watchClicks = () => {}, onInkGone = () => {}, askShell = async () => ({ ok: false, error: 'Jarvis isn\'t running.' }), workdir = HOME, fileDir = () => '', readOnly = () => [], own = null, sideSearch = async () => null, pointScale = () => 'pixels', skipAllow = () => false, rememberAllow = true, jobs = null, skills = null, comfy = sharedComfy(), activeIde = () => null, hands: customHands = undefined, runAct: customRunAct = undefined, channels = null }) {
+  const ideHands = customHands === undefined ? (HANDS ? hands : null) : customHands;
+  const ideRunAct = customRunAct === undefined ? runAct : customRunAct;
   // Relative paths (and run_command) start in workdir: ~/Jarvis for the chat, its own folder for an agent.
   // fileDir: where the file tools' relative paths and run_command start instead, when set (the chat's second brain,
   // secondbrain.mjs), so `grep x _context/…` finds the same notes read_file does. Its read-only folders still hold.
@@ -1428,20 +1428,20 @@ A drawing stays until the user clears it or the window changes; your next drawin
         return `WhatsApp an ${sent.to} gesendet (ID: ${sent.messageId ?? 'ok'}).`;
       },
     }, {
-      name: 'place_phone_call',
-      description: `Place a proactive outbound voice call to ${userName}'s configured phone number over Twilio so they can speak with Jarvis hands-free (e.g. in the car). Only calls the configured ownerPhone.`,
+      name: 'place_sip_call',
+      description: `Place an outbound voice call to ${userName}'s configured phone number over their local router SIP / Telekom IP-Telefon (0 EUR third-party API fees). Only calls ownerPhone.`,
       parameters: z.object({ reason: z.string().min(1).max(200) }),
       executionMode: 'sequential',
       execute: async ({ reason }, ctx) => {
         if (!allowActions()) throw new Error(actionsOff);
-        const tw = channels.telephony;
-        if (!tw) throw new Error('Twilio-Telefonie ist nicht aktiv.');
+        const sip = channels.sip;
+        if (!sip) throw new Error('Router-SIP-Telefonie ist nicht aktiv.');
         const chk = checkPhoneCall({ ownerPhone: channels.ownerPhone?.() ?? '' });
         if (chk.level === BLOCK) throw new Error(chk.reason);
-        const ans = await ask({ placeholder: `Jarvis-Anruf an ${chk.to} starten?\nAnlass: ${clip(reason, 120)}`, choices: ['Anrufen', 'Abbrechen'], returnChoice: true }, ctx?.signal);
+        const ans = await ask({ placeholder: `Jarvis-Anruf über Router-SIP an ${chk.to} starten?\nAnlass: ${clip(reason, 120)}`, choices: ['Anrufen', 'Abbrechen'], returnChoice: true }, ctx?.signal);
         if (ans !== 'Anrufen' && !isYes(ans)) throw new Error(`${userName} hat den Anruf abgebrochen.`);
-        const res = await tw.placeCall({ reason });
-        return `Ausgehender Anruf an ${res.to} gestartet (CallSid: ${res.callSid ?? 'ok'}).`;
+        const res = await sip.placeCall({ reason });
+        return `Ausgehender SIP-Anruf an ${res.to} gestartet (Call-ID: ${res.callId ?? 'ok'}).`;
       },
     }] : []),
     {

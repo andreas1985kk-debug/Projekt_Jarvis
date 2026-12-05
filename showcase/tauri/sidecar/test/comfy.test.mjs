@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { FLUX, createComfy, createGpuPause, findComfy, fluxWorkflow, snap16, withSaveImage } from '../comfy.mjs';
+import { FLUX, createComfy, createGpuPause, findComfy, fluxWorkflow, launchScript, snap16, withSaveImage } from '../comfy.mjs';
 import { createTools } from '../tools.mjs';
 
 const w = fluxWorkflow({ prompt: 'Stadion bei Nacht', width: 1530, height: 1000, seed: 7 });
@@ -120,6 +120,22 @@ try {
     await c.generate({ prompt: 'x' });
     assert.equal(calls[0], 'stop', 'the chat model is paused before the picture');
     assert.ok(calls.includes('touch'));
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+}
+// The local model's start script runs hidden, its `pause` fed from nul (no console left behind), once per 90 s.
+{
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-launch-')), lock = path.join(tmp, 'start.lock'), calls = [];
+  try {
+    const spawnImpl = (cmd, args, opts) => { calls.push({ cmd, args, opts }); return { unref() {} }; };
+    assert.equal(launchScript('D:\\Bonsai\\start bonsai.cmd', { lock, log: 'L.txt', spawnImpl }), true);
+    const [{ cmd, args, opts }] = calls;
+    assert.equal(cmd, 'powershell.exe');
+    assert.match(args.at(-1), /Start-Process -FilePath cmd\.exe -WindowStyle Hidden/);
+    assert.match(args.at(-1), /< nul/);
+    assert.equal(opts.windowsHide, true);
+    assert.equal(opts.env.JARVIS_START_SCRIPT, 'D:\\Bonsai\\start bonsai.cmd', 'the path goes in unquoted, through the environment');
+    assert.equal(launchScript('D:\\Bonsai\\start bonsai.cmd', { lock, spawnImpl }), false, 'not twice within 90 s');
+    assert.equal(calls.length, 1);
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 }
 console.log('comfy tests: passed');

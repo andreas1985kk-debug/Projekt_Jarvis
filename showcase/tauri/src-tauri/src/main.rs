@@ -44,6 +44,8 @@ const COMMAND_CENTER_LABEL: &str = "command_center";
 const GRAPH_WORLD_LABEL: &str = "graph_world";
 /// When the panel last hid because it lost focus: a click on the icon that caused it mustn't reopen it.
 static PANEL_BLURRED: Mutex<Option<Instant>> = Mutex::new(None);
+/// When the panel was last asked to show: ignore immediate OS focus bounce (e.g. Explorer double-click).
+static PANEL_SHOWN_AT: Mutex<Option<Instant>> = Mutex::new(None);
 /// Counts opens, so a close that's still playing its animation can tell it was opened again and stay up.
 static PANEL_GEN: AtomicUsize = AtomicUsize::new(0);
 /// The close animation is playing (the window is still on screen, but on its way out).
@@ -883,10 +885,20 @@ fn show_panel(app: &AppHandle, rect: Option<tauri::Rect>, toggle: bool) {
         if w.is_visible().unwrap_or(false) {
             // On its way out: a toggle lets it go, an open brings it back.
             let closing = PANEL_CLOSING.load(Ordering::SeqCst);
-            if toggle || !closing {
-                if toggle && !closing {
+            if toggle {
+                if !closing {
                     hide_panel(app, "icon");
                 }
+                return;
+            }
+            if !closing {
+                let rect = rect.or_else(|| app.tray_by_id("jarvis").and_then(|t| t.rect().ok().flatten()));
+                *PANEL_SHOWN_AT.lock().unwrap() = Some(Instant::now());
+                PANEL_FROM_BOTTOM.store(place_panel(app, w, rect), Ordering::SeqCst);
+                let _ = w.show();
+                let _ = w.set_focus();
+                activate_window(app, PANEL_LABEL);
+                to_sidecar(app, &json!({ "type": "panel_open" }));
                 return;
             }
             PANEL_GEN.fetch_add(1, Ordering::SeqCst);
@@ -927,6 +939,9 @@ fn show_panel(app: &AppHandle, rect: Option<tauri::Rect>, toggle: bool) {
                     let app2 = app.clone();
                     w.on_window_event(move |e| {
                         if let tauri::WindowEvent::Focused(false) = e {
+                            if PANEL_SHOWN_AT.lock().unwrap().is_some_and(|t| t.elapsed() < Duration::from_millis(450)) {
+                                return;
+                            }
                             *PANEL_BLURRED.lock().unwrap() = Some(Instant::now());
                             hide_panel(&app2, "blur");
                         }
@@ -935,12 +950,14 @@ fn show_panel(app: &AppHandle, rect: Option<tauri::Rect>, toggle: bool) {
                 }
                 Err(e) => {
                     eprintln!("panel failed to open: {e}");
+                    to_sidecar(app, &json!({ "type": "panel_error", "error": e.to_string() }));
                     return;
                 }
             }
         }
     };
     let rect = rect.or_else(|| app.tray_by_id("jarvis").and_then(|t| t.rect().ok().flatten()));
+    *PANEL_SHOWN_AT.lock().unwrap() = Some(Instant::now());
     PANEL_FROM_BOTTOM.store(place_panel(app, &w, rect), Ordering::SeqCst);
     PANEL_GEN.fetch_add(1, Ordering::SeqCst);
     PANEL_CLOSING.store(false, Ordering::SeqCst);
@@ -2094,6 +2111,7 @@ fn cli_action(args: &[String]) -> Option<&'static str> {
 /// Jarvis and, on Windows and Linux, opens the panel: Windows 11 hides a new tray icon behind the ^ arrow and many
 /// Linux desktops show none, so opening Jarvis again from the Start menu or the app list is the way in.
 fn second_launch(app: &AppHandle, args: &[String]) {
+    to_sidecar(app, &json!({ "type": "second_launch", "args": args }));
     match cli_action(args) {
         Some("summon") => to_overlays(app, &json!({ "kind": "summon" })),
         Some("panel") => show_panel(app, None, false),
@@ -2101,7 +2119,7 @@ fn second_launch(app: &AppHandle, args: &[String]) {
         Some(action) => to_sidecar(app, &json!({ "type": "cli", "action": action })),
         None if cfg!(target_os = "linux") => show_panel(app, None, false),
         None if cfg!(windows) => {
-            to_overlays(app, &json!({ "kind": "summon" }));
+            to_overlays(app, &json!({ "kind": "summon", "show": true }));
             show_panel(app, None, false);
         }
         None => to_overlays(app, &json!({ "kind": "summon" })),
@@ -2180,6 +2198,15 @@ fn main() {
             #[cfg(target_os = "macos")]
             fullscreen::watch(app.handle().clone());
             spawn_sidecar(app.handle());
+            let args: Vec<String> = std::env::args().collect();
+            if cli_action(&args) == Some("panel") {
+                let app2 = app.handle().clone();
+                thread::spawn(move || {
+                    thread::sleep(Duration::from_millis(600));
+                    let app3 = app2.clone();
+                    let _ = app2.run_on_main_thread(move || show_panel(&app3, None, false));
+                });
+            }
             Ok(())
         })
         .build(tauri::generate_context!())

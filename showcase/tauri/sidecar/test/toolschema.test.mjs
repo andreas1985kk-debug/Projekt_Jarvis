@@ -182,14 +182,14 @@ if (process.platform === 'darwin') {
   console.log('choose_agent tests: passed');
 }
 
-// Channel tools (send_whatsapp, place_phone_call) register clean flat schemas when channels provided.
+// Channel tools (send_whatsapp, place_sip_call) register clean flat schemas when channels provided.
 {
   const { tools: ct } = createTools({
     allowActions: true, ui: () => {}, ask: async () => null, openUrl: noop, onCommitments: noop,
     showList: noop, fmtWhen: String, commitmentsText: () => '', userName: 'Test', skipAllow: () => true,
-    channels: { whatsapp: {}, telephony: {}, ownerPhone: () => '+491701112233', allowedRecipients: () => [], inPhoneCall: () => false },
+    channels: { whatsapp: {}, sip: {}, ownerPhone: () => '+491701112233', allowedRecipients: () => [], inPhoneCall: () => false },
   });
-  for (const name of ['send_whatsapp', 'place_phone_call']) {
+  for (const name of ['send_whatsapp', 'place_sip_call']) {
     const tool = ct.find((x) => x.name === name);
     assert.ok(tool, `${name} registered`);
     walk(name, resolveToolSchema(tool), '');

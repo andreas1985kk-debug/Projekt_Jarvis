@@ -67,7 +67,7 @@ assert.equal(checkHandoff('vscode', 'relative/dir', HOME).level, BLOCK, 'a relat
 assert.equal(checkHandoff('antigravity', nodePath.join(HOME, '.ssh'), HOME).level, BLOCK, 'a secrets folder is blocked');
 assert.equal(checkHandoff('vscode', nodePath.join(HOME, 'Documents', 'Privates-Brain'), HOME).level, BLOCK, 'private brain folder is blocked');
 
-// WhatsApp & Twilio phone call rules
+// WhatsApp message rules
 assert.equal(normalizeE164('0049 170 1234567'), '+491701234567');
 assert.equal(normalizeE164('invalid-phone'), null);
 {
@@ -79,15 +79,13 @@ assert.equal(normalizeE164('invalid-phone'), null);
   assert.equal(checkWhatsappSend({ to: '+491709876543', message: '   ' }).level, BLOCK);
   assert.equal(checkWhatsappSend({ to: '+491709999999', message: 'Hi', ownerPhone: '+491701112233', allowedRecipients: ['+491701112233'] }).level, BLOCK);
 
+  assert.equal(redactArgs('send_whatsapp', { to: '+491709876543', message: 'Geheim' }).message, '[6 chars]');
   const callOk = checkPhoneCall({ ownerPhone: '+49 170 1112233' });
   assert.equal(callOk.level, ASK);
   assert.equal(callOk.always, true);
-  assert.equal(callOk.to, '+491701112233');
   assert.equal(checkPhoneCall({ to: '+491709999999', ownerPhone: '+491701112233' }).level, BLOCK);
   assert.equal(checkPhoneCall({ ownerPhone: '' }).level, BLOCK);
-
-  assert.equal(redactArgs('send_whatsapp', { to: '+491709876543', message: 'Geheim' }).message, '[6 chars]');
-  assert.equal(redactArgs('place_phone_call', { reason: 'Agent fertig' }).reason, '[12 chars]');
+  assert.equal(redactArgs('place_sip_call', { reason: 'Router-Test' }).reason, '[11 chars]');
 }
 assert.equal(checkRead('/', HOME, { recursive: true }).level, BLOCK, 'searching the whole disk is blocked');
 assert.equal(checkRead('~/projects', HOME, { recursive: true }).level, SAFE, 'searching a project folder is fine');

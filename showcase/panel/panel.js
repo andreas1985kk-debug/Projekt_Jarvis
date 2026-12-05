@@ -1118,60 +1118,75 @@
             btn('Reset', () => send({ type: 'panel_prefs', personality: '' }), { k: 'persona-reset' })))),
       (() => {
         const ch = state.channels ?? {};
-        const active = !!ch.enabled;
-        const statusTxt = ch.listeningPort
-          ? `Brücke aktiv auf 127.0.0.1:${ch.listeningPort} · Webhooks: /whatsapp/webhook, /twilio/voice, /twilio/stream`
-          : (active ? 'Aktiviert (wartet auf lokalen Brücken-Start)' : 'Deaktiviert · Nur Loopback 127.0.0.1 (mit Cloudflare Tunnel verknüpfen)');
-        return group('Kanäle: WhatsApp & Auto-Telefonie', statusTxt,
-          el('button', {
-            className: 'px switch', type: 'button', role: 'switch',
-            'aria-checked': String(active), 'aria-label': 'WhatsApp und Twilio-Telefonie aktivieren', 'data-k': 'ch:sw',
-            on: { click: () => { send({ type: 'channels_save', enabled: !active }); note(active ? 'Kanäle deaktiviert.' : 'Kanäle aktiviert.'); } },
-          }),
-          el('form', {
-            className: 'inline',
-            on: {
-              submit: (e) => {
-                e.preventDefault();
-                const q = (s) => e.target.querySelector(s)?.value ?? '';
-                const portVal = Number(q('#ch-port'));
-                send({
-                  type: 'channels_save',
-                  enabled: active,
-                  port: Number.isInteger(portVal) && portVal > 1023 && portVal < 65536 ? portVal : 49800,
-                  ownerPhone: q('#ch-owner'),
-                  publicBaseUrl: q('#ch-baseurl'),
-                  waPhoneNumberId: q('#ch-wa-id'),
-                  twilioPhoneNumber: q('#ch-tw-phone'),
-                  waAccessToken: q('#ch-wa-token'),
-                  waAppSecret: q('#ch-wa-secret'),
-                  waVerifyToken: q('#ch-wa-verify'),
-                  twilioSid: q('#ch-tw-sid'),
-                  twilioToken: q('#ch-tw-token'),
-                });
-                note('Kanäle werden gespeichert…');
-              },
-            },
-          },
-            el('p', { className: 'sub', textContent: 'Deine Handynummer (E.164) & öffentliche Tunnel-URL (z. B. Cloudflare Tunnel)' }),
+        const waOn = !!ch.enabled;
+        const sipOn = !!ch.sipEnabled;
+        const webOn = !!ch.webCallEnabled;
+        const tunOn = ch.webCallTunnel !== false;
+        const parts = [
+          sipOn ? (ch.sipRegistered ? `Router-SIP aktiv (${ch.sipServer})` : `Router-SIP (${ch.sipError || 'verbindet…'})`) : null,
+          webOn ? (ch.tunnelUrl ? 'Handy-Link bereit (HTTPS)' : ch.tunnelState === 'missing' ? 'cloudflared fehlt noch' : 'Browser-Anruf lokal') : null,
+          waOn && ch.listeningPort ? `WhatsApp Port ${ch.listeningPort}` : null,
+        ].filter(Boolean);
+        const statusTxt = parts.length ? parts.join(' · ') : '0 € Telefonie: Speedport SIP (IP-Telefon), Handy-Browser-Live-Anruf & WhatsApp.';
+        const saveForm = (form) => {
+          const q = (s) => form?.querySelector(s)?.value ?? '';
+          const portVal = Number(q('#ch-port'));
+          const sipPortVal = Number(q('#ch-sip-port'));
+          send({
+            type: 'channels_save',
+            enabled: waOn,
+            sipEnabled: sipOn,
+            webCallEnabled: webOn,
+            webCallTunnel: tunOn,
+            port: Number.isInteger(portVal) && portVal > 1023 && portVal < 65536 ? portVal : 49800,
+            ownerPhone: q('#ch-owner'),
+            publicBaseUrl: q('#ch-baseurl'),
+            sipServer: q('#ch-sip-srv'),
+            sipPort: Number.isInteger(sipPortVal) && sipPortVal > 0 && sipPortVal < 65536 ? sipPortVal : 5060,
+            sipUsername: q('#ch-sip-user'),
+            sipPassword: q('#ch-sip-pass'),
+            waPhoneNumberId: q('#ch-wa-id'),
+            waAccessToken: q('#ch-wa-token'),
+            waAppSecret: q('#ch-wa-secret'),
+            waVerifyToken: q('#ch-wa-verify'),
+          });
+          note('Telefonie & Kanäle werden gespeichert…');
+        };
+        return group('Kostenlose Telefonie & WhatsApp', statusTxt, null,
+          el('form', { className: 'inline', on: { submit: (e) => { e.preventDefault(); saveForm(e.target); } } },
+            el('div', { className: 'setting' },
+              el('span', {}, el('strong', { textContent: '1. Router-SIP (Speedport Smart 4 / T-Online)' }), el('small', { textContent: 'Im Router unter Telefonie → IP-Telefonie-Anlage ein IP-Telefon anlegen (192.168.2.1 oder tel.t-online.de).' })),
+              el('button', { className: 'px switch', type: 'button', role: 'switch', 'aria-checked': String(sipOn), 'aria-label': 'Router-SIP aktivieren', 'data-k': 'ch:sip-sw', on: { click: () => { send({ type: 'channels_save', sipEnabled: !sipOn }); note(sipOn ? 'Router-SIP deaktiviert.' : 'Router-SIP aktiviert.'); } } })),
             el('div', { className: 'field-row' },
-              el('span', { className: 'px field' }, el('input', { id: 'ch-owner', value: ch.ownerPhone ?? '', maxlength: 40, placeholder: '+491701234567' })),
-              el('span', { className: 'px field' }, el('input', { id: 'ch-baseurl', value: ch.publicBaseUrl ?? '', maxlength: 300, placeholder: 'https://dein-tunnel.example.com' })),
-              el('span', { className: 'px field', style: 'max-width:96px' }, el('input', { id: 'ch-port', type: 'number', min: 1024, max: 65535, value: String(ch.port ?? 49800), title: 'Lokaler Loopback-Port' }))),
-            el('p', { className: 'sub', textContent: 'Meta WhatsApp Cloud API (Secrets bleiben leer = unverändert im Windows Tresor)' }),
+              el('span', { className: 'px field' }, el('input', { id: 'ch-sip-srv', value: ch.sipServer ?? '192.168.2.1', maxlength: 120, placeholder: '192.168.2.1 oder tel.t-online.de' })),
+              el('span', { className: 'px field', style: 'max-width:86px' }, el('input', { id: 'ch-sip-port', type: 'number', min: 1, max: 65535, value: String(ch.sipPort ?? 5060), title: 'SIP Port (5060)' })),
+              el('span', { className: 'px field' }, el('input', { id: 'ch-sip-user', value: ch.sipUsername ?? '', maxlength: 120, placeholder: 'SIP-ID / Benutzer' })),
+              el('span', { className: 'px field' }, el('input', { id: 'ch-sip-pass', type: 'password', autocomplete: 'off', placeholder: 'SIP Passwort' }))),
             el('div', { className: 'field-row' },
-              el('span', { className: 'px field' }, el('input', { id: 'ch-wa-id', value: ch.waPhoneNumberId ?? '', maxlength: 60, placeholder: 'Phone Number ID' })),
-              el('span', { className: 'px field' }, el('input', { id: 'ch-wa-token', type: 'password', autocomplete: 'off', placeholder: 'Access Token' })),
-              el('span', { className: 'px field' }, el('input', { id: 'ch-wa-secret', type: 'password', autocomplete: 'off', placeholder: 'App Secret' })),
-              el('span', { className: 'px field' }, el('input', { id: 'ch-wa-verify', type: 'password', autocomplete: 'off', placeholder: 'Verify Token' }))),
-            el('p', { className: 'sub', textContent: 'Twilio Voice Media Streams (Echtzeit-Gemini-Live-Telefonie)' }),
+              el('span', { className: 'px field' }, el('input', { id: 'ch-owner', value: ch.ownerPhone ?? '', maxlength: 40, placeholder: 'Deine Nummer (+49151...)' })),
+              btn('Test-Anruf über Router', () => send({ type: 'channels_sip_test' }), { k: 'ch:sip-test' })),
+            el('div', { className: 'setting', style: 'margin-top:8px' },
+              el('span', {}, el('strong', { textContent: '2. Browser-Live-Anruf unterwegs (0 €)' }), el('small', { textContent: ch.tunnelUrl ? `Aktiver Link: ${ch.tunnelUrl}/call` : 'Direkte Sprache im Handybrowser ohne Mobilfunk-Minuten (Cloudflare Tunnel).' })),
+              el('button', { className: 'px switch', type: 'button', role: 'switch', 'aria-checked': String(webOn), 'aria-label': 'Browser-Live-Anruf aktivieren', 'data-k': 'ch:web-sw', on: { click: () => { send({ type: 'channels_save', webCallEnabled: !webOn }); note(webOn ? 'Browser-Anruf aus.' : 'Browser-Anruf aktiviert.'); } } })),
             el('div', { className: 'field-row' },
-              el('span', { className: 'px field' }, el('input', { id: 'ch-tw-phone', value: ch.twilioPhoneNumber ?? '', maxlength: 40, placeholder: 'Twilio Nummer (+1...)' })),
-              el('span', { className: 'px field' }, el('input', { id: 'ch-tw-sid', type: 'password', autocomplete: 'off', placeholder: 'Account SID (AC...)' })),
-              el('span', { className: 'px field' }, el('input', { id: 'ch-tw-token', type: 'password', autocomplete: 'off', placeholder: 'Auth Token' }))),
-            el('div', { className: 'field-row' },
-              el('button', { className: 'px btn primary', type: 'submit', textContent: 'Kanäle speichern' }),
-              btn('Test-Anruf an mich', () => send({ type: 'channels_call_test' }), { k: 'ch:call-test' }))));
+              btn('Handy-Anruf-Link kopieren', () => send({ type: 'channels_copy_call_url' }), { k: 'ch:copy-url', kind: 'primary' }),
+              ch.tunnelState === 'missing' ? btn('Tunnel installieren (cloudflared)', () => { send({ type: 'channels_install_tunnel' }); note('Installiere cloudflared…'); }, { k: 'ch:tunnel' }) : null,
+              btn(tunOn ? 'Tunnel: An' : 'Tunnel: Aus', () => { send({ type: 'channels_save', webCallTunnel: !tunOn }); note(tunOn ? 'Tunnel pausiert.' : 'Tunnel aktiviert.'); }, { k: 'ch:tun-sw' })),
+            el('details', { style: 'margin-top:8px' },
+              el('summary', { textContent: '3. Meta WhatsApp Cloud API (Text & Sprachnachrichten)' }),
+              el('div', { className: 'setting', style: 'margin-top:6px' },
+                el('span', {}, el('strong', { textContent: 'WhatsApp-Webhook aktivieren' }), el('small', { textContent: 'Lokal auf 127.0.0.1 — braucht öffentliche Webhook-URL' })),
+                el('button', { className: 'px switch', type: 'button', role: 'switch', 'aria-checked': String(waOn), 'aria-label': 'WhatsApp Cloud API aktivieren', 'data-k': 'ch:sw', on: { click: () => { send({ type: 'channels_save', enabled: !waOn }); note(waOn ? 'WhatsApp aus.' : 'WhatsApp an.'); } } })),
+              el('div', { className: 'field-row' },
+                el('span', { className: 'px field' }, el('input', { id: 'ch-baseurl', value: ch.publicBaseUrl ?? '', maxlength: 300, placeholder: 'https://dein-webhook.example.com' })),
+                el('span', { className: 'px field', style: 'max-width:96px' }, el('input', { id: 'ch-port', type: 'number', min: 1024, max: 65535, value: String(ch.port ?? 49800), title: 'Lokaler Loopback-Port' })),
+                el('span', { className: 'px field' }, el('input', { id: 'ch-wa-id', value: ch.waPhoneNumberId ?? '', maxlength: 60, placeholder: 'Phone Number ID' }))),
+              el('div', { className: 'field-row' },
+                el('span', { className: 'px field' }, el('input', { id: 'ch-wa-token', type: 'password', autocomplete: 'off', placeholder: 'Access Token' })),
+                el('span', { className: 'px field' }, el('input', { id: 'ch-wa-secret', type: 'password', autocomplete: 'off', placeholder: 'App Secret' })),
+                el('span', { className: 'px field' }, el('input', { id: 'ch-wa-verify', type: 'password', autocomplete: 'off', placeholder: 'Verify Token' })))),
+            el('div', { className: 'field-row', style: 'margin-top:8px' },
+              el('button', { className: 'px btn primary', type: 'submit', textContent: 'Einstellungen speichern' }))));
       })(),
       // Help (it was on the About page): the setup guide, the logs and a diagnostics file to send.
       group('Help', null, null,

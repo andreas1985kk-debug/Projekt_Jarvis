@@ -8,7 +8,7 @@ import { CONFIG_PATH, DATA_DIR, JARVIS_DIR } from './datadir.mjs';
 import { Agent } from '@kenkaiiii/gg-agent';
 import { ClaudeCodeAgent, claudeCodeInstaller, closeSpare } from './claudecode.mjs';
 import { codexModels, probeCodex, resolveCodex } from './codex.mjs';
-import { antigravityPrompt, buildIdePickerChoices, claudeSessions, detectTools, handoffText, isAntigravityWindow, latestClaudeSession, launchTool, sendPromptToAntigravity } from './board-handoff.mjs';
+import { antigravityPrompt, buildIdePickerChoices, claudeSessions, detectTools, handoffText, isAntigravityWindow, latestClaudeSession, launchTool, sendPromptToAntigravity, writeHandoffFile } from './board-handoff.mjs';
 import { SAFE, checkHandoff, checkDrawAction, checkLink, checkMcpCall, checkOpen, checkRead, checkWrite, isYes, toolLog } from './safety.mjs';
 import { agentBoardCards, agentNote, agentsRoot, createAgents, holdAfterLaunch, newsDesk, wantsAgent } from './agents.mjs';
 import { agentEvents, stallWatch } from './agentstream.mjs';
@@ -74,7 +74,9 @@ import { addConnectorFromCatalog, activeSkills, buildPluginsGraph, buildWallpape
 import { createLiveGadgetManager, isGadgetEnabled, listLiveGadgets, setGadgetEnabled } from './live-gadgets.mjs';
 import { createJarvisIpc } from './jarvis-ipc.mjs';
 import { createWhatsappBridge } from './whatsapp-bridge.mjs';
-import { createTelephonyBridge } from './telephony-bridge.mjs';
+import { createSipBridge } from './sip-bridge.mjs';
+import { createWebCallBridge } from './webcall-bridge.mjs';
+import { findCloudflared, installCloudflared, startQuickTunnel } from './tunnel.mjs';
 import { createChannelsServer } from './channels-server.mjs';
 import { accountNames, brainLayout, brainName, checkForm, checkSecondBrain, createBrain, desktopBrainDir, desktopDir, KEYS as BRAIN_KEYS, layoutFound, makeBrainAt, makeDesktopBrain, migrateBrain, resolveBrain, secondBrainBlock } from './secondbrain.mjs';
 import { getJob, jobBrief, jobsText, listJobs, markRun, nextJobDue, removeJob, takeDueJobs, updateJob } from './jobs.mjs';
@@ -222,6 +224,7 @@ async function passCard(id, to) {
   const note = handoffText({ ...src, to: tool.label });
   let statusText = `An ${tool.label} übergeben: ${src.title}`;
   if (to === 'antigravity' && HANDS_OK && typeof hands === 'function' && typeof runAct === 'function') {
+    writeHandoffFile(src.dir, note);
     try {
       const r = await sendPromptToAntigravity({
         hands, runAct, prompt: antigravityPrompt(src), projectDir: src.dir,
@@ -231,6 +234,7 @@ async function passCard(id, to) {
       statusText = `An ${tool.label} übergeben (${mode}): ${src.title}`;
     } catch (err) {
       statusText = `An ${tool.label} übergeben (${HANDOFF_NAME} geschrieben; Chat nicht automatisch gesendet: ${err.message}): ${src.title}`;
+      return statusText;
     }
   } else {
     launchTool(tool, src.dir, note);
@@ -247,6 +251,7 @@ const sendActivity = () => {
 const hudModelLabel = () => (liveCall?.open ? (getModel(config?.liveModel)?.name || 'Gemini Live') : (getModel(config?.model)?.name || config?.model || ''));
 // Declared before the first wallpaper push (at startup); the gadget manager itself is made further down.
 let manualTicker = null, liveGadgets = null;
+let tunnel = null, tunnelUrl = '', tunnelState = '', tunnelError = '';
 const pushWallpaperNow = () => {
   if (!WIN || typeof config === 'undefined') return;
   const st = hudStateNow();
@@ -430,7 +435,7 @@ const replyLangRule = () => {
 const DEFAULTS = {
   provider: null, model: null, sound: true, allowActions: false, skipAllow: false, voice: true, uiLang: 'de', outputLang: 'de', personality: DEFAULT_PERSONALITY, liveWallpaper: process.platform === 'win32',
   desktopHud: false, // the HUD alone on the normal desktop (no live background), Windows only
-  channels: { enabled: false, port: 49800, publicBaseUrl: '', ownerPhone: '', allowedNumbers: [], waPhoneNumberId: '', twilioPhoneNumber: '' },
+  channels: { enabled: false, port: 49800, publicBaseUrl: '', ownerPhone: '', allowedNumbers: [], waPhoneNumberId: '', sipEnabled: false, sipServer: '192.168.2.1', sipPort: 5060, sipUsername: '', webCallEnabled: false, webCallTunnel: true },
   secondBrain: null, // the user's second brain (secondbrain.mjs): { root, raw, context, research, projects, agents }, '' = found in root; null = off
   liveGadgets: {}, // modular desktop live gadgets (default OFF until toggled in Plugins & Skills)
   heavy: { code: '', computer: '', web: '', draw: '', agents: '' }, // hybrid models: a model for each kind of heavy job ('provider:model'), '' = the default model (route.mjs)
@@ -990,10 +995,11 @@ const userName = (() => {
 let turnVoice = null;
 const channelsCtl = {
   whatsapp: null,
-  telephony: null,
+  sip: null,
+  webcall: null,
   ownerPhone: () => config.channels?.ownerPhone || '',
   allowedRecipients: () => config.channels?.allowedNumbers ?? [],
-  inPhoneCall: () => !!channelsCtl.telephony?.inCall?.(),
+  inPhoneCall: () => !!(channelsCtl.sip?.inCall?.() || channelsCtl.webcall?.inCall?.()),
 };
 const { tools, hands, runAct, whereNow, frontNow: frontData, frontBounds, desktopIcons, ink, nextTurn } = createTools({
   focus: HANDS_OK ? { start: (m, t) => startFocus(m, t), stop: () => stopFocus() } : null,
@@ -3097,8 +3103,17 @@ function panelState() {
       publicBaseUrl: config.channels?.publicBaseUrl || '',
       ownerPhone: config.channels?.ownerPhone || '',
       waPhoneNumberId: config.channels?.waPhoneNumberId || '',
-      twilioPhoneNumber: config.channels?.twilioPhoneNumber || '',
       listeningPort: channelsServer?.port ?? null,
+      sipEnabled: !!config.channels?.sipEnabled,
+      sipServer: config.channels?.sipServer || '192.168.2.1',
+      sipPort: Number(config.channels?.sipPort) || 5060,
+      sipUsername: config.channels?.sipUsername || '',
+      sipRegistered: !!sipStatusCache?.registered,
+      sipError: sipStatusCache?.lastError || '',
+      webCallEnabled: !!config.channels?.webCallEnabled,
+      webCallTunnel: config.channels?.webCallTunnel !== false,
+      tunnelState: tunnel ? 'up' : tunnelState,
+      tunnelUrl: tunnelUrl || '',
     },
     gameMode: HANDS_OK ? config.gameSidebar !== false : null,
     login: login.supported ? { on: login.on } : null,
@@ -3799,6 +3814,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   try { m = JSON.parse(line); } catch { return; }
   if (m.type === 'menu') onMenu(m.id, m.via).catch((e) => console.error('menu', e));
   else if (m.type === 'panel_open') { panelOpen = true; panelAt = Date.now(); logLine('panel_open', {}); if (VOICE_OK) send({ type: 'voice_mics' }); Promise.all([refreshAuth(), signedIn.get('local') && syncLocal(), tts().local && speech.checkLocal()]).catch(() => {}).finally(() => { panel(); refreshCatalogs(); }); refreshCodex(); }
+  else if (m.type === 'panel_error' || m.type === 'second_launch') { logLine(m.type, m); }
   else if (m.type === 'diagnostics') { shellInfo?.(m); shellInfo = null; }
   else if (m.type === 'panel_closed') { panelOpen = false; logLine('panel_closed', { why: String(m.why ?? ''), ms: Date.now() - panelAt }); }
   else if (m.type === 'panel_key' && typeof m.provider === 'string' && typeof m.key === 'string') {
@@ -3832,22 +3848,51 @@ createInterface({ input: process.stdin }).on('line', (line) => {
     if (typeof m.publicBaseUrl === 'string') ch.publicBaseUrl = m.publicBaseUrl.trim().slice(0, 300);
     if (typeof m.ownerPhone === 'string') ch.ownerPhone = m.ownerPhone.trim().slice(0, 40);
     if (typeof m.waPhoneNumberId === 'string') ch.waPhoneNumberId = m.waPhoneNumberId.trim().slice(0, 60);
-    if (typeof m.twilioPhoneNumber === 'string') ch.twilioPhoneNumber = m.twilioPhoneNumber.trim().slice(0, 40);
+    if (typeof m.sipEnabled === 'boolean') ch.sipEnabled = m.sipEnabled;
+    if (typeof m.sipServer === 'string') ch.sipServer = m.sipServer.trim().slice(0, 120) || '192.168.2.1';
+    if (Number.isInteger(Number(m.sipPort)) && Number(m.sipPort) > 0 && Number(m.sipPort) < 65536) ch.sipPort = Number(m.sipPort);
+    if (typeof m.sipUsername === 'string') ch.sipUsername = m.sipUsername.trim().slice(0, 120);
+    if (typeof m.webCallEnabled === 'boolean') ch.webCallEnabled = m.webCallEnabled;
+    if (typeof m.webCallTunnel === 'boolean') ch.webCallTunnel = m.webCallTunnel;
+    delete ch.twilioPhoneNumber;
+    delete ch.twilioNumberSid;
+    delete ch.tunnel;
     saveConfig();
     (async () => {
-      for (const [field, secName] of [['waAccessToken', 'wa-access-token'], ['waAppSecret', 'wa-app-secret'], ['waVerifyToken', 'wa-verify-token'], ['twilioSid', 'twilio-account-sid'], ['twilioToken', 'twilio-auth-token']]) {
+      for (const [field, secName] of [['waAccessToken', 'wa-access-token'], ['waAppSecret', 'wa-app-secret'], ['waVerifyToken', 'wa-verify-token'], ['sipPassword', 'sip-password']]) {
         const val = typeof m[field] === 'string' ? m[field].trim() : '';
         if (val) await secrets.set(secName, val);
       }
-      await syncChannelsServer();
+      await syncAllChannels();
       panel();
-      panelNote('Kanäle (WhatsApp & Twilio) gespeichert.');
+      panelNote('Telefonie & Kanäle gespeichert.');
     })().catch((e) => panelNote(e.message, true));
   }
-  else if (m.type === 'channels_call_test') {
-    channelsCtl.telephony?.placeCall({ reason: 'Verbindungstest von Jarvis aus den Einstellungen.' })
-      .then((r) => panelNote(`Test-Anruf gestartet (${r.to}).`))
+  else if (m.type === 'channels_sip_test') {
+    sipBridge.placeCall({ reason: 'Verbindungstest von Jarvis über deinen Speedport-Router.' })
+      .then((r) => panelNote(`Router-SIP-Anruf gestartet (${r.to}).`))
       .catch((e) => panelNote(e.message, true));
+  }
+  else if (m.type === 'channels_install_tunnel') {
+    panelNote('Installiere Cloudflare Tunnel (winget)… das dauert etwa eine Minute.');
+    installCloudflared().then(async (ok) => {
+      if (!ok) { panelNote('cloudflared ließ sich nicht automatisch installieren (winget install Cloudflare.cloudflared).', true); return; }
+      await syncTunnel();
+      panel();
+      panelNote(tunnelUrl ? 'Cloudflare Tunnel läuft. Anruf-Link kann kopiert werden.' : `Tunnel startet nicht: ${tunnelError}`, !tunnelUrl);
+    });
+  }
+  else if (m.type === 'channels_copy_call_url') {
+    (async () => {
+      const ch = config.channels ?? {};
+      const tok = await webcallBridge.ensureToken();
+      const base = tunnelUrl || ch.publicBaseUrl || `http://127.0.0.1:${channelsServer?.port || ch.port || 49800}`;
+      const url = `${base.replace(/\/+$/, '')}/call?token=${tok}`;
+      await copyText(url);
+      panelNote(tunnelUrl || ch.publicBaseUrl
+        ? 'Handy-Anruf-Link (HTTPS) in die Zwischenablage kopiert.'
+        : 'Lokaler Anruf-Link kopiert (für unterwegs bitte Cloudflare-Tunnel aktivieren).');
+    })().catch((e) => panelNote(e.message, true));
   }
   else if (m.type === 'answer') { pending.get(m.id)?.(m.text ?? null); pending.delete(m.id); }
   else if (m.type === 'ui_ready') {
@@ -3965,6 +4010,8 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   agents.stopAll();
   mcp.dispose();
   channelsServer?.close?.().catch(() => {});
+  sipBridge?.stop?.().catch(() => {});
+  tunnel?.stop?.();
   jarvisIpc?.close?.().catch(() => {});
   closeSpare();
   Promise.race([flushWrites(), new Promise((r) => setTimeout(r, 3000))]).finally(() => process.exit(0));
@@ -4146,9 +4193,10 @@ createJarvisIpc({
     channels_status: async () => ({
       listeningPort: channelsServer?.port ?? null,
       whatsapp: await whatsappBridge.status(),
-      twilio: await telephonyBridge.status(),
+      sip: await sipBridge.status(),
+      webcall: await webcallBridge.status(),
+      tunnelUrl: tunnelUrl || null,
     }),
-    call_me: async ({ reason = 'Rückruf durch Jarvis' } = {}) => telephonyBridge.placeCall({ reason }),
   },
 }).then((ipc) => { jarvisIpc = ipc; }).catch((e) => console.error('jarvis-ipc', e?.message ?? e));
 
@@ -4158,7 +4206,18 @@ const whatsappBridge = createWhatsappBridge({
   log: logLine,
   onIncoming: (m) => new Promise((resolve) => enqueue(`[WhatsApp von ${m.name}]: ${m.text}`, { onDone: resolve })),
 });
-const telephonyBridge = createTelephonyBridge({
+const sipBridge = createSipBridge({
+  secrets,
+  getConfig: () => config.channels ?? DEFAULTS.channels,
+  getGeminiKey: () => voiceKey('gemini'),
+  tools: () => tools,
+  system: liveSystem,
+  speechLang: speechLangId,
+  model: () => config.liveModel || DEFAULT_LIVE_MODEL,
+  voice: () => liveVoiceOf(config, geminiVoice()),
+  onLog: logLine,
+});
+const webcallBridge = createWebCallBridge({
   secrets,
   getConfig: () => config.channels ?? DEFAULTS.channels,
   getGeminiKey: () => voiceKey('gemini'),
@@ -4170,23 +4229,59 @@ const telephonyBridge = createTelephonyBridge({
   onLog: logLine,
 });
 channelsCtl.whatsapp = whatsappBridge;
-channelsCtl.telephony = telephonyBridge;
+channelsCtl.sip = sipBridge;
+channelsCtl.webcall = webcallBridge;
 let channelsServer = null;
+let sipStatusCache = null;
 async function syncChannelsServer() {
   if (channelsServer) { await channelsServer.close().catch(() => {}); channelsServer = null; }
-  if (!config.channels?.enabled) return;
+  const ch = config.channels ?? {};
+  if (!ch.enabled && !ch.webCallEnabled) return;
   try {
+    if (ch.webCallEnabled) await webcallBridge.ensureToken();
     channelsServer = await createChannelsServer({
-      port: Number(config.channels?.port) || 49800,
+      port: Number(ch.port) || 49800,
       whatsapp: whatsappBridge,
-      telephony: telephonyBridge,
+      webcall: webcallBridge,
     });
     logLine('channels_listen', { host: '127.0.0.1', port: channelsServer.port });
   } catch (e) {
     logLine('channels_listen_err', { error: e?.message ?? String(e) });
   }
 }
-if (config.channels?.enabled) syncChannelsServer();
+async function syncTunnel() {
+  const ch = config.channels ?? {};
+  if (!ch.webCallEnabled || ch.webCallTunnel === false || !channelsServer?.port) {
+    tunnel?.stop?.(); tunnel = null; tunnelUrl = ''; tunnelState = ''; return false;
+  }
+  if (tunnel) return true;
+  const exe = findCloudflared();
+  if (!exe) { tunnelState = 'missing'; return false; }
+  try {
+    tunnelState = 'starting';
+    const t = await startQuickTunnel({ exe, port: channelsServer.port, onExit: () => { if (tunnel === t) { tunnel = null; tunnelUrl = ''; tunnelState = 'down'; logLine('tunnel_down', {}); panel(); } } });
+    tunnel = t; tunnelUrl = t.url; tunnelState = 'up'; tunnelError = '';
+    logLine('tunnel_up', { url: t.url });
+    return true;
+  } catch (e) {
+    tunnelState = 'down'; tunnelError = e?.message ?? String(e);
+    logLine('tunnel_err', { error: tunnelError });
+    return false;
+  }
+}
+async function syncAllChannels() {
+  await syncChannelsServer();
+  await syncTunnel();
+  if (config.channels?.sipEnabled) {
+    await sipBridge.start().catch((e) => logLine('sip_start_err', { error: e?.message ?? String(e) }));
+  } else {
+    await sipBridge.stop().catch(() => {});
+  }
+  sipStatusCache = await sipBridge.status().catch(() => null);
+}
+if (config.channels?.enabled || config.channels?.webCallEnabled || config.channels?.sipEnabled) {
+  syncAllChannels().then(() => panel()).catch(() => {});
+}
 // Saved connections come up right after launch, so their tools and Live-Wallpaper badges are ready immediately.
 if (mcp.status().some((s) => s.enabled)) setTimeout(() => mcp.ready().then(() => { panel(); syncWallpaper(true); }, (e) => console.error('mcp', e)), 400).unref?.();
 

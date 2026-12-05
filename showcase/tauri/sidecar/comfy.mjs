@@ -153,15 +153,20 @@ export function createComfy({ dir = null, url = COMFY_URL, fetchImpl = fetch, sp
  */
 export const runCmd = (cmd, args) => new Promise((ok) => execFile(cmd, args, { windowsHide: true }, (e, out) => ok(e ? '' : String(out))));
 /**
- * Starts a server's start script in its own minimized console, detached from Jarvis. Once per 90 s at most, across
- * processes (a lock file): the wake-up after pictures and the start of a down server can fire in the same moment, and
- * two servers loading at once each take the graphics memory the other needs. → true when it started it.
+ * Starts a server's start script in a hidden console, detached from Jarvis; its output goes to `log`. Once per 90 s at
+ * most, across processes (a lock file): the wake-up after pictures and the start of a down server can fire in the same
+ * moment, and two servers loading at once each take the graphics memory the other needs. → true when it started it.
  */
 export function launchScript(script, { lock = path.join(os.tmpdir(), 'jarvis-local-server-start.lock'), now = Date.now(),
-  spawnImpl = spawn } = {}) {
+  log = path.join(os.tmpdir(), 'jarvis-local-server.log'), spawnImpl = spawn } = {}) {
   try { if (now - statSync(lock).mtimeMs < 90_000) return false; rmSync(lock, { force: true }); } catch {}
   try { closeSync(openSync(lock, 'wx')); } catch { return false; } // another process took it just now
-  spawnImpl('cmd.exe', ['/c', 'start', '"Bonsai"', '/min', `"${script}"`], { detached: true, stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: true }).unref();
+  // Hidden, and input from nul: the script's closing `pause` then ends at once instead of leaving a console behind.
+  // The paths go in through the environment, so no quoting of them in the command.
+  const cmd = `Start-Process -FilePath cmd.exe -WindowStyle Hidden -ArgumentList ('/c ""' + $env:JARVIS_START_SCRIPT + '" < nul > "' + $env:JARVIS_START_LOG + '" 2>&1"')`;
+  spawnImpl('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', cmd],
+    // Not `detached`: a console-less PowerShell started nothing. Start-Process's own child outlives Jarvis anyway.
+    { stdio: 'ignore', windowsHide: true, env: { ...process.env, JARVIS_START_SCRIPT: script, JARVIS_START_LOG: log } }).unref();
   return true;
 }
 /** The running llama-server and the start script beside it (start-bonsai.cmd, one folder up or next to it). → { exe, script } */
