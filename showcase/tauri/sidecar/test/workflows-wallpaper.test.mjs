@@ -25,7 +25,7 @@ try {
   assert.equal(created.slug, 'mein-kunden-hub');
   for (const sub of ['src', 'docs', 'tests']) assert.ok(fs.existsSync(path.join(created.dir, sub)), `${sub}/ exists`);
   for (const f of ['README.md', 'AGENTS.md', '.gitignore']) assert.ok(fs.existsSync(path.join(created.dir, f)), `${f} exists`);
-  await assert.rejects(() => scaffoldProjectDir({ name: 'escape', baseDir: os.tmpdir(), homeDir: path.join(tmpHome, 'isolated-only'), gitInit: false }), /Safety block/);
+  await assert.rejects(() => scaffoldProjectDir({ name: 'escape', baseDir: path.join(path.parse(tmpHome).root, 'jarvis-wf-outside'), homeDir: path.join(tmpHome, 'isolated-only'), gitInit: false }), /Safety block/);
 
   // 3. Project Graph over the new directory via repo-map.mjs (zero LLM tokens)
   fs.writeFileSync(path.join(created.dir, 'src', 'index.js'), 'export function main() { return 42; }\n', 'utf8');
