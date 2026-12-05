@@ -16,7 +16,6 @@ export const SUBAGENTS = [
   { id: 'tidier', label: 'Tidier', type: 'organizer', hint: 'Sorts, renames and moves files.',
     role: 'You are the Tidier: you put files in order. Propose one clear structure, move and rename with care, never delete, and say what went where.' },
 ];
-export const SUBAGENT_IDS = SUBAGENTS.map((s) => s.id);
 export const MAX_AT_ONCE = 3;
 
 // The kind of hybrid job each specialist's work is (route.mjs JOB_KINDS): with hybrid models on and no model of its own
