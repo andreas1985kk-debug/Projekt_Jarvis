@@ -46,6 +46,12 @@ export const BEATS = [
   'Sure, sec.', 'Okay, sec.', 'Roger.', 'Yep.', 'Yep, sec.', 'Two secs.', 'Hold tight.', 'Mm-hmm.', 'Will do.', 'Righto.',
   'Moment.', 'Okay, checking.', 'Sure, checking.', 'Okie-dokie.',
 ];
+// The same in German, for replies in German (the English ones would break into a German conversation).
+export const BEATS_DE = [
+  'Moment.', 'Sekunde.', 'Einen Moment.', 'Gleich.', 'Mach ich.', 'Verstanden.', 'Okay.', 'Alles klar.', 'Sehr wohl.', 'Gerne.',
+  'Jawohl.', 'Bin dran.', 'Schaue nach.', 'Mal sehen.', 'Kommt sofort.', 'Sofort.', 'Augenblick.', 'Kleinen Moment.', 'Geht klar.', 'Wird erledigt.',
+  'Natürlich.', 'Selbstverständlich.', 'Na klar.', 'Klar.', 'In Ordnung.', 'Ich schaue.', 'Prüfe kurz.', 'Momentchen.', 'Sekündchen.', 'Bin dabei.',
+];
 const RECENT = 8; // a beat isn't picked again until this many others have played
 const PREWARM_MS = 20_000; // a socket opened ahead of a reply that nothing takes is closed after this
 // VoiceStudio: how much of a reply is spoken, in characters (its text is always all shown). 0: no cap.

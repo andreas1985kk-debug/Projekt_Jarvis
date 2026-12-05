@@ -105,6 +105,7 @@ const TRAY_I18N = {
     snap: 'Bereich markieren & fragen…', wallpaper: 'Desktop Live-Hintergrund',
     vizMenu: '3D-Ansichten (Three.js)', vizConnectors: 'Konnektoren (3D)…', vizBrain: 'Gehirn-Architektur (3D)…', vizData: 'Datenzugriffe (3D)…',
     newProj: '+ Neues Projekt…', projGraph: 'Projekt-Graph anzeigen', stop: 'Stopp', diagnostics: 'Diagnose speichern…',
+    resume: (s) => `Letzten Auftrag fortsetzen · ${s}`, resumeRunning: (s) => `Auftrag läuft · ${s}`,
     getVer: (v) => `Jarvis ${v} herunterladen…`, installing: (v) => `Installiere ${v}…`, installUpdate: (v) => `Update ${v} installieren & neu starten`, quit: 'Jarvis beenden',
   },
   en: {
@@ -113,6 +114,7 @@ const TRAY_I18N = {
     snap: 'Ask About an Area…', wallpaper: 'Desktop Live-Wallpaper',
     vizMenu: '3D Views (Three.js)', vizConnectors: 'Connectors (3D)…', vizBrain: 'Brain Architecture (3D)…', vizData: 'Data Access (3D)…',
     newProj: '+ New project…', projGraph: 'Show Project graph', stop: 'Stop', diagnostics: 'Save Diagnostics…',
+    resume: (s) => `Resume Last Job · ${s}`, resumeRunning: (s) => `Job Running · ${s}`,
     getVer: (v) => `Get Jarvis ${v}…`, installing: (v) => `Installing ${v}…`, installUpdate: (v) => `Install Update ${v} and Restart`, quit: 'Quit Jarvis',
   },
   ru: {
@@ -121,6 +123,7 @@ const TRAY_I18N = {
     snap: 'Спросить об области…', wallpaper: 'Живые обои рабочего стола',
     vizMenu: '3D-виды (Three.js)', vizBrain: 'Мозг (3D)…', vizConnectors: 'Коннекторы (3D)…', vizData: 'Доступ к данным (3D)…',
     newProj: '+ Новый проект…', projGraph: 'Показать граф проекта', stop: 'Стоп', diagnostics: 'Сохранить диагностику…',
+    resume: (s) => `Продолжить последнюю задачу · ${s}`, resumeRunning: (s) => `Задача выполняется · ${s}`,
     getVer: (v) => `Скачать Jarvis ${v}…`, installing: (v) => `Установка ${v}…`, installUpdate: (v) => `Установить обновление ${v} и перезапустить`, quit: 'Выйти из Jarvis',
   },
 };
@@ -130,12 +133,14 @@ export function buildTrayMenu({
   lang = 'de', name = 'JARVIS', busy = false, loggingInLabel = '', modelLabel = '',
   hotkeys = false, summonAccel = null, snapOk = false, snapAccel = null,
   win = false, liveWallpaper = true, diagnosing = false, update = null,
+  resume = null, // the last long job still open: { label: 'Bilder 87/212', running, mine }
 } = {}) {
   const L = TRAY_I18N[lang] ?? TRAY_I18N.de;
   const status = busy ? L.working(name) : loggingInLabel ? L.signingIn(loggingInLabel) : modelLabel || L.notSignedIn;
   const updLabel = update?.available ? (update.page ? L.getVer(update.available) : update.installing ? L.installing(update.available) : L.installUpdate(update.available)) : null;
   return [
     { id: 'status', label: status, enabled: false },
+    ...(resume ? [{ id: 'resume_job', label: resume.running ? L.resumeRunning(resume.label) : L.resume(resume.label), enabled: !resume.running }] : []),
     { sep: true },
     { id: 'panel', label: L.panel },
     { id: 'command_center', label: L.commandCenter },
@@ -154,7 +159,7 @@ export function buildTrayMenu({
     ...(win ? [{ id: 'livewallpaper', label: L.wallpaper, checked: liveWallpaper !== false }] : []),
     { id: 'wf:new_project', label: L.newProj },
     { id: 'wf:project_graph', label: L.projGraph },
-    { id: 'stop', label: L.stop, enabled: busy },
+    { id: 'stop', label: L.stop, enabled: busy || !!resume?.mine },
     { id: 'diagnostics', label: L.diagnostics, enabled: !diagnosing },
     ...(updLabel ? [{ sep: true }, { id: 'install_update', label: updLabel, enabled: !update.installing }] : []),
     { sep: true },

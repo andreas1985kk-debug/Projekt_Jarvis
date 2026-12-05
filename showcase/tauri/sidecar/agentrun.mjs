@@ -12,6 +12,9 @@ import { ClaudeCodeAgent } from './claudecode.mjs';
 import { CodexAgent } from './codex.mjs';
 import { agentEvents } from './agentstream.mjs';
 import { createTools } from './tools.mjs';
+import { shrinkSteps } from './context-shrink.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
 import { guardTools } from './loopguard.mjs';
 import { agentSystem, checkFinish, steersAfterTurn, toolsFor } from './agents.mjs';
 
@@ -58,12 +61,20 @@ send({ t: 'beat' });
 // Old tool results shrink once the run outgrows its budget; the brief and the latest turns stay whole.
 const sizeOf = (c) => (typeof c === 'string' ? c.length : Array.isArray(c) ? c.reduce((n, p) => n + (p?.type === 'image' ? 6000 : String(p?.text ?? p?.content ?? '').length + JSON.stringify(p?.args ?? '').length), 0) : 0);
 const msgSize = (m) => (m.role === 'tool' ? m.content.reduce((n, r) => n + sizeOf(r.content), 0) : sizeOf(m.content));
-export function trimRun(msgs, budgetChars) {
-  if (msgs.reduce((n, m) => n + msgSize(m), 0) <= budgetChars) return msgs;
+export function trimRun(msgs, budgetChars, { force = false, stash } = {}) {
+  if (!force && msgs.reduce((n, m) => n + msgSize(m), 0) <= budgetChars) return msgs;
   const keep = msgs.length - 12;
   const short = (c) => { const t = typeof c === 'string' ? c : (Array.isArray(c) ? c.map((p) => p?.text ?? '').join('') : ''); return t.length > 300 ? `${t.slice(0, 300)}\n…(trimmed to save space; read it again if you need it)` : t; };
-  return msgs.map((m, i) => (m.role === 'tool' && i > 1 && i < keep ? { ...m, content: m.content.map((r) => ({ ...r, content: short(r.content) })) } : m));
+  const out = msgs.map((m, i) => (m.role === 'tool' && i > 1 && i < keep ? { ...m, content: m.content.map((r) => ({ ...r, content: short(r.content) })) } : m));
+  // The latest 12 alone can still overflow a small (local) window: shrink inside them too (context-shrink.mjs).
+  // The brief and a tool result right after it (its inputs) stay whole.
+  const from = out.findIndex((m) => m.role === 'user');
+  return shrinkSteps(out, { from: out[from + 1]?.role === 'tool' ? from + 1 : from, noteAt: from, budgetChars, stash, force });
 }
+// Full tool results that were cut, kept in the agent's own folder so it can read them again.
+const stashIn = (dir) => (id, text) => {
+  try { fs.mkdirSync(dir, { recursive: true }); const p = path.join(dir, `${String(id).replace(/[^\w-]/g, '_').slice(0, 60)}.txt`); fs.writeFileSync(p, text); return p; } catch { return null; }
+};
 
 async function run({ agent: a, model: md, content }) {
   allow = a.allow !== false;
@@ -71,7 +82,7 @@ async function run({ agent: a, model: md, content }) {
   let result = null;
   const { tools: all } = createTools({
     // The overlay hears an operator take the cursor (and where each step lands), as it does for the chat's own act_in_app.
-    allowActions: () => allow, ui: (m) => { if (m?.kind === 'hands') send({ t: 'ui', m }); }, openUrl: () => {}, onCommitments: () => {}, showList: () => {}, fmtWhen: (ms) => new Date(ms).toLocaleString(),
+    allowActions: () => allow, ui: (m) => { if (m?.kind === 'hands') send({ t: 'ui', m }); else if (m?.kind === 'progress' && m.text) send({ t: 'plan', text: String(m.text).slice(0, 60) }); }, // a long tool's progress shows as its step openUrl: () => {}, onCommitments: () => {}, showList: () => {}, fmtWhen: (ms) => new Date(ms).toLocaleString(),
     commitmentsText: () => '', userName: a.userName || 'The user', workdir: a.dir, own: a.dir, readOnly: () => a.readOnly ?? [], pointScale: () => pointScale(md.model ?? ''),
     // Its whole job is one request (nothing here starts a new one), so a yes covers one risky click, never the rest of the run.
     rememberAllow: false,
@@ -108,7 +119,7 @@ async function run({ agent: a, model: md, content }) {
   const budget = (md.budget ?? 100_000) * 3.6;
   const common = {
     model: md.model, system: agentSystem(a.type, { dir: a.dir, userName: a.userName, deliverTo: a.deliverTo, returns: a.returns }), tools, maxTurns: a.maxTurns ?? 80,
-    thinking: md.thinking ?? undefined, signal: ctl.signal, priorMessages: [], transformContext: (msgs) => trimRun(msgs, budget),
+    thinking: md.thinking ?? undefined, signal: ctl.signal, priorMessages: [], transformContext: (msgs, o) => trimRun(msgs, budget, { force: o?.force, stash: stashIn(path.join(a.dir, 'work', 'zwischenspeicher')) }),
   };
   const Fake = process.env.JARVIS_FAKE_AGENT ? (await import(pathToFileURL(process.env.JARVIS_FAKE_AGENT).href)).default : null;
   if (Fake) agent = new Fake({ ...common, provider: md.provider });

@@ -2,6 +2,7 @@
 // the card look (glass.js) over the LED body; talking, thinking and tools drive the pose, face and voice blips.
 // API: agent.say(text) / agent.think(text) return handles with append(), end() and a `closed` promise.
 (() => {
+  const jt = (s) => globalThis.jarvisT?.(s) ?? s; // the UI language (i18n.js); tests and old pages keep the English
   const R = window.Jarvis;
   const { clamp, lerp } = R;
 
@@ -403,10 +404,25 @@
     // Under a question: how to answer it.
     const HINT = 'enter to send · esc to skip', HINT_F = `400 11px ${G.MONO}`, HINT_H = 18;
     const hintH = (bb) => (bb.input && !bb.input.listen && !bb.input.choices ? HINT_H : 0);
-    // A yes/no question: its buttons sit in a row under it instead of the hint.
-    const CHOICE_GAP = 8, CHOICE_TOP = 12;
-    const choicesW = (bb) => bb.input.choices.labels.reduce((s, l, i) => s + G.chipW(l) + (i ? CHOICE_GAP : 0), 0);
-    const footH = (bb) => (bb.input?.choices ? CHOICE_TOP + G.CHIP_H + 4 : hintH(bb));
+    // Choice chips wrap cleanly across rows so multi-session pickers stay inside the viewport.
+    const CHOICE_GAP = 8, CHOICE_ROW_GAP = 6, CHOICE_TOP = 12, CHOICE_MAX_W = 460;
+    const layoutChoices = (labels) => {
+      const rows = [[]];
+      let rowW = 0;
+      labels.forEach((l, i) => {
+        const w = G.chipW(l);
+        const cur = rows.at(-1);
+        if (cur.length && rowW + CHOICE_GAP + w > CHOICE_MAX_W) { rows.push([{ l, w, i }]); rowW = w; }
+        else { cur.push({ l, w, i }); rowW += (cur.length > 1 ? CHOICE_GAP : 0) + w; }
+      });
+      return rows;
+    };
+    const choicesW = (bb) => Math.min(CHOICE_MAX_W, Math.max(0, ...layoutChoices(bb.input.choices.labels).map((r) => r.reduce((s, c, k) => s + c.w + (k ? CHOICE_GAP : 0), 0))));
+    const footH = (bb) => {
+      if (!bb.input?.choices) return hintH(bb);
+      const nRows = layoutChoices(bb.input.choices.labels).length;
+      return CHOICE_TOP + nRows * G.CHIP_H + Math.max(0, nRows - 1) * CHOICE_ROW_GAP + 4;
+    };
 
     const make = (kind) => ({
       kind, text: '', lines: [{ start: 0, s: '' }], shown: 0, at: [], ended: false, age: 0, wait: 0,
@@ -662,14 +678,18 @@
       if (ch) {
         ch.rects = [];
         if (bb.pop.x > 0.6 && !bb.closing) {
-          let x = f.x + padX(bb);
-          const y = f.y + f.h - padY(bb) - G.CHIP_H - 4;
-          ch.labels.forEach((l, i) => {
-            const w = G.chipW(l);
-            G.chip(ctx, x, y, w, G.CHIP_H, l, { filled: i === 0, hover: ch.hover === i, focus: ch.sel === i, down: ch.down === i });
-            ch.rects.push([x, y, w, G.CHIP_H]);
-            x += w + CHOICE_GAP;
-          });
+          ch.rects = new Array(ch.labels.length);
+          const rows = layoutChoices(ch.labels);
+          let y = f.y + f.h - padY(bb) - 4 - (rows.length * G.CHIP_H + Math.max(0, rows.length - 1) * CHOICE_ROW_GAP);
+          for (const row of rows) {
+            let x = f.x + padX(bb);
+            for (const { l, w, i } of row) {
+              G.chip(ctx, x, y, w, G.CHIP_H, l, { filled: i === 0, hover: ch.hover === i, focus: ch.sel === i, down: ch.down === i });
+              ch.rects[i] = [x, y, w, G.CHIP_H];
+              x += w + CHOICE_GAP;
+            }
+            y += G.CHIP_H + CHOICE_ROW_GAP;
+          }
         }
       }
       // Long text: a thin scrollbar, and a little chevron while there's more below.
@@ -993,7 +1013,7 @@
         ensureShown();
         const h = open('speech', '', { stream: true });
         const bb = b;
-        bb.input = { placeholder: opts.placeholder ?? 'Listening…', focused: true, caretAt: now, listen: true, level: 0, target: 0, levels: [], processing: false };
+        bb.input = { placeholder: opts.placeholder ?? jt('Listening…'), focused: true, caretAt: now, listen: true, level: 0, target: 0, levels: [], processing: false };
         bb.wait = 0;
         k.S('listen');
         return {

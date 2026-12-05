@@ -20,8 +20,8 @@ export const GEMINI_RATE = 24000;
 // Played a little fast so the voice sits higher: 1.06 is about one semitone up (and 6% quicker).
 // ponytail: tape-style speed-up, pitch and tempo move together; a real pitch shifter if tempo must stay.
 export const GEMINI_PITCH = 1.06;
-// Left alone Gemini talks slowly. This goes on every sentence's style, after its mood: about 20% quicker (measured).
-export const GEMINI_PACE = 'speaking quickly';
+// On every sentence's style, after its mood. 'speaking quickly' was too fast to follow (user, 2026-12-04).
+export const GEMINI_PACE = 'speaking calmly at an unhurried pace';
 export const GEMINI_DEFAULT_VOICE = 'Kore';
 // Each look's own Gemini voice until the user picks another for it (as each has its own Fish Audio voice).
 export const GEMINI_LOOK_VOICES = { jarvis: 'Charon', glayos: 'Erinome', ultren: 'Algenib', sarah: 'Sulafat', adrian: 'Achird', rita: 'Despina' };

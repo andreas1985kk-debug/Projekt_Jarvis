@@ -5,6 +5,7 @@
 // The overlay is click-through, so the host asks Jarvis.homeHit(x, y) (and on Linux Jarvis.homeRects()).
 // API: Jarvis.agentHome.event(e, { from }) .hatch([x, y]) .hatchOff() .send (set by host.js)
 (() => {
+  const jt = (s) => globalThis.jarvisT?.(s) ?? s; // the UI language (i18n.js); tests and old pages keep the English
   const R = window.Jarvis;
   const INSET = 12;
   // Its top-left for its size [w, h] inside the safe area { top, right, bottom, left } of a [w, h] viewport.
@@ -15,8 +16,8 @@
   // The made panel's open button: where it worked (a folder, a file, a page), else its files; null for neither.
   R.agentOpenLabel = (result) => {
     const kind = result?.place?.kind;
-    if (kind) return { folder: 'Open folder', file: 'Open file', url: 'Open page' }[kind] ?? null;
-    return result?.files?.length ? 'Open folder' : null;
+    if (kind) return jt({ folder: 'Open folder', file: 'Open file', url: 'Open page' }[kind] ?? null);
+    return result?.files?.length ? jt('Open folder') : null;
   };
   if (typeof document === 'undefined') return;
 
@@ -147,7 +148,7 @@
   // ---------- the DOM ----------
   const col = mk('div', 'ah-col');
   const home = mk('section', 'ah gone');
-  home.setAttribute('role', 'region'); home.setAttribute('aria-label', 'Agents');
+  home.setAttribute('role', 'region'); home.setAttribute('aria-label', jt('Agents'));
   const homeIn = mk('div', 'ah-in'), head = mk('div', 'ah-head'), dot = mk('span', 'ah-dot'), count = mk('span', 'ah-count');
   dot.setAttribute('aria-hidden', 'true');
   // The region is named "Agents"; the header itself is just the counts, on one line.
@@ -190,7 +191,7 @@
   const refit = () => { for (const s of shelves) fitNames(s.el); };
   document.fonts?.load('400 11px "Martian Mono"').then(refit, () => {});
   document.fonts?.addEventListener?.('loadingdone', refit);
-  const statusOf = (a) => (a.state === 'waiting' ? 'Waiting for your yes' : a.state === 'failed' ? `Couldn't finish: ${a.reason ?? 'something went wrong'}` : a.step || 'Starting');
+  const statusOf = (a) => jt(a.state === 'waiting' ? 'Waiting for your yes' : a.state === 'failed' ? `Couldn't finish: ${a.reason ?? 'something went wrong'}` : a.step || 'Starting');
   function makeRow(a) {
     const el = mk('li', 'ah-row shut'), inner = mk('div', 'ah-row-in'), line = mk('div', 'ah-line');
     const mini = mk('canvas', 'ah-mini'); mini.setAttribute('aria-hidden', 'true');
@@ -199,29 +200,32 @@
     x.innerHTML = `<span class="no" aria-hidden="true">${X_SVG}</span><span class="yes" aria-hidden="true">Confirm</span>`;
     x.setAttribute('aria-pressed', 'false');
     const ask = mk('div', 'ah-ask'), q = mk('p', 'ah-q'), btns = mk('div', 'ah-btns');
-    const yes = mk('button', 'ah-chip yes', 'Allow'), no = mk('button', 'ah-chip', "Don't allow");
-    yes.type = no.type = 'button';
+    const yes = mk('button', 'ah-chip yes', jt('Allow')), no = mk('button', 'ah-chip', jt("Don't allow"));
+    // Auto: yes now and to everything this agent asks later (blocked steps stay blocked).
+    const auto = mk('button', 'ah-chip', jt('Auto (allow all)'));
+    yes.type = no.type = auto.type = 'button';
     const askIn = mk('div', 'ah-ask-in'), askPad = mk('div', 'ah-ask-pad');
-    btns.append(yes, no); askPad.append(q, btns); askIn.append(askPad); ask.append(askIn);
+    btns.append(yes, auto, no); askPad.append(q, btns); askIn.append(askPad); ask.append(askIn);
     text.append(title, status); line.append(mini, text, x); inner.append(line, ask); el.append(inner);
-    const row = { id: a.id, el, mini, ctx: mini.getContext('2d'), title, status, x, ask, q, yes, no, agent: a, pose: 'work', poseAt: now(), hidden: false, seed: Math.random() * 6 };
+    const row = { id: a.id, el, mini, ctx: mini.getContext('2d'), title, status, x, ask, q, yes, no, auto, agent: a, pose: 'work', poseAt: now(), hidden: false, seed: Math.random() * 6 };
     row.d = sizeCanvas(mini, 32);
     x.addEventListener('click', () => {
       if (row.agent.state === 'failed') { send({ type: 'agent_dismiss', id: row.id }); removeRow(row, 'stop'); return; }
       if (armed !== row) { arm(row); return; }
       disarm();
-      x.disabled = true; row.status.textContent = 'Stopping…';
+      x.disabled = true; row.status.textContent = jt('Stopping…');
       send({ type: 'agent_stop', id: row.id });
     });
-    const answer = (allow) => {
-      yes.disabled = no.disabled = true;
-      send({ type: 'agent_answer', id: row.id, allow });
+    const answer = (allow, all = false) => {
+      yes.disabled = no.disabled = auto.disabled = true;
+      send({ type: 'agent_answer', id: row.id, allow, ...(all ? { auto: true } : {}) });
       // Shown at once; the next update confirms it.
       row.agent = { ...row.agent, state: 'working', ask: null, step: allow ? 'Carrying on' : 'Carrying on without that' };
       paint(row);
     };
     yes.addEventListener('click', () => answer(true));
     no.addEventListener('click', () => answer(false));
+    auto.addEventListener('click', () => answer(true, true));
     rows.set(a.id, row);
     list.prepend(el);
     paint(row);
@@ -236,10 +240,10 @@
     row.status.title = row.status.textContent;
     const failed = a.state === 'failed';
     if (failed && armed === row) disarm();
-    row.x.setAttribute('aria-label', armed === row ? `Confirm: stop ${a.title}` : `${failed ? 'Dismiss' : 'Stop'} ${a.title}`);
+    row.x.setAttribute('aria-label', armed === row ? jt(`Confirm: stop ${a.title}`) : jt(`${failed ? 'Dismiss' : 'Stop'} ${a.title}`));
     if (failed) row.x.disabled = false;
     const waiting = a.state === 'waiting' && !!a.ask;
-    if (waiting) { row.q.textContent = a.ask.question; row.yes.disabled = row.no.disabled = false; }
+    if (waiting) { row.q.textContent = a.ask.question; row.yes.disabled = row.no.disabled = row.auto.disabled = false; }
     row.ask.classList.toggle('open', waiting);
     const pose = failed ? 'fail' : waiting ? 'wait' : 'work';
     if (pose !== row.pose && row.pose !== 'done' && row.pose !== 'stop') { row.pose = pose; row.poseAt = now(); }
@@ -259,7 +263,7 @@
     if (!row) return;
     armed = null; clearTimeout(row.armTimer);
     row.x.setAttribute('aria-pressed', 'false');
-    row.x.setAttribute('aria-label', `${row.agent.state === 'failed' ? 'Dismiss' : 'Stop'} ${row.agent.title}`);
+    row.x.setAttribute('aria-label', jt(`${row.agent.state === 'failed' ? 'Dismiss' : 'Stop'} ${row.agent.title}`));
   }
   document.addEventListener('pointerdown', (e) => { if (armed && !e.target.closest?.('.ah-x[aria-pressed="true"]')) disarm(); }, true);
   function countLine() {
@@ -484,7 +488,7 @@
       if (e.type === 'done') {
         S('done');
         say(`${a.title} is done. ${a.result?.outcome ?? ''}`);
-        if (row) { if (armed === row) disarm(); row.agent = a; row.x.style.visibility = 'hidden'; row.ask.classList.remove('open'); row.status.textContent = 'Done'; removeRow(row, 'done');
+        if (row) { if (armed === row) disarm(); row.agent = a; row.x.style.visibility = 'hidden'; row.ask.classList.remove('open'); row.status.textContent = jt('Done'); removeRow(row, 'done');
           // The last one out: its shelf takes the home's place as the home goes, so older shelves move just once.
           if (anyLive()) setTimeout(() => addShelf(a), reduce() ? 300 : 1100);
           else { nextShelves.push(a); setTimeout(() => glide(flushShelves), reduce() ? 700 : 1800); } }
@@ -502,7 +506,7 @@
       if (e.type === 'gone') {
         S('poof');
         say(`${a.title} stopped.`);
-        if (row) { if (armed === row) disarm(); row.status.textContent = 'Stopped'; row.ask.classList.remove('open'); removeRow(row, 'stop'); }
+        if (row) { if (armed === row) disarm(); row.status.textContent = jt('Stopped'); row.ask.classList.remove('open'); removeRow(row, 'stop'); }
       }
     },
   };

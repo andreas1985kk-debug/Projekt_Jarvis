@@ -379,11 +379,10 @@
                 type: 'button', className: 'wf-opt', textContent: w.label,
                 on: { click: () => { ui.wfOpen = false; send({ type: 'workflow_run', id: w.id, via: 'panel' }); render(); } },
               })))),
-          btn('Connectors', () => send({ type: 'workflow_run', id: 'viz_connectors', via: 'panel' }), { k: 'viz-conn' }),
+          // Data access and plugins are part of the Connectors window.
           btn('Brain', () => send({ type: 'workflow_run', id: 'viz_brain', via: 'panel' }), { k: 'viz-brain' }),
-          btn('Data Access', () => send({ type: 'workflow_run', id: 'viz_data', via: 'panel' }), { k: 'viz-data' }),
           btn('Kanban Board', () => send({ type: 'workflow_run', id: 'command_center', via: 'panel' }), { k: 'kanban-board' }),
-          btn('Plugins & Skills', () => send({ type: 'workflow_run', id: 'viz_plugins', via: 'panel' }), { k: 'viz-plugins', wide: true }))) : null),
+          btn('Connectors', () => send({ type: 'workflow_run', id: 'viz_connectors', via: 'panel' }), { k: 'viz-conn' }))) : null),
       recentList(),
     ].flat();
   }
@@ -442,7 +441,12 @@
       let base = Math.floor((h - over(shut)) / unit);
       if (seen?.h === h && seen.unit === unit) base = Math.min(base, seen.n);
       ui.base[k] = { h, unit, n: base };
-      const per = Math.max(3, base - Math.ceil(over(rows.filter(open)) / unit));
+      let per = Math.max(3, base - Math.ceil(over(rows.filter(open)) / unit));
+      // The sums can miss (rows of mixed heights, wrapped tabs): a row cut off at the bottom means one fewer, for good.
+      if (rows.at(-1).getBoundingClientRect().bottom > box.getBoundingClientRect().bottom + 1 && rows.length <= per) {
+        per = Math.max(3, rows.length - 1);
+        ui.base[k].n = Math.min(ui.base[k].n, per);
+      }
       if (per !== ui.per[box.dataset.pager]) { ui.per[box.dataset.pager] = per; changed = true; }
     }
     return changed;
@@ -491,7 +495,18 @@
           on: { input: (e) => { ui.skillUrl = e.target.value; } } })),
         btn('Install', () => { if (!ui.skillUrl.trim()) return; send({ type: 'skill_install', source: ui.skillUrl.trim() }); ui.skillUrl = ''; ui.addSkill = false; render(); }, { kind: 'primary', k: 'skill:url:go' }))) : null;
     return {
-      body: [el('div', { className: 'group paged' }, box), addBox].filter(Boolean),
+      body: [el('div', { className: 'group paged' }, box), ...(state.liveGadgets?.length ? [el('div', { className: 'group', style: 'margin-top:8px' },
+        el('p', { className: 'usage', style: 'margin:0 0 6px', textContent: 'Live-Gadgets (Add-ons · kostenlos ohne Token-Verbrauch)' }),
+        el('ul', { className: 'items' },
+          ...state.liveGadgets.map((g) => el('li', { className: 'item mem' },
+            el('span', { className: 'text', title: g.description },
+              el('span', { className: 'acct-name' }, brandSpan(g.brand || g.id, 15, 'gadget'), g.name,
+                el('small', { textContent: g.enabled ? ' (Aktiv)' : ' (Aus)' })),
+              el('small', { textContent: g.description })),
+            el('span', { className: 'row-btns' },
+              link('Test: Tor!', () => act(`gadget:test:${g.id}:bayern`, true), { k: `gadget:test:${g.id}` }),
+              el('button', { className: 'px switch', type: 'button', role: 'switch', 'aria-checked': String(!!g.enabled), 'data-k': `gadget:sw:${g.id}`,
+                on: { click: () => act(`gadget:${g.enabled ? 'off' : 'on'}:${g.id}`) } }))))))] : []), addBox].filter(Boolean),
       foot: foot(el('span', { className: 'row-btns' },
         btn(ui.addSkill ? 'Schließen' : '+ Skill installieren', () => { ui.addSkill = !ui.addSkill; render(); }, { k: 'skill:add:toggle' }),
         k.length ? el('p', { className: 'usage', textContent: `${k.length} skill${k.length === 1 ? '' : 's'}` }) : null), nav),
@@ -561,20 +576,60 @@
 
   // Settings, one page per concern.
   const SIZE_TIPS = { default: 'My full size.', small: 'Half my size, so I take less of your screen.', cursor: 'I become a little arrow pointer, like your cursor.' };
-  // The runnable models, one optgroup per signed-in provider, values 'provider:modelId'; `current` is the selected one ('' for none).
-  const modelOptgroups = (current) => state.providers.filter((p) => p.on).map((p) => el('optgroup', { label: p.label },
-    p.models.map((m) => el('option', { value: `${p.id}:${m.id}`, textContent: m.name, selected: `${p.id}:${m.id}` === current }))));
+
   // The model a 'provider:modelId' names (undefined when it isn't listed), and its display name (the raw id when it isn't).
   const findModel = (v) => {
     const i = v.indexOf(':');
     return i < 0 ? undefined : state.providers.find((p) => p.id === v.slice(0, i))?.models.find((x) => x.id === v.slice(i + 1));
   };
   const modelName = (v) => findModel(v)?.name ?? v;
-  // A model select with a first option `first` (value ''), for the value `current`; onpick gets the select element.
-  const modelSelect = (aria, k, current, first, onpick) => el('span', { className: 'px field select' },
-    el('select', { 'aria-label': aria, 'data-k': k, on: { change: (e) => onpick(e.target) } },
-      el('option', { value: '', textContent: first, selected: !current }),
-      modelOptgroups(current)));
+  // The signed-in providers' models as groups for listPick: { label, items: [[value, name]] }.
+  const modelGroups = () => state.providers.filter((p) => p.on).map((p) => ({ label: p.label, items: p.models.map((m) => [`${p.id}:${m.id}`, m.name]) }));
+  // A model pick with a first entry `first` (value ''), for the value `current`; onpick gets { value }. `extra`: more groups.
+  const modelSelect = (aria, k, current, first, onpick, extra = []) => listPick(aria, k, current, [['', first]], [...modelGroups(), ...extra], (v) => onpick({ value: v }));
+  // A dropdown drawn in the panel: the native one opened past the bottom of the screen and cut its last row in half.
+  // It opens down or up, wherever there is more room, and scrolls. top: entries before the groups; an item's third
+  // value marks it as not pickable.
+  function listPick(aria, k, current, top, groups, onpick) {
+    const all = [...top, ...groups.flatMap((g) => g.items)];
+    const name = all.find(([v]) => v === current)?.[1] ?? (current ? modelName(current) : 'Pick a model');
+    const open = ui.pick === k;
+    const shut = () => { ui.pick = null; render(k); };
+    const choose = (v) => { ui.pick = null; render(k); if (v !== current) onpick(v); };
+    const opt = ([v, text, off]) => el('li', { role: 'presentation' }, el('button', {
+      type: 'button', role: 'option', className: 'popt', disabled: !!off, 'aria-selected': String(v === current), 'data-k': `${k}=${v}`,
+      on: { click: () => choose(v) },
+    }, text));
+    const move = (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); return shut(); }
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+      e.preventDefault();
+      const opts = [...e.currentTarget.querySelectorAll('.popt:not(:disabled)')], i = opts.indexOf(document.activeElement);
+      opts[Math.min(opts.length - 1, Math.max(0, i + (e.key === 'ArrowDown' ? 1 : -1)))]?.focus();
+    };
+    if (open) setTimeout(placePick);
+    return el('span', { className: `px field select pick${open ? ' open' : ''}` },
+      el('button', { type: 'button', className: 'pbtn', 'aria-label': aria, 'aria-haspopup': 'listbox', 'aria-expanded': String(open), 'data-k': k,
+        on: { click: () => { ui.pick = open ? null : k; render(k); } } }, name),
+      open ? el('ul', { className: 'plist', role: 'listbox', 'aria-label': aria, on: { keydown: move } },
+        top.map(opt), groups.flatMap((g) => [el('li', { className: 'pgroup', role: 'presentation', textContent: g.label }), ...g.items.map(opt)])) : null);
+  }
+  // The open list: moved to the page itself (the field's pixel frame clips what sticks out), below its button or above
+  // when there's more room there. render() takes it away again.
+  function placePick() {
+    const list = document.querySelector('.pick > .plist');
+    if (!list) return;
+    const r = list.parentElement.getBoundingClientRect();
+    document.body.append(list);
+    const below = innerHeight - r.bottom - 6, above = r.top - 6;
+    const up = below < 180 && above > below, w = Math.max(r.width, 210);
+    Object.assign(list.style, {
+      left: `${Math.max(6, Math.min(r.left, innerWidth - w - 6))}px`, width: `${w}px`, maxHeight: `${Math.max(90, up ? above : below)}px`,
+      top: up ? '' : `${r.bottom + 2}px`, bottom: up ? `${innerHeight - r.top + 2}px` : '',
+    });
+    (list.querySelector('.popt[aria-selected="true"]') ?? list.querySelector('.popt:not(:disabled)'))?.focus();
+  }
+  document.addEventListener('mousedown', (e) => { if (ui.pick && !e.target.closest?.('.pick, .plist')) { ui.pick = null; render(); } });
   // Effort: how hard a model thinks before it answers. A model's `levels` are the thinking levels it supports (none: it
   // can't think). The stops are Off, then those levels; the automatic value ('') starts at the app default, 'low'.
   const EFFORT_NAMES = { off: 'Off', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra', max: 'Max', ultra: 'Ultra' };
@@ -613,10 +668,7 @@
   function modelPage() {
     const on = state.providers.filter((p) => p.on);
     const model = state.model ? `${state.model.provider}:${state.model.id}` : '';
-    const select = on.length ? el('span', { className: 'px field select' },
-      el('select', { 'aria-label': 'Model', 'data-k': 'model', on: { change: (e) => act(`model:${e.target.value}`) } },
-        model ? null : el('option', { value: '', textContent: 'Pick a model', disabled: true, selected: true }),
-        modelOptgroups(model))) : null;
+    const select = on.length ? listPick('Model', 'model', model, [], modelGroups(), (v) => act(`model:${v}`)) : null;
     // The accounts, then each local server (Ollama, LM Studio, the ones added) and the Add a server row.
     const servers = state.localServers ?? [];
     if (ui.addSent != null && servers.length > ui.addSent) { ui.addSent = null; ui.add = { label: '', url: '', key: '', images: false }; if (ui.key === ADD) ui.key = null; }
@@ -636,14 +688,35 @@
     // Tabs, so each part fits the window: the model you talk to, hybrid models, subagents, backups and the accounts. The
     // middle three need a signed-in account; with none, the page opens on Accounts.
     const hybrid = hybridGroup(), crew = subagentGroup(), backups = fallbackGroup();
-    const tabs = [['default', 'Default'], hybrid ? ['hybrid', 'Hybrid'] : null, crew ? ['crew', 'Subagents'] : null, backups ? ['backups', 'Backups'] : null, ['accounts', 'Accounts']].filter(Boolean);
+    const tabs = [['default', 'Default'], hybrid ? ['hybrid', 'Hybrid'] : null, crew ? ['crew', 'Subagents'] : null, backups ? ['backups', 'Backups'] : null, ['accounts', 'Accounts'], state.providers.some((p) => p.id === 'gemini' && p.on) ? ['google', 'Google'] : null].filter(Boolean);
     const t = pageTab('model', tabs, on.length ? 'default' : 'accounts');
     const head = el('div', { className: 'mhead' }, tabRow('Model', 'model-panel', tabs, t, (id) => { ui.tabs.model = id; }));
     if (t === 'accounts') return [head, tabPanel('model-panel', t, el('div', { className: 'group paged' }, el('div', { className: 'ghead' }, el('p', { textContent: 'Sign in to use their models.' })), box)), foot(null, nav)];
-    return [head, tabPanel('model-panel', t, ...(t === 'hybrid' ? [hybrid] : t === 'crew' ? [crew] : t === 'backups' ? [backups] : [group(null, 'Which AI answers you.', null,
+    return [head, tabPanel('model-panel', t, ...(t === 'hybrid' ? [hybrid] : t === 'crew' ? [crew] : t === 'backups' ? [backups] : t === 'google' ? [googleGroup()] : [group(null, 'Which AI answers you.', null,
       select ?? el('p', { className: 'empty', textContent: 'Sign in on the Accounts tab first.' }),
       effortRow('default', model, true),
       toggle('Lite mode', 'For small or local models. Fewer features.', state.lite, () => act('lite'), 'lite'))]))];
+  }
+  // Google accounts: one Gemini key each, switched by hand before one runs out. Gemini can't say how much is left, so
+  // each shows what Jarvis used on it today and until when it's at its limit. The first one saved is the key in use.
+  function googleGroup() {
+    const list = state.geminiAccounts ?? [];
+    const time = (ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const rows = list.map((a) => el('div', { className: 'setting gacc-row' },
+      el('span', { className: 'gacc-name' }, el('b', { textContent: a.label }),
+        el('small', { textContent: `${a.active ? 'In use · ' : ''}Today ${a.requests} requests, ${Math.round(a.tokens / 1000)}k tokens${a.limitedUntil ? ` · at its limit until ${time(a.limitedUntil)}` : ''}` })),
+      el('span', { className: 'row-btns' },
+        a.active ? null : btn('Use', () => send({ type: 'gemini_account_use', id: a.id }), { k: `gacc-use:${a.id}`, aria: `Use ${a.label}` }),
+        link('Remove', () => send({ type: 'gemini_account_remove', id: a.id }), { k: `gacc-rm:${a.id}`, danger: true, aria: `Remove ${a.label}` }))));
+    const name = el('input', { type: 'text', id: 'gacc-label', placeholder: 'Name (e.g. Privat)', 'aria-label': 'Account name', maxLength: 40 });
+    const key = el('input', { type: 'password', id: 'gacc-key', autocomplete: 'off', spellcheck: false, placeholder: 'Gemini API key', 'aria-label': 'Gemini API key of this account', maxLength: 1000 });
+    const save = () => { const v = key.value.trim(); if (!v) return key.focus(); send({ type: 'gemini_account_add', label: name.value.trim(), key: v }); key.value = name.value = ''; };
+    key.addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); });
+    return el('div', { className: 'group' },
+      el('div', { className: 'ghead' }, el('p', { className: 'wrap', textContent: 'Google accounts: switch before one runs out.' })),
+      rows,
+      list.length < 5 ? el('div', { className: 'gacc-add' }, el('p', { className: 'sub', textContent: 'Add an account' }), el('span', { className: 'px field' }, name), el('span', { className: 'px field' }, key), btn('Add', save, { k: 'gacc-add', wide: true })) : null,
+      list.length ? null : el('p', { className: 'why wrap', textContent: 'One account per row: a name, then its key. Press Use on a row to switch.' }));
   }
   // Hybrid models: a fast default for chatting, and the jobs that switch to a model picked here, then back. Shown once
   // an account is signed in. Each job's value is '' (the default model) or 'provider:modelId'.
@@ -694,14 +767,12 @@
   // Subagents: specialists the chat hands background work to. Each runs on the model picked here; one with no model
   // follows the model hybrid models set for its kind of job (when those are on), else it is not on the crew.
   // The Codex (headless) engine for a subagent: its models, or one disabled option that says why it can't run here.
-  const codexOptgroup = (cx, current) => el('optgroup', { label: 'Codex (headless)' }, cx?.ok
-    ? cx.models.map((m) => el('option', { value: `codex:${m.id}`, textContent: `${m.name} (Codex)`, selected: `codex:${m.id}` === current }))
-    : [el('option', { value: '', disabled: true, textContent: `Codex unavailable: ${cx?.reason ?? 'not checked yet.'}` })]);
+  const codexGroup = (cx) => ({ label: 'Codex (headless)', items: cx?.ok
+    ? cx.models.map((m) => [`codex:${m.id}`, `${m.name} (Codex)`])
+    : [['', `Codex unavailable: ${cx?.reason ?? 'not checked yet.'}`, true]] });
   // A subagent's engine and model in one pick: a signed-in provider's model (API or Claude Code), or Codex.
   const crewSelect = (c, first, cx) => {
-    const sel = modelSelect(`${c.label} engine and model`, `crew_${c.id}`, c.value, first, (x) => act(`crew_${c.id}:${x.value}`));
-    sel.querySelector('select').append(codexOptgroup(cx, c.value));
-    return sel;
+    return modelSelect(`${c.label} engine and model`, `crew_${c.id}`, c.value, first, (x) => act(`crew_${c.id}:${x.value}`), [codexGroup(cx)]);
   };
   function subagentGroup() {
     const sa = state.subagents;
@@ -1027,6 +1098,7 @@
             { off: 'Everything beside your cursor, as usual.', spread: 'Everything in the notch, widening sideways.', drop: state.notchReal ? 'Everything in a capsule that drops from the notch.' : 'Everything in a capsule at the top of the screen.' })) : null,
         state.gameMode != null ? toggle('Game mode', 'In a fullscreen game, I move to a panel at the edge of the screen.', state.gameMode, () => act('gamemode'), 'gamemode') : null,
         state.liveWallpaper != null ? toggle('Desktop Live-Wallpaper', 'Always stays on your Windows desktop even on Win+D and dodges icons automatically.', state.liveWallpaper, () => send({ type: 'panel_prefs', liveWallpaper: !state.liveWallpaper }), 'livewallpaper') : null,
+        state.desktopHud != null ? toggle('Desktop HUD without live background', 'Shows the Jarvis HUD (status, background agents, what Jarvis is doing) on your normal desktop when the live wallpaper is off.', state.desktopHud, () => send({ type: 'panel_prefs', desktopHud: !state.desktopHud }), 'desktophud') : null,
         toggle('Allow file edits and commands', 'Change files and run commands', state.actions, () => act('actions'), 'actions'),
         state.actions ? toggle('Skip Allow prompts', 'Go ahead without asking first. Blocked steps stay blocked.', state.skipAllow, () => act('skipallow'), 'skipallow') : null,
         state.learnSkills != null ? toggle('Learn skills', 'After a long task that worked, I keep the how-to for next time.', state.learnSkills, () => act('learnskills'), 'learnskills') : null,
@@ -1044,6 +1116,78 @@
             el('span', { className: 'px field' }, el('input', { id: 'sb-persona', value: state.personality ?? '', maxlength: 400, placeholder: 'Britischer Butler mit sarkastischem Humor (Iron Man J.A.R.V.I.S.)' })),
             el('button', { className: 'px btn primary', type: 'submit', textContent: 'Save' }),
             btn('Reset', () => send({ type: 'panel_prefs', personality: '' }), { k: 'persona-reset' })))),
+      (() => {
+        const ch = state.channels ?? {};
+        const waOn = !!ch.enabled;
+        const sipOn = !!ch.sipEnabled;
+        const webOn = !!ch.webCallEnabled;
+        const tunOn = ch.webCallTunnel !== false;
+        const parts = [
+          sipOn ? (ch.sipRegistered ? `Router-SIP aktiv (${ch.sipServer})` : `Router-SIP (${ch.sipError || 'verbindet…'})`) : null,
+          webOn ? (ch.tunnelUrl ? 'Handy-Link bereit (HTTPS)' : ch.tunnelState === 'missing' ? 'cloudflared fehlt noch' : 'Browser-Anruf lokal') : null,
+          waOn && ch.listeningPort ? `WhatsApp Port ${ch.listeningPort}` : null,
+        ].filter(Boolean);
+        const statusTxt = parts.length ? parts.join(' · ') : '0 € Telefonie: Speedport SIP (IP-Telefon), Handy-Browser-Live-Anruf & WhatsApp.';
+        const saveForm = (form) => {
+          const q = (s) => form?.querySelector(s)?.value ?? '';
+          const portVal = Number(q('#ch-port'));
+          const sipPortVal = Number(q('#ch-sip-port'));
+          send({
+            type: 'channels_save',
+            enabled: waOn,
+            sipEnabled: sipOn,
+            webCallEnabled: webOn,
+            webCallTunnel: tunOn,
+            port: Number.isInteger(portVal) && portVal > 1023 && portVal < 65536 ? portVal : 49800,
+            ownerPhone: q('#ch-owner'),
+            publicBaseUrl: q('#ch-baseurl'),
+            sipServer: q('#ch-sip-srv'),
+            sipPort: Number.isInteger(sipPortVal) && sipPortVal > 0 && sipPortVal < 65536 ? sipPortVal : 5060,
+            sipUsername: q('#ch-sip-user'),
+            sipPassword: q('#ch-sip-pass'),
+            waPhoneNumberId: q('#ch-wa-id'),
+            waAccessToken: q('#ch-wa-token'),
+            waAppSecret: q('#ch-wa-secret'),
+            waVerifyToken: q('#ch-wa-verify'),
+          });
+          note('Telefonie & Kanäle werden gespeichert…');
+        };
+        return group('Kostenlose Telefonie & WhatsApp', statusTxt, null,
+          el('form', { className: 'inline', on: { submit: (e) => { e.preventDefault(); saveForm(e.target); } } },
+            el('div', { className: 'setting' },
+              el('span', {}, el('strong', { textContent: '1. Router-SIP (Speedport Smart 4 / T-Online)' }), el('small', { textContent: 'Im Router unter Telefonie → IP-Telefonie-Anlage ein IP-Telefon anlegen (192.168.2.1 oder tel.t-online.de).' })),
+              el('button', { className: 'px switch', type: 'button', role: 'switch', 'aria-checked': String(sipOn), 'aria-label': 'Router-SIP aktivieren', 'data-k': 'ch:sip-sw', on: { click: () => { send({ type: 'channels_save', sipEnabled: !sipOn }); note(sipOn ? 'Router-SIP deaktiviert.' : 'Router-SIP aktiviert.'); } } })),
+            el('div', { className: 'field-row' },
+              el('span', { className: 'px field' }, el('input', { id: 'ch-sip-srv', value: ch.sipServer ?? '192.168.2.1', maxlength: 120, placeholder: '192.168.2.1 oder tel.t-online.de' })),
+              el('span', { className: 'px field', style: 'max-width:86px' }, el('input', { id: 'ch-sip-port', type: 'number', min: 1, max: 65535, value: String(ch.sipPort ?? 5060), title: 'SIP Port (5060)' })),
+              el('span', { className: 'px field' }, el('input', { id: 'ch-sip-user', value: ch.sipUsername ?? '', maxlength: 120, placeholder: 'SIP-ID / Benutzer' })),
+              el('span', { className: 'px field' }, el('input', { id: 'ch-sip-pass', type: 'password', autocomplete: 'off', placeholder: 'SIP Passwort' }))),
+            el('div', { className: 'field-row' },
+              el('span', { className: 'px field' }, el('input', { id: 'ch-owner', value: ch.ownerPhone ?? '', maxlength: 40, placeholder: 'Deine Nummer (+49151...)' })),
+              btn('Test-Anruf über Router', () => send({ type: 'channels_sip_test' }), { k: 'ch:sip-test' })),
+            el('div', { className: 'setting', style: 'margin-top:8px' },
+              el('span', {}, el('strong', { textContent: '2. Browser-Live-Anruf unterwegs (0 €)' }), el('small', { textContent: ch.tunnelUrl ? `Aktiver Link: ${ch.tunnelUrl}/call` : 'Direkte Sprache im Handybrowser ohne Mobilfunk-Minuten (Cloudflare Tunnel).' })),
+              el('button', { className: 'px switch', type: 'button', role: 'switch', 'aria-checked': String(webOn), 'aria-label': 'Browser-Live-Anruf aktivieren', 'data-k': 'ch:web-sw', on: { click: () => { send({ type: 'channels_save', webCallEnabled: !webOn }); note(webOn ? 'Browser-Anruf aus.' : 'Browser-Anruf aktiviert.'); } } })),
+            el('div', { className: 'field-row' },
+              btn('Handy-Anruf-Link kopieren', () => send({ type: 'channels_copy_call_url' }), { k: 'ch:copy-url', kind: 'primary' }),
+              ch.tunnelState === 'missing' ? btn('Tunnel installieren (cloudflared)', () => { send({ type: 'channels_install_tunnel' }); note('Installiere cloudflared…'); }, { k: 'ch:tunnel' }) : null,
+              btn(tunOn ? 'Tunnel: An' : 'Tunnel: Aus', () => { send({ type: 'channels_save', webCallTunnel: !tunOn }); note(tunOn ? 'Tunnel pausiert.' : 'Tunnel aktiviert.'); }, { k: 'ch:tun-sw' })),
+            el('details', { style: 'margin-top:8px' },
+              el('summary', { textContent: '3. Meta WhatsApp Cloud API (Text & Sprachnachrichten)' }),
+              el('div', { className: 'setting', style: 'margin-top:6px' },
+                el('span', {}, el('strong', { textContent: 'WhatsApp-Webhook aktivieren' }), el('small', { textContent: 'Lokal auf 127.0.0.1 — braucht öffentliche Webhook-URL' })),
+                el('button', { className: 'px switch', type: 'button', role: 'switch', 'aria-checked': String(waOn), 'aria-label': 'WhatsApp Cloud API aktivieren', 'data-k': 'ch:sw', on: { click: () => { send({ type: 'channels_save', enabled: !waOn }); note(waOn ? 'WhatsApp aus.' : 'WhatsApp an.'); } } })),
+              el('div', { className: 'field-row' },
+                el('span', { className: 'px field' }, el('input', { id: 'ch-baseurl', value: ch.publicBaseUrl ?? '', maxlength: 300, placeholder: 'https://dein-webhook.example.com' })),
+                el('span', { className: 'px field', style: 'max-width:96px' }, el('input', { id: 'ch-port', type: 'number', min: 1024, max: 65535, value: String(ch.port ?? 49800), title: 'Lokaler Loopback-Port' })),
+                el('span', { className: 'px field' }, el('input', { id: 'ch-wa-id', value: ch.waPhoneNumberId ?? '', maxlength: 60, placeholder: 'Phone Number ID' }))),
+              el('div', { className: 'field-row' },
+                el('span', { className: 'px field' }, el('input', { id: 'ch-wa-token', type: 'password', autocomplete: 'off', placeholder: 'Access Token' })),
+                el('span', { className: 'px field' }, el('input', { id: 'ch-wa-secret', type: 'password', autocomplete: 'off', placeholder: 'App Secret' })),
+                el('span', { className: 'px field' }, el('input', { id: 'ch-wa-verify', type: 'password', autocomplete: 'off', placeholder: 'Verify Token' })))),
+            el('div', { className: 'field-row', style: 'margin-top:8px' },
+              el('button', { className: 'px btn primary', type: 'submit', textContent: 'Einstellungen speichern' }))));
+      })(),
       // Help (it was on the About page): the setup guide, the logs and a diagnostics file to send.
       group('Help', null, null,
         el('div', { className: 'links' },
@@ -1214,6 +1358,7 @@
   // focusKey: what to focus after (a data-k, or an element id); otherwise whatever had focus keeps it.
   function render(focusKey, animate = false) {
     if (!state) return;
+    for (const n of document.querySelectorAll('body > .plist')) n.remove(); // an open model list (listPick)
     const active = document.activeElement;
     // Never rebuild under someone typing a key: catch up when they leave the field.
     if (!focusKey && !animate && active?.tagName === 'INPUT' && active.closest('.pane')) { deferred = true; return; }
@@ -1229,8 +1374,9 @@
     const draw = () => { pane.replaceChildren(...PANES[tab]().flat().filter(Boolean));
     pane.classList.toggle('paged', !!pane.querySelector('.pagebox')); keepGone(); };
     draw();
-    // Lists show as many rows as fit: drawn once to measure, again if a different number fits.
-    if (fit()) draw();
+    // Lists show as many rows as fit: drawn once to measure, again if a different number fits, and checked again
+    // after that (an open key field's estimate can be one row off, which cut the last row in half).
+    for (let i = 0; i < 3 && fit(); i++) draw();
     pane.closest('.body').scrollTop = scroll;
     if (same && !animate) for (const n of pane.querySelectorAll('[data-anim]')) if (shown(n) && !before.has(n.dataset.anim)) grow(n, true);
     // Rows fill in one after another (a page's worth; the rest come with the last), only when it opens or
@@ -1435,6 +1581,7 @@
       geminiVoices: [['Zephyr', 'Bright'], ['Puck', 'Upbeat'], ['Charon', 'Informative'], ['Kore', 'Firm']].map(([id, style]) => ({ id, style })),
       // &shared: speaking with the AI's Gemini key, none saved for the voice.
       geminiShared: new URLSearchParams(location.search).has('shared'), geminiModel: 'gemini-3.8-flash-lite-tts',
+      geminiAccounts: [{ id: 'g1', label: 'Privat', active: true, requests: 42, tokens: 812000, limitedUntil: at + 5 * 3600e3 }, { id: 'g2', label: 'Arbeit (zweites Google-Konto)', active: false, requests: 0, tokens: 0, limitedUntil: 0 }],
       geminiModels: [{ id: 'gemini-3.8-flash-lite-tts', name: 'Flash Lite', per10s: 0.0015 }, { id: 'gemini-3.8-flash-tts', name: 'Flash', per10s: 0.00225 }],
       fishModels: [{ id: 'drama-3', name: 'Drama 3', perM: 50, promo: { perM: 10, until: '2026-12-01T08:00:00Z' } }, { id: 's2.1-pro', name: 'S2.1 Pro', perM: 15 }],
       // Hybrid models: a job on a model picked here (the sidecar sends these; active is the one a heavy job is on right now).

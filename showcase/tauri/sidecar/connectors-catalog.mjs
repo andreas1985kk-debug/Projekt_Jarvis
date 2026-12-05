@@ -4,6 +4,7 @@ import path from 'node:path';
 import { GOOGLE_DRIVE_MCP_PRESET } from './mcp.mjs';
 
 const NPX = 'npx';
+const LA = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
 
 /** Ready-to-add popular MCP integrations rendered with brand colors & icons in Jarvis UI. */
 export const CONNECTOR_CATALOG = [
@@ -78,6 +79,33 @@ export const CONNECTOR_CATALOG = [
     where: `${NPX} -y @modelcontextprotocol/server-brave-search`,
     envKey: 'BRAVE_API_KEY', envPlaceholder: 'BSA... (Brave API-Key)',
     preset: (secret) => ({ name: 'brave-search', command: NPX, args: ['-y', '@modelcontextprotocol/server-brave-search'], ...(secret ? { secretEnv: { BRAVE_API_KEY: secret } } : {}) }),
+  },
+  {
+    id: 'ai-memory', label: 'AI Memory (Shared)', brand: 'ai-memory', color: '#34d399', category: 'KI-Brücke',
+    summary: 'Teilt Projektgedächtnis, Session-Beobachtungen, Handoffs & Inbox per MCP mit Antigravity und Claude Code.',
+    where: 'http://127.0.0.1:49374/mcp',
+    preset: () => ({
+      name: 'ai-memory',
+      command: process.platform === 'win32' ? path.join(LA, 'Programs', 'ai-memory', 'ai-memory.exe') : 'ai-memory',
+      args: ['mcp-bridge', '--no-session-id', '--server-url', 'http://127.0.0.1:49374/mcp'],
+      timeout: 8000,
+    }),
+  },
+  {
+    id: 'project-todos', label: 'Auftrags-Tracker', brand: 'project-todos', color: '#38bdf8', category: 'KI-Brücke',
+    summary: 'Teilt die gemeinsame Auftrags- & To-Do-Liste (ANTIGRAVITY_TODO.md) per MCP zwischen Antigravity und Jarvis.',
+    where: '~/.gemini/config/plugins/project-todos',
+    preset: () => {
+      const root = path.join(os.homedir(), '.gemini', 'config', 'plugins', 'project-todos');
+      const data = path.join(os.homedir(), '.gemini', 'antigravity', 'plugin_data', 'project-todos');
+      return { name: 'project-todos', command: 'node', args: [path.join(root, 'dist', 'server.mjs')], env: { PLUGIN_ROOT: root, PLUGIN_DATA: data } };
+    },
+  },
+  {
+    id: 'claude-code', label: 'Claude Code MCP', brand: 'claude', color: '#f97316', category: 'KI-Brücke',
+    summary: 'Bindet Claude Code (claude mcp serve) als lokalen MCP-Server ein: Code lesen, bearbeiten & Befehle delegieren.',
+    where: 'claude mcp serve',
+    preset: () => ({ name: 'claude-code', command: 'claude', args: ['mcp', 'serve'] }),
   },
 ];
 
@@ -216,24 +244,30 @@ export async function installSkillEntry({ slug, source, saveSkill, fetchSkills, 
 }
 
 /** Build 3D & Sidebar payload for the Plugins & Skills management view (`view=plugins`). */
-export function buildPluginsGraph({ skills = [], disabledSlugs = [], mcpConnections = [], localServers = [] } = {}) {
+export function buildPluginsGraph({ skills = [], disabledSlugs = [], mcpConnections = [], localServers = [], liveGadgets = [] } = {}) {
   const dis = new Set(disabledSlugs);
   const nodes = [
-    { id: 'hub', group: 'hub', brand: 'hub', brandColor: '#78ffe2', label: 'Plugins & Skills Hub', status: 'green', detail: `${mcpConnections.length} Konnektoren · ${skills.length} Skills installiert`, ring: 0 },
+    { id: 'hub', group: 'hub', brand: 'hub', brandColor: '#78ffe2', label: 'Plugins & Skills Hub', status: 'green', detail: `${mcpConnections.length} Konnektoren · ${skills.length} Skills · ${liveGadgets.length} Live-Gadgets`, ring: 0 },
     ...mcpConnections.map((m) => ({
-      id: `mcp-${m.name}`, group: 'mcp', brand: m.name,
+      id: `mcp-${m.name}`, group: 'mcp', brand: m.name, label: m.name,
       status: !m.enabled ? 'gray' : m.state === 'connected' ? 'green' : m.state === 'error' ? 'red' : 'yellow',
       detail: `Konnektor · ${m.state || 'bereit'} (${m.toolCount || 0} Tools)`,
       ring: 1, toggleable: true, toggleKind: 'mcp', targetId: m.name, enabled: !!m.enabled, state: m.state, removable: true,
     })),
     ...localServers.filter((s) => s.on || s.custom).map((s) => ({
-      id: `srv-${s.id || s.label}`, group: 'local', brand: 'ollama',
+      id: `srv-${s.id || s.label}`, group: 'local', brand: 'ollama', label: s.label || s.id,
       status: s.on ? 'green' : 'gray', detail: `Lokales KI-Plugin · ${s.baseUrl || '127.0.0.1'}`, ring: 1,
+    })),
+    ...liveGadgets.map((g) => ({
+      id: `gadget-${g.id}`, group: 'gadget', brand: g.brand || 'bayern', brandColor: g.color || '#ef4444', label: g.name,
+      status: g.enabled ? 'green' : 'gray',
+      detail: `${g.enabled ? 'Aktiv' : 'Aus'} · Live-Gadget · ${g.description}`,
+      ring: 1, toggleable: true, toggleKind: 'gadget', targetId: g.id, enabled: !!g.enabled,
     })),
     ...skills.map((k) => {
       const enabled = !dis.has(k.slug);
       return {
-        id: `skill-${k.slug}`, group: 'skill', brand: k.slug,
+        id: `skill-${k.slug}`, group: 'skill', brand: k.slug, label: k.name || k.slug,
         status: enabled ? 'green' : 'gray',
         detail: `${enabled ? 'Aktiv' : 'Deaktiviert'} · ${k.description || 'Skill'}`,
         ring: 2, toggleable: true, toggleKind: 'skill', targetId: k.slug, enabled, readonly: !!k.readonly, removable: !k.readonly,
@@ -244,7 +278,7 @@ export function buildPluginsGraph({ skills = [], disabledSlugs = [], mcpConnecti
   return {
     view: 'plugins',
     title: 'Plugins & Skills Verwalter (3D)',
-    subtitle: `${skills.length} Skills · ${mcpConnections.length} Konnektoren`,
+    subtitle: `${skills.length} Skills · ${liveGadgets.length} Live-Gadgets · ${mcpConnections.length} Konnektoren`,
     nodes,
     links,
     connectorCatalog: CONNECTOR_CATALOG,

@@ -1,14 +1,14 @@
 // The agent's tools: screen capture, reading and working other apps (the "hands" helper), files, commands,
 // web pages and memory. Every file, command, URL and open goes through safety.mjs first.
 import { execFile, spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createWebFetchTool, createWebSearchTool, runSideWebSearch, runSideWebSearchViaClaudeCode } from '@kenkaiiii/ggcoder/web';
 import { z } from 'zod';
 import { parseSipsSize, readProblem, rematch, sameBounds, shotFits, shotMap, shotProblem, shotUnits, snapRect, toScreen } from './pointing.mjs';
-import { ASK, BLOCK, checkDrawAction, checkFetch, checkOpen, checkRead, checkWrite, classifyCommand, isRiskyClick, isYes, riskyKind } from './safety.mjs';
+import { ASK, BLOCK, checkDrawAction, checkFetch, checkOpen, checkPhoneCall, checkRead, checkWhatsappSend, checkWrite, classifyCommand, isRiskyClick, isYes, riskyKind } from './safety.mjs';
 import { CARDS, DrawArgs, LIMITS, checkDraw, createLists, createParts, createPhotos, describeParts, faviconFor, pickTextMatch, quizNote, resolveTargets, wholeLines } from './draw.mjs';
 import { plain } from './intro.mjs';
 import { linuxSession, seesPointer } from './platform.mjs';
@@ -17,6 +17,10 @@ import { snoozeTarget, snoozeUntil } from './snooze.mjs';
 import { addJob, getJob, jobsText, removeJob, updateJob } from './jobs.mjs';
 import { deleteSkill, fetchSkills, installSkill, listSkills, readSkill, readSkillFile, saveSkill, screenSkill, skillFiles } from './skills.mjs';
 import { guardScreenCapture } from './privacy-screen.mjs';
+import { createComfy, createGpuPause } from './comfy.mjs';
+import { batchProgress, loadBatch, runImageBatch } from './imagebatch.mjs';
+import { jarvisDir } from './datadir.mjs';
+import { findAntigravityControls, findAntigravityWindow, latestClaudeSession, sendPromptToAntigravity } from './board-handoff.mjs';
 
 /** Tools slow enough to want a spoken beat first ("One sec."). In a Live call they also don't block it: she says the
  *  beat and stays free (livebrain.mjs). */
@@ -281,7 +285,32 @@ export function oneYesNoAtATime(ask) {
   };
 }
 
-export function createTools({ allowActions, ui, ask, openUrl, onCommitments, focus = null, firedReminders = () => [], showList, fmtWhen, commitmentsText, userName, onPlan = () => {}, speak = () => false, onHandoff = () => {}, watchClicks = () => {}, onInkGone = () => {}, askShell = async () => ({ ok: false, error: 'Jarvis isn\'t running.' }), workdir = HOME, fileDir = () => '', readOnly = () => [], own = null, sideSearch = async () => null, pointScale = () => 'pixels', skipAllow = () => false, rememberAllow = true, jobs = null, skills = null }) {
+// One ComfyUI for the chat (its agents run in their own process and get their own).
+let comfyOne = null;
+// A local chat model (Bonsai) is paused for the pictures and comes back after; this file says it's paused.
+export const gpuPauseFile = () => path.join(jarvisDir(), 'Data', 'gpu-paused.json');
+/** A picture run's progress, for the status line also when an agent or another program runs it (imagebatch.mjs). */
+export const imageProgressFile = () => path.join(jarvisDir(), 'Data', 'image-progress.json');
+/** The last long job ({ tool, args, startedAt }), so one click starts it again after a restart (sidekick's tray). */
+export const lastJobFile = () => path.join(jarvisDir(), 'Data', 'last-job.json');
+let imagesRunning = false; // this process's own run
+// Another process's run (an agent, or Jarvis before a restart) keeps image-progress.json fresh; a dead one leaves it stale.
+// shortcut: 3 min without a new line counts as stopped, like the status line; a single step slower than that would let a second run in.
+const imageRunLive = () => { try { const p = JSON.parse(readFileSync(imageProgressFile(), 'utf8')); return !!p.text && Date.now() - (Number(p.at) || 0) < 3 * 60_000; } catch { return false; } };
+export const imagesBusy = () => imagesRunning || imageRunLive();
+/** What the last long job left: { tool, args, startedAt, done, total, running }, or null when there is none or it is done. */
+export async function lastJob() {
+  const j = await fs.readFile(lastJobFile(), 'utf8').then(JSON.parse, () => null);
+  if (j?.tool !== 'make_images' || typeof j.args?.jobs !== 'string') return null;
+  const batch = await loadBatch(j.args.jobs).catch(() => null);
+  if (!batch) return null;
+  const { done, total, open } = await batchProgress(batch), running = imagesBusy();
+  return open > 0 || running ? { ...j, done, total, running } : null;
+}
+const sharedComfy = () => (comfyOne ??= createComfy({ pause: createGpuPause({ marker: gpuPauseFile() }) }));
+export function createTools({ allowActions, ui, ask, openUrl, onCommitments, focus = null, firedReminders = () => [], showList, fmtWhen, commitmentsText, userName, onPlan = () => {}, speak = () => false, onHandoff = () => {}, watchClicks = () => {}, onInkGone = () => {}, askShell = async () => ({ ok: false, error: 'Jarvis isn\'t running.' }), workdir = HOME, fileDir = () => '', readOnly = () => [], own = null, sideSearch = async () => null, pointScale = () => 'pixels', skipAllow = () => false, rememberAllow = true, jobs = null, skills = null, comfy = sharedComfy(), activeIde = () => null, hands: customHands = undefined, runAct: customRunAct = undefined, channels = null }) {
+  const ideHands = customHands === undefined ? (HANDS ? hands : null) : customHands;
+  const ideRunAct = customRunAct === undefined ? runAct : customRunAct;
   // Relative paths (and run_command) start in workdir: ~/Jarvis for the chat, its own folder for an agent.
   // fileDir: where the file tools' relative paths and run_command start instead, when set (the chat's second brain,
   // secondbrain.mjs), so `grep x _context/…` finds the same notes read_file does. Its read-only folders still hold.
@@ -854,7 +883,44 @@ export function createTools({ allowActions, ui, ask, openUrl, onCommitments, foc
       description: "Look at the user's screen. target: 'front' = just the window they're working in (best default when they say 'this' or 'here'), an app name like 'browser', 'Safari', 'Figma' or 'Notes' (works even if it's hidden behind other windows), 'window:<id>' from list_windows, or 'screen' for everything.",
       parameters: z.object({ target: z.string().optional() }), execute: screenshot,
     },
-    // The hands helper's tools: on macOS always (they explain what's missing), elsewhere when the helper is there.
+    {
+      name: 'read_ide_session',
+      description: 'Read the latest reply, waiting options, or approval buttons from an open Antigravity IDE window or recent Claude Code session so you can read them aloud or act on the user\'s voice choice.',
+      parameters: z.object({
+        target: z.enum(['auto', 'antigravity', 'claude-code']).optional(),
+        project: z.string().optional(),
+      }),
+      execute: async ({ target = 'auto', project = '' } = {}) => {
+        const linked = activeIde?.();
+        const effTarget = target === 'auto' && linked?.kind ? linked.kind : target;
+        const effProject = project || (effTarget === 'claude-code' ? linked?.dir : linked?.project) || '';
+        if (effTarget === 'antigravity' && !ideHands) return 'Antigravity kann ohne Desktop-Steuerung (hands) auf diesem Gerät nicht ausgelesen werden.';
+        if (effTarget !== 'claude-code' && ideHands) {
+          const wins = (await ideHands('windows').catch(() => null))?.windows ?? [];
+          let win = (linked?.kind === 'antigravity' && !project && linked?.winId ? wins.find((w) => w.id === linked.winId) : null)
+            ?? findAntigravityWindow(wins, effProject);
+          if (!win && !effProject) win = (await ideHands('locate', 'app:Antigravity').catch(() => null))?.window ?? null;
+          if (win) {
+            const ui = await ideHands('ui', `window:${win.id}`).catch(() => null);
+            const ctrls = ui?.controls ?? [];
+            lastRead = { win: win.id, app: win.app, controls: ctrls, turn };
+            const { inputCtrl } = findAntigravityControls(ctrls);
+            const actions = ctrls
+              .filter((c) => c?.label && /button|radio|tab|check|menu|list/i.test(String(c.role ?? '')))
+              .slice(-16)
+              .map((c) => `[${c.id}] ${c.label} (${c.role})`)
+              .join('\n');
+            const asText = (v) => (Array.isArray(v) ? v.filter(Boolean).join('\n') : String(v ?? '')).trim();
+            const textTail = (asText(ui?.texts) || asText(ui?.elsewhere)).slice(-2600);
+            return `Antigravity (${win.title || 'IDE'} · window:${win.id})${inputCtrl ? ' · Chat-Eingabe aktiv' : ''}\n${actions ? `Wartende Buttons/Optionen:\n${actions}\n\n` : ''}${textTail || ui?.note || 'Keine lesbaren Chat-Texte.'}`;
+          }
+          if (effTarget === 'antigravity') return 'Kein passendes offenes Antigravity-Fenster gefunden.';
+        }
+        const cc = latestClaudeSession({ projectDir: effProject, sessionId: effTarget === 'claude-code' ? linked?.id : '' });
+        if (!cc) return effTarget === 'claude-code' ? 'Keine aktive Claude-Code-Sitzung gefunden.' : 'Keine offene Antigravity- oder Claude-Code-Sitzung gefunden.';
+        return `Claude Code (${cc.title} · Ordner: ${cc.cwd || '-'})\nLetzte Frage: ${cc.prompt || '-'}\nLetzte Antwort: ${cc.reply || '(noch keine Textantwort im Transkript)'}`;
+      },
+    },
     ...(process.platform === 'darwin' || HANDS ? [
       {
         name: 'list_windows', description: 'List the open app windows (app, title, id), front to back.',
@@ -968,16 +1034,20 @@ export function createTools({ allowActions, ui, ask, openUrl, onCommitments, foc
       },
       {
         name: 'handoff_antigravity',
-        description: `Open a new conversation in the open Antigravity IDE project window and enter or send a prompt in the chat. Always asks ${userName} for explicit confirmation first before typing or sending anything.`,
+        description: `Enter or send a prompt in an open Antigravity IDE project window (continues in the open chat by default when one is active, or creates a new conversation if none is open or new_conversation is true). Always asks ${userName} for explicit confirmation first before typing or sending anything.`,
         parameters: z.object({
           prompt: z.string().min(1).max(4000),
+          project: z.string().optional(),
           new_conversation: z.boolean().optional(),
           submit: z.boolean().optional(),
         }),
         executionMode: 'sequential',
-        execute: async ({ prompt, new_conversation: newChat = true, submit = true }, ctx) => {
+        execute: async ({ prompt, project = '', new_conversation: newChat, submit = true }, ctx) => {
           if (!allowActions()) throw new Error(actionsOff);
-          const actionLabel = newChat
+          const linked = activeIde?.();
+          const effProject = project || (linked?.kind === 'antigravity' ? linked.project : '');
+          const effNew = typeof newChat === 'boolean' ? newChat : (linked?.kind === 'antigravity' ? !!linked.newChat : 'auto');
+          const actionLabel = effNew === true
             ? 'In Antigravity neue Projekt-Konversation erstellen und Auftrag eintippen'
             : 'In den offenen Antigravity-Chat eintippen';
           const q = `${actionLabel}${submit ? ' & absenden' : ''}?\n"${clip(prompt, 120)}"`;
@@ -985,27 +1055,15 @@ export function createTools({ allowActions, ui, ask, openUrl, onCommitments, foc
             throw new Error(`${userName} said no, so nothing was typed or sent in Antigravity.`);
           }
           agentChangesScreen();
-          const allWins = await hands('windows').catch(() => ({ windows: [] }));
-          const win = (allWins?.windows ?? []).find((w) => /antigravity/i.test(`${w.exe ?? ''} ${w.app ?? ''} ${w.title ?? ''}`));
-          if (!win) throw new Error('Antigravity ist nicht geöffnet. Bitte zuerst das Antigravity-Projektfenster öffnen und erneut versuchen.');
-          const uiRes = await hands('ui', `window:${win.id}`).catch(() => null);
-          const ctrls = uiRes?.controls ?? [];
-          const steps = [];
-          if (newChat) {
-            const newBtn = ctrls.find((c) => /new\s*(conversation|chat)|start\s*new|neue\s*(konversation|unterhaltung)/i.test(String(c.label ?? '')));
-            if (newBtn?.id != null) steps.push({ do: 'click', id: newBtn.id }, { do: 'wait', seconds: 0.4 });
-            else steps.push({ do: 'key', key: process.platform === 'darwin' ? 'cmd+shift+l' : 'ctrl+shift+l' }, { do: 'wait', seconds: 0.4 });
-          }
-          const inputCtrl = ctrls.find((c) => /chat|ask|message|prompt|eingabe|nachricht/i.test(String(c.label ?? '')) && /edit|text|field|box/i.test(String(c.role ?? '')))
-            ?? ctrls.find((c) => /edit|textarea|textbox/i.test(String(c.role ?? '')));
-          if (inputCtrl?.id != null) steps.push({ do: 'fill', field: String(inputCtrl.id), text: prompt });
-          else steps.push({ do: 'type', text: prompt });
-          if (submit) steps.push({ do: 'key', key: 'return' });
-          const res = await runAct({ window: win.id, steps }, ctx);
-          lastRead = res.controls ? { win: res.window.id, app: res.window.app, controls: res.controls, turn } : null;
-          const note = (res.done ?? []).some((d) => /couldn't confirm the field took it/.test(d))
+          const res = await sendPromptToAntigravity({
+            hands: ideHands ?? hands, runAct: ideRunAct, prompt, projectDir: effProject,
+            windowId: linked?.kind === 'antigravity' && !project ? linked.winId : null,
+            newConversation: effNew, submit, waitMs: 0, ctx,
+            onWindow: (r) => { lastRead = r?.controls ? { win: r.window.id, app: r.window.app, controls: r.controls, turn } : null; },
+          });
+          const note = res.unconfirmed
             ? '\nTake_screenshot once to check that the prompt landed in Antigravity before saying it did.' : '';
-          return `In Antigravity (${res.window?.title || win.title || 'IDE'}): ${(res.done ?? []).join(', ')}.${note}`;
+          return `In Antigravity (${res.window?.title || 'IDE'}): ${res.done.join(', ')}.${note}`;
         },
       },
     ] : []),
@@ -1080,6 +1138,53 @@ A drawing stays until the user clears it or the window changes; your next drawin
         await fs.mkdir(path.dirname(f), { recursive: true });
         await fs.writeFile(f, content);
         return `Wrote ${content.length} characters to ${f}.`;
+      },
+    },
+    {
+      name: 'make_image', description: 'Make a picture with the local image model (FLUX on this PC through ComfyUI: free, no quota, nothing leaves the PC) and save it as a PNG. Use it whenever a picture, image, asset or illustration is to be made; never a website or browser for that. prompt: in English, detailed (subject, style, view, lighting, background). path: where to save it, ending in .png. width/height: pixels (default 1024×1024; 1536×1024 for 3:2). Many pictures (a list of prompts): one call each, one after another. The first one can take a minute while the model loads; then about 15 seconds each. workflow (optional, instead of the FLUX default): your own ComfyUI graph in API format as JSON text, { "1": { "class_type": "CheckpointLoaderSimple", "inputs": {...} }, ... }, links as ["<node id>", <output index>]; a SaveImage after the VAEDecode is added for you when missing. If ComfyUI refuses it, its reason comes back: fix the nodes and call again.',
+      parameters: z.object({ prompt: z.string().max(4000).optional(), path: z.string(), width: z.number().int().optional(), height: z.number().int().optional(), workflow: z.string().max(60_000).optional() }), // JSON text: an object schema (z.record) brings propertyNames, which Gemini rejects executionMode: 'sequential', timeoutMs: 16 * 60_000, // ComfyUI's start (up to 5 min) and the picture (up to 10)
+      execute: async ({ prompt, path: p, width, height, workflow }, ctx) => {
+        if (!allowActions()) throw new Error(actionsOff);
+        if (!workflow && (prompt ?? '').trim().length < 3) throw new Error('Give a prompt (or a workflow).');
+        if (workflow) { try { workflow = JSON.parse(workflow); } catch (e) { throw new Error(`workflow is not valid JSON: ${e.message}`); } }
+        p = at(p);
+        if (!/\.png$/i.test(p)) throw new Error('path must end in .png.');
+        const exists = await fs.stat(expand(p)).then(() => true, () => false);
+        const v = checkWrite(p, HOME, { exists, own, readOnly: readOnly() });
+        const f = allowed(v);
+        if (v.level === ASK && !(await confirm(v.reason, ctx))) throw new Error(`${userName} said no, so I didn't save ${p}.`);
+        const png = await comfy.generate({ prompt, width, height, workflow });
+        await fs.mkdir(path.dirname(f), { recursive: true });
+        await fs.writeFile(f, png);
+        return `Saved the picture (${Math.round(png.length / 1024)} KB) to ${f}.`;
+      },
+    },
+    {
+      name: 'make_images', description: 'Make many pictures (an asset set, dozens to hundreds) locally in one go, instead of make_image call by call, which would fill your memory. The loop runs outside the chat: prompts too long for FLUX are shortened by the local model, each picture is made with ComfyUI (FLUX schnell, a fixed seed per family like internat_1…3), checked by the local vision model and made again with another seed up to 4 times; what still fails is listed in offen_nacharbeit.txt (calling it again later gives those 4 new tries, and skips any the user replaced by hand). It runs until all are done (a few hours for hundreds; the user sees its progress on screen), so start it once and wait; never open the ComfyUI web page meanwhile. Progress is kept in fortschritt.json: if it says Not done yet (after 4 hours, a stop or a crash), call it again with the same file (no need to ask the user in between). jobs: path of a JSON file you write first: { "items": "assets_manifest.json" (or a list of { id, prompt, width, height, filename | path, seed?, start_image?, denoise? }), "out_dir": "_rohbilder_eingang", "style": "appended to every prompt", "styles": { "<regex on rel_path|id>": "style for those instead" }, "overrides": { "<id>": { "seed": 3100, "start_image": "@<other id> or a file", "denoise": 0.6, "prompt": "..." } }, "model": "<Ollama vision model; leave out to skip shortening and checks>", "max_words": 70, "check": "what makes a picture fail" }. start_image "@<id>" waits until that picture has passed (stage chains: make the middle stage first). Width/height are the final size; it generates at the same aspect, long side 1024–1536.',
+      // One call for the whole set: with a local chat model on the same graphics card, every return to the chat costs a reload.
+      parameters: z.object({ jobs: z.string() }), executionMode: 'sequential', timeoutMs: 4.5 * 3600_000, // 4 h of work, plus one picture that started just before
+      execute: async ({ jobs }, ctx) => {
+        if (!allowActions()) throw new Error(actionsOff);
+        const file = allowed(checkRead(at(jobs), HOME));
+        const batch = await loadBatch(file);
+        const verdicts = [
+          ...[...batch.jobs.map((j) => j.out), ...Object.values(batch.files)].map((f) => checkWrite(f, HOME, { exists: existsSync(f), own, readOnly: readOnly() })),
+          ...batch.jobs.filter((j) => j.startFile).map((j) => checkRead(j.startFile, HOME)),
+        ];
+        verdicts.forEach(allowed);
+        const asks = verdicts.filter((v) => v.level === ASK);
+        if (asks.length && !(await confirm(`Make ${batch.jobs.length} pictures and write them to ${path.dirname(batch.jobs[0].out)}? ${asks[0].reason ?? ''}`.trim(), ctx))) throw new Error(`${userName} said no, so no pictures were made.`);
+        // Progress on screen (the status line, an agent's card); an empty text clears it.
+        const onProgress = (text) => ui({ kind: 'progress', text });
+        // One run at a time: two would share the graphics card (and both pause/restart the local model).
+        if (imagesBusy()) throw new Error('A picture run is already going; wait until it ends, then call make_images again.');
+        imagesRunning = true;
+        try {
+          await fs.mkdir(path.dirname(lastJobFile()), { recursive: true });
+          // (remembering it only feeds the tray's resume item: never a reason to stop the pictures)
+          await fs.writeFile(lastJobFile(), JSON.stringify({ tool: 'make_images', args: { jobs: file }, startedAt: Date.now() })).catch(() => {});
+          return await runImageBatch(batch, { comfy, budgetMs: 4 * 3600_000, onProgress, signal: ctx?.signal, progressFile: imageProgressFile() });
+        } finally { imagesRunning = false; ui({ kind: 'progress', text: '' }); }
       },
     },
     {
@@ -1293,6 +1398,52 @@ A drawing stays until the user clears it or the window changes; your next drawin
       parameters: z.object({ name: z.string().min(1).max(60) }),
       execute: async ({ name }) => { const s = await deleteSkill(name); if (!s) throw new Error(`No skill called "${name}".`); skills.changed?.(null); return `Removed the skill ${s.slug}.`; },
     }] : []),
+    ...(channels ? [{
+      name: 'send_whatsapp',
+      description: `Send a WhatsApp text message on ${userName}'s behalf via the connected WhatsApp bridge. Never auto-sends without confirmation: on desktop asks first; during an active phone call, call once without draft_id to read recipient and wording aloud for confirmation, then again with that draft_id once they confirm.`,
+      parameters: z.object({
+        to: z.string().min(1).max(40),
+        message: z.string().min(1).max(2000),
+        recipient_name: z.string().max(80).optional(),
+        draft_id: z.string().max(40).optional(),
+      }),
+      executionMode: 'sequential',
+      execute: async ({ to, message, recipient_name = '', draft_id = '' }, ctx) => {
+        if (!allowActions()) throw new Error(actionsOff);
+        const wa = channels.whatsapp;
+        if (!wa) throw new Error('WhatsApp-Brücke ist nicht aktiv.');
+        const chk = checkWhatsappSend({ to, message, ownerPhone: channels.ownerPhone?.() ?? '', allowedRecipients: channels.allowedRecipients?.() ?? [] });
+        if (chk.level === BLOCK) throw new Error(chk.reason);
+        if (draft_id && channels.inPhoneCall?.()) {
+          const sent = await wa.sendDraft(draft_id);
+          return `WhatsApp an ${sent.to} gesendet (ID: ${sent.messageId ?? 'ok'}).`;
+        }
+        const draft = wa.createDraft({ to: chk.to, text: message, recipientName: recipient_name || chk.to });
+        if (channels.inPhoneCall?.()) {
+          return `ENTWURF_BEREIT (draft_id=${draft.id}): Lies ${userName} Empfänger (${draft.to}) und Wortlaut ("${clip(draft.text, 160)}") vor und frage ausdrücklich, ob gesendet werden soll. Erst danach erneut mit draft_id="${draft.id}" aufrufen.`;
+        }
+        const ans = await ask({ placeholder: `WhatsApp an ${draft.recipientName} (${draft.to}) senden?\n"${clip(draft.text, 160)}"`, choices: ['Senden', 'Abbrechen'], returnChoice: true }, ctx?.signal);
+        if (ans !== 'Senden' && !isYes(ans)) throw new Error(`${userName} hat das Senden abgebrochen.`);
+        const sent = await wa.sendDraft(draft.id);
+        return `WhatsApp an ${sent.to} gesendet (ID: ${sent.messageId ?? 'ok'}).`;
+      },
+    }, {
+      name: 'place_sip_call',
+      description: `Place an outbound voice call to ${userName}'s configured phone number over their local router SIP / Telekom IP-Telefon (0 EUR third-party API fees). Only calls ownerPhone.`,
+      parameters: z.object({ reason: z.string().min(1).max(200) }),
+      executionMode: 'sequential',
+      execute: async ({ reason }, ctx) => {
+        if (!allowActions()) throw new Error(actionsOff);
+        const sip = channels.sip;
+        if (!sip) throw new Error('Router-SIP-Telefonie ist nicht aktiv.');
+        const chk = checkPhoneCall({ ownerPhone: channels.ownerPhone?.() ?? '' });
+        if (chk.level === BLOCK) throw new Error(chk.reason);
+        const ans = await ask({ placeholder: `Jarvis-Anruf über Router-SIP an ${chk.to} starten?\nAnlass: ${clip(reason, 120)}`, choices: ['Anrufen', 'Abbrechen'], returnChoice: true }, ctx?.signal);
+        if (ans !== 'Anrufen' && !isYes(ans)) throw new Error(`${userName} hat den Anruf abgebrochen.`);
+        const res = await sip.placeCall({ reason });
+        return `Ausgehender SIP-Anruf an ${res.to} gestartet (Call-ID: ${res.callId ?? 'ok'}).`;
+      },
+    }] : []),
     {
       name: 'choose_agent',
       description: `Ask ${userName} which agent should take on a coding, project or multi-step task (Jarvis Subagent crew vs. Antigravity IDE vs. direct reply). Use before delegating project work unless ${userName} already named a specific agent.`,
@@ -1306,7 +1457,7 @@ A drawing stays until the user clears it or the window changes; your next drawin
           : recommended === 'direct'
             ? ['Direkt', 'Jarvis Subagent', 'Antigravity', 'Abbrechen']
             : ['Jarvis Subagent', 'Antigravity', 'Direkt', 'Abbrechen'];
-        const pick = await ask({ placeholder: `Mit welchem Agenten sollen wir das machen?\n${clip(task, 140)}`, choices: chips }, ctx?.signal);
+        const pick = await ask({ placeholder: `Mit welchem Agenten sollen wir das machen?\n${clip(task, 140)}`, choices: chips, returnChoice: true }, ctx?.signal);
         const s = String(pick ?? '').trim().toLowerCase();
         if (!s || /abbrechen|cancel|nein|no\b|stop/.test(s)) return `Cancelled: ${userName} cancelled agent selection.`;
         if (s.includes('antigravity')) return `Selected agent: antigravity. Call handoff_antigravity (it will ask for final confirmation before typing into the project chat).`;
@@ -1352,5 +1503,5 @@ A drawing stays until the user clears it or the window changes; your next drawin
     const r = await Promise.race([hands('desktop-icons').catch(() => null), new Promise((res) => setTimeout(() => res(null), 1500))]);
     return r?.ok && Array.isArray(r.icons) ? { icons: r.icons, workArea: r.workArea ?? null } : null;
   }
-  return { tools, hands, whereNow, frontNow, frontBounds, desktopIcons, ink: inkEvents, nextTurn: () => ++turn };
+  return { tools, hands, runAct, whereNow, frontNow, frontBounds, desktopIcons, ink: inkEvents, nextTurn: () => ++turn };
 }

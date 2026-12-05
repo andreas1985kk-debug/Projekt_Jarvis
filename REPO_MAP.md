@@ -1,30 +1,30 @@
 # REPO_MAP.md
 
-Generated: 2026-12-02T21:32:08.654Z | Files: 254
+Generated: 2026-12-05T04:45:50.564Z | Files: 278
 
 - `.github/scripts/check-inline-node.mjs` (24L) — exports: - | imports: node:fs, node:path, node:vm
 - `showcase/jarvis/10-dither.js` (965L) — exports: -
 - `showcase/jarvis/12-sidekick.js` (7L) — exports: -
 - `showcase/jarvis/agent-cards.js` (145L) — exports: -
-- `showcase/jarvis/agent-home.js` (535L) — exports: -
-- `showcase/jarvis/agent-panel.js` (265L) — exports: -
+- `showcase/jarvis/agent-home.js` (539L) — exports: -
+- `showcase/jarvis/agent-panel.js` (266L) — exports: -
 - `showcase/jarvis/agent-tools.js` (135L) — exports: -
-- `showcase/jarvis/agent.js` (1329L) — exports: -
+- `showcase/jarvis/agent.js` (1349L) — exports: -
 - `showcase/jarvis/ask-bar.js` (135L) — exports: -
-- `showcase/jarvis/brand-icons.js` (253L) — exports: -
+- `showcase/jarvis/brand-icons.js` (282L) — exports: -
 - `showcase/jarvis/command-graph.js` (88L) — exports: effectiveNodeHealth:5, computeRadialPositions:8, applyBusEventToGraph:19, mountGraphWorld:46
-- `showcase/jarvis/command-kanban.js` (82L) — exports: KANBAN_COLUMNS:2, groupCardsByStatus:6, buildCardViewModel:13, buildBoardCommand:30, mountKanbanBoard:39
+- `showcase/jarvis/command-kanban.js` (110L) — exports: KANBAN_COLUMNS:2, groupCardsByStatus:6, buildCardViewModel:13, buildBoardCommand:35, mountKanbanBoard:47
 - `showcase/jarvis/command-media.js` (39L) — exports: buildMediaPlaylist:6, mountMediaPlayer:18
 - `showcase/jarvis/core.js` (858L) — exports: -
 - `showcase/jarvis/glass.js` (129L) — exports: -
-- `showcase/jarvis/host.js` (642L) — exports: -
-- `showcase/jarvis/i18n.js` (668L) — exports: -
-- `showcase/jarvis/ink.js` (2387L) — exports: -
+- `showcase/jarvis/host.js` (649L) — exports: -
+- `showcase/jarvis/i18n.js` (722L) — exports: -
+- `showcase/jarvis/ink.js` (2388L) — exports: -
 - `showcase/jarvis/ink3d.js` (156L) — exports: -
 - `showcase/jarvis/jarvis.js` (156L) — exports: -
 - `showcase/jarvis/markdown.js` (192L) — exports: -
 - `showcase/jarvis/minis.js` (209L) — exports: -
-- `showcase/jarvis/notch.js` (878L) — exports: -
+- `showcase/jarvis/notch.js` (879L) — exports: -
 - `showcase/jarvis/pen.js` (86L) — exports: -
 - `showcase/jarvis/people.js` (367L) — exports: -
 - `showcase/jarvis/sfx.js` (165L) — exports: -
@@ -33,24 +33,28 @@ Generated: 2026-12-02T21:32:08.654Z | Files: 254
 - `showcase/jarvis/wallpaper-layout.js` (82L) — exports: -
 - `showcase/jarvis/world.js` (6L) — exports: -
 - `showcase/onboarding/onboarding.js` (1648L) — exports: -
-- `showcase/panel/panel.js` (1527L) — exports: -
+- `showcase/panel/panel.js` (1674L) — exports: -
 - `showcase/tauri/sidecar/a2a-bus.mjs` (196L) — exports: BUS_EVENTS:7, AgentCardSchema:11, ConnectorNodeSchema:20, formatSseEvent:29, runStreamAdapter:32, createA2ABus:49 | imports: node:crypto, node:events, node:http, zod
 - `showcase/tauri/sidecar/about.mjs` (5L) — exports: aboutJarvis:4
-- `showcase/tauri/sidecar/activity.mjs` (71L) — exports: describe:11, createActivity:51
-- `showcase/tauri/sidecar/agentrun.mjs` (152L) — exports: trimRun:61 | imports: @kenkaiiii/gg-agent, @kenkaiiii/gg-core, node:url, zod, ./claudecode.mjs, ./codex.mjs, ./agentstream.mjs, ./tools.mjs, ./loopguard.mjs, ./agents.mjs
-- `showcase/tauri/sidecar/agents.mjs` (607L) — exports: agentsRoot:14, AGENT_TYPES:15, RETURNS:17, DEFAULT_RETURNS:18, OPERATOR_TOOLS:24, TYPE_TOOLS:25, SCREEN_TOOLS:26, toolsFor:29, dayOf:32, clockOf:33, folderName:36, wantsAgent:49, liveAgentsText:52, agentNews:75, newsText:94, canNudge:100, newsDesk:108, steersAfterTurn:164, holdAfterLaunch:172, checkFinish:186, agentSystem:217, createAgents:257 | imports: node:fs, node:os, node:path, zod, ./quote.mjs, ./store.mjs, ./subagents.mjs
+- `showcase/tauri/sidecar/activity.mjs` (73L) — exports: describe:11, createActivity:53
+- `showcase/tauri/sidecar/agentrun.mjs` (163L) — exports: trimRun:64 | imports: @kenkaiiii/gg-agent, @kenkaiiii/gg-core, node:url, zod, ./claudecode.mjs, ./codex.mjs, ./agentstream.mjs, ./tools.mjs, ./context-shrink.mjs, node:fs, node:path, ./loopguard.mjs, ./agents.mjs
+- `showcase/tauri/sidecar/agents.mjs` (640L) — exports: agentsRoot:14, AGENT_TYPES:15, RETURNS:17, DEFAULT_RETURNS:18, OPERATOR_TOOLS:24, TYPE_TOOLS:25, SCREEN_TOOLS:26, toolsFor:29, dayOf:32, clockOf:33, folderName:36, wantsAgent:49, liveAgentsText:52, agentNote:80, agentBoardCards:88, agentNews:94, newsText:113, canNudge:119, newsDesk:127, steersAfterTurn:183, holdAfterLaunch:191, checkFinish:205, agentSystem:236, createAgents:278 | imports: node:fs, node:os, node:path, zod, ./quote.mjs, ./store.mjs, ./subagents.mjs
 - `showcase/tauri/sidecar/agentstream.mjs` (27L) — exports: agentEvents:3, stallWatch:10
 - `showcase/tauri/sidecar/areaask.mjs` (29L) — exports: LISTEN_MS:4, listenThenAsk:12
 - `showcase/tauri/sidecar/beats/make.mjs` (54L) — exports: - | imports: node:fs, node:path, node:url, ../fish.mjs, ../speaker.mjs, ../secrets.mjs
+- `showcase/tauri/sidecar/board-handoff.mjs` (310L) — exports: HANDOFF_FILE:9, TOOLS:13, handoffText:22, parseClaudeTail:30, parseClaudeReply:46, latestClaudeSession:61, claudeSessions:92, detectTools:123, writeHandoffFile:135, launchTool:140, antigravityPrompt:151, isAntigravityWindow:156, projectFromAntigravityTitle:162, buildIdePickerChoices:168, findAntigravityWindow:195, findAntigravityControls:213, shouldStartNewAntigravityChat:221, sendPromptToAntigravity:229 | imports: node:child_process, node:fs, node:os, node:path
 - `showcase/tauri/sidecar/brain.mjs` (202L) — exports: summaryModelFor:15, sideThinking:24, oneShot:55, transcript:73, foldPrompt:97, memoryPrompt:102, foldInput:106, memoryInput:109, parseBrain:121, memoryFacts:143, oneAtATime:155, shouldLearn:166, soundsWrong:171, skillPrompt:174, skillInput:183, parseSkill:189 | imports: @kenkaiiii/gg-agent, @kenkaiiii/gg-ai, @kenkaiiii/gg-core, ./claudecode.mjs, ./agentstream.mjs, ./safety.mjs
 - `showcase/tauri/sidecar/brief.mjs` (28L) — exports: DAY_STARTS:4, briefDay:7, TODOIST_TODAY:12, briefNote:18
 - `showcase/tauri/sidecar/budget.mjs` (48L) — exports: estimateEuroCost:8, createBudgetGuard:15 | imports: node:path, ./store.mjs
 - `showcase/tauri/sidecar/cardimage.mjs` (29L) — exports: MAX_BYTES:7, imageDir:11, imageName:14, saveCardImage:21 | imports: node:fs/promises, node:fs, node:os, node:path
 - `showcase/tauri/sidecar/catalogs.mjs` (79L) — exports: CATALOG_PROVIDERS:9, REFRESH_MS:10, RETRY_MS:11, createCatalogs:17 | imports: node:path, @kenkaiiii/gg-core, ./store.mjs
+- `showcase/tauri/sidecar/channels-server.mjs` (78L) — exports: createChannelsServer:21 | imports: node:http
 - `showcase/tauri/sidecar/claudecode.mjs` (569L) — exports: MCP_SERVER:12, stripToolPrefix:24, effortForThinking:25, toUsage:29, toSdkUserContent:66, renderTranscript:96, createToolBridge:230, closeSpare:336, warmSpare:369, fingerprint:468, resumeId:474, ClaudeCodeAgent:486, CLAUDE_CODE_UPDATING:531, claudeCodeInstaller:534, createClaudeBusAdapter:557 | imports: @anthropic-ai/claude-agent-sdk, @kenkaiiii/gg-agent, @kenkaiiii/gg-ai, @kenkaiiii/gg-core, zod, node:crypto, ./a2a-bus.mjs
 - `showcase/tauri/sidecar/codex.mjs` (256L) — exports: MCP_SERVER:20, CODEX_MODELS:23, codexModels:28, resolveCodex:62, probeCodex:73, codexError:90, codexArgs:104, CodexAgent:189, createCodexBusAdapter:244 | imports: node:child_process, node:crypto, node:fs, node:net, node:os, node:path, @kenkaiiii/gg-agent, ./a2a-bus.mjs, ./claudecode.mjs, net
-- `showcase/tauri/sidecar/connectors-catalog.mjs` (265L) — exports: CONNECTOR_CATALOG:9, SKILL_CATALOG:85, isSkillDisabled:113, setSkillDisabled:115, activeSkills:122, ensureOptionalPonytailSkill:125, buildWallpaperConnectors:140, addConnectorFromCatalog:182, installSkillEntry:199, buildPluginsGraph:219, STABLE_GEMINI_MODELS:255, registerStableGeminiModels:261 | imports: node:os, node:path, ./mcp.mjs
+- `showcase/tauri/sidecar/comfy.mjs` (213L) — exports: COMFY_URL:9, FLUX:10, findComfy:15, snap16:18, fluxWorkflow:24, withSaveImage:60, createComfy:78, runCmd:154, launchScript:160, serverScript:173, createGpuPause:179 | imports: node:child_process, node:fs, node:os, node:path
+- `showcase/tauri/sidecar/connectors-catalog.mjs` (299L) — exports: CONNECTOR_CATALOG:10, SKILL_CATALOG:113, isSkillDisabled:141, setSkillDisabled:143, activeSkills:150, ensureOptionalPonytailSkill:153, buildWallpaperConnectors:168, addConnectorFromCatalog:210, installSkillEntry:227, buildPluginsGraph:247, STABLE_GEMINI_MODELS:289, registerStableGeminiModels:295 | imports: node:os, node:path, ./mcp.mjs
 - `showcase/tauri/sidecar/context-monitor.mjs` (57L) — exports: createContextMonitor:8 | imports: ./limits.mjs, ./store.mjs
+- `showcase/tauri/sidecar/context-shrink.mjs` (55L) — exports: KEEP_STEPS:5, STEPS_NOTE:11, shrinkSteps:18
 - `showcase/tauri/sidecar/countries.mjs` (184L) — exports: COUNTRIES:5
 - `showcase/tauri/sidecar/datadir.mjs` (150L) — exports: baseDir:15, jarvisDir:17, oldBase:20, OLD_ROOT_NAME:23, moveOldRoot:30, layout:46, migrateData:95, dataPaths:140, JARVIS_DIR:147, DATA_DIR:148, CONFIG_PATH:149 | imports: node:fs, node:os, node:path
 - `showcase/tauri/sidecar/diagnostics.mjs` (123L) — exports: redact:23, redactKeys:35, scrubConfig:42, tail:50, buildReport:72, run:84, activityLogs:94, reportDir:108, reportName:115, reveal:118 | imports: node:child_process, node:fs/promises, node:os, node:path
@@ -59,17 +63,23 @@ Generated: 2026-12-02T21:32:08.654Z | Files: 254
 - `showcase/tauri/sidecar/errors.mjs` (172L) — exports: MAX_LINE:7, GUIDE_LINE:9, GUIDE_LINKED:11, AREA_NAMES:105, explain:140, everyLine:151, detailsText:160 | imports: ./diagnostics.mjs
 - `showcase/tauri/sidecar/fish.mjs` (158L) — exports: FISH_API:7, FISH_LIVE:8, FISH_MODELS:11, FREE_MODEL:12, FISH_CHOICES:15, DEFAULT_VOICE:20, RATE:21, startRequest:25, fishAccount:32, FishVoice:50 | imports: ./msgpack.mjs
 - `showcase/tauri/sidecar/focus.mjs` (63L) — exports: CHECK_MS:3, DRIFT_CHECKS:4, NUDGE_GAP_MS:5, MIN_MINUTES:6, DEFAULT_DISTRACTIONS:9, parseDistractions:14, distraction:25, startBlock:44, check:53
+- `showcase/tauri/sidecar/gemini-accounts.mjs` (48L) — exports: MAX_ACCOUNTS:4, secretOf:5, accountsOf:9, addAccount:15, countUsage:24, markLimited:28, accountsView:33, freeAccount:38, quotaReset:42, isQuotaError:47
 - `showcase/tauri/sidecar/gemini.mjs` (229L) — exports: GEMINI_API:8, GEMINI_MODELS:10, GEMINI_MODEL:12, GEMINI_CHOICES:15, GEMINI_RATE:19, GEMINI_PITCH:22, GEMINI_PACE:24, GEMINI_DEFAULT_VOICE:25, GEMINI_LOOK_VOICES:27, GEMINI_VOICES:29, GEMINI_TAGS:44, plain:48, speechRequest:62, geminiAccount:71, GeminiVoice:89, createGeminiBusAdapter:207 | imports: ./speech.mjs
 - `showcase/tauri/sidecar/handoff-packer.mjs` (130L) — exports: createHandoffPacket:22, buildEmergencyHandoff:66, renderActiveHandoffMarkdown:88, syncHandoffFiles:124 | imports: node:child_process, node:fs, node:path
+- `showcase/tauri/sidecar/imagebatch.mjs` (217L) — exports: OLLAMA_URL:10, TRIES:11, genSize:17, familySeed:24, capWords:33, loadBatch:48, batchProgress:100, runImageBatch:109 | imports: node:fs, node:fs/promises, node:path, ./comfy.mjs
 - `showcase/tauri/sidecar/intro.mjs` (115L) — exports: QUESTIONS:7, opener:11, openNote:18, answerNote:22, stripNote:32, answerTurn:40, wantsSkip:45, endsChat:48, questionIn:51, plain:64, splitTurn:67, goalFrom:81, tourBeats:83, SHOWCASE:98, showcaseBeats:100 | imports: ./speech.mjs, ./reply.mjs
+- `showcase/tauri/sidecar/jarvis-ipc.mjs` (86L) — exports: IPC_FILENAME:8, createJarvisIpc:17, callJarvisIpc:68 | imports: node:crypto, node:fs, node:http, node:path
+- `showcase/tauri/sidecar/jarvis-mcp.mjs` (224L) — exports: MCP_PROTOCOL_VERSION:13, resolveBoardDir:15, MCP_TOOLS:29, executeJarvisMcpTool:135, handleMcpRequest:172, buildMcpEntry:199, startStdioMcpServer:204 | imports: node:fs, node:os, node:path, node:readline, node:url, ./datadir.mjs, ./jarvis-ipc.mjs, ./kanban.mjs
 - `showcase/tauri/sidecar/jobs.mjs` (129L) — exports: MAX_JOBS:10, addJob:40, updateJob:58, removeJob:79, getJob:87, listJobs:89, nextJobDue:92, takeDueJobs:99, markRun:112, jobsText:123, jobBrief:128 | imports: node:crypto, node:path, ./agents.mjs, ./store.mjs
 - `showcase/tauri/sidecar/kanban.mjs` (195L) — exports: CARD_STATUSES:15, createCard:43, loadCard:61, listCards:66, transitionCard:78, executeBoardCard:151, approveBoardCard:190 | imports: node:child_process, node:fs, node:os, node:path, node:util, zod, ./context-monitor.mjs, ./handoff-packer.mjs, ./safety.mjs, ./worktree.mjs
 - `showcase/tauri/sidecar/limits.mjs` (121L) — exports: COOLDOWN:9, resetAt:34, limitFrom:68, becauseOf:78, isQuota:83, createLimits:86, firstFree:102, untilWords:114
 - `showcase/tauri/sidecar/lite.mjs` (18L) — exports: LITE_TOOLS:4, LITE_BUDGET:5, LITE_TURNS:6, liteSystem:12
+- `showcase/tauri/sidecar/live-gadgets.mjs` (319L) — exports: LIVE_GADGET_CATALOG:4, isGadgetEnabled:16, setGadgetEnabled:18, listLiveGadgets:25, isBayernName:29, normalizeOpenLigaMatch:38, normalizeEspnEvent:78, fetchBayernMatches:113, createDemoBayernGoalEvent:144, evaluateBayernMatches:165, createLiveGadgetManager:258
 - `showcase/tauri/sidecar/live.mjs` (175L) — exports: LIVE_IN_RATE:18, LIVE_OUT_RATE:19, geminiConnect:23, reasonFor:29, val:38, createLive:44 | imports: ./voicemode.mjs
 - `showcase/tauri/sidecar/livebrain.mjs` (128L) — exports: LIVE_GUIDANCE:16, liveDeclarations:19, langLine:38, createLiveBrain:52 | imports: @kenkaiiii/gg-ai, @kenkaiiii/gg-agent, ./live.mjs, ./tools.mjs
 - `showcase/tauri/sidecar/livecall.mjs` (357L) — exports: liveErrorText:20, SWITCH_TO_CLASSIC:21, DRAW_HOLD_MS:24, CUT_IN:28, ECHO_TAIL_MS:30, hasSpeechRepeatLoop:32, WAKE_SETTLE_MS:46, MIN_LEARN_CHARS:48, createLiveCall:75, openForHighlight:320, cancelHighlightOpen:335, lookAtArea:347 | imports: ./safety.mjs
 - `showcase/tauri/sidecar/local.mjs` (155L) — exports: OLLAMA:9, OLLAMA_KEY:10, LMSTUDIO:11, BUILT_IN:12, MAX_SERVERS:13, MIN_CONTEXT:15, withWindow:18, localModels:21, serverList:29, serverFor:36, serverUrl:39, newServer:48, storedKey:64, forgetLocal:72, connectLocal:79, syncLocal:91, noModelsNote:100, downNote:110, LITE_MIN_CONTEXT:116, contextNote:117, modelBillions:127, isSmallModel:131, createLocalBusAdapter:134 | imports: @kenkaiiii/gg-core
+- `showcase/tauri/sidecar/localstart.mjs` (47L) — exports: startable:8, healthUrl:10, createLocalStarter:12 | imports: node:fs, ./comfy.mjs
 - `showcase/tauri/sidecar/loopguard.mjs` (149L) — exports: LOOP_LIMIT:11, LOOP_MESSAGE:12, GOAL_LIMIT:16, FAIL_LIMIT:17, RAN_NOTHING_FREE:20, STUCK_MESSAGE:21, actionKey:37, errorText:78, guardTools:100 | imports: node:crypto
 - `showcase/tauri/sidecar/marks.mjs` (54L) — exports: shapeOf:8, placeOf:31, describeMarks:40
 - `showcase/tauri/sidecar/mcp.mjs` (442L) — exports: SECRET_MARK:15, isSecretMark:17, GOOGLE_DRIVE_MCP_PRESET:18, resolveWinMcpCommand:64, explainMcpFailure:114, importPaths:155, toConfig:163, whereOf:173, createMcp:176, createMcpTools:350 | imports: node:child_process, node:crypto, node:fs, node:os, node:path, zod, ./safety.mjs, ./store.mjs
@@ -86,28 +96,30 @@ Generated: 2026-12-02T21:32:08.654Z | Files: 254
 - `showcase/tauri/sidecar/reply.mjs` (183L) — exports: EMOTES:5, EchoFilter:16, ThoughtFilter:80, ReplyStream:113
 - `showcase/tauri/sidecar/repo-map.mjs` (165L) — exports: DEFAULT_IGNORE:6, SUPPORTED_EXTS:10, extractSymbols:26, collectRepoFiles:60, buildRepoMapIndex:80, renderRepoMapMarkdown:93, writeRepoMap:109, syncProjectDoc:121, countCoreLines:154, auditModuleSizes:158 | imports: node:fs, node:path
 - `showcase/tauri/sidecar/route.mjs` (152L) — exports: JOB_KINDS:10, KINDS:17, JOB_PATTERNS:20, isChitchat:43, jobKinds:46, kindOfTool:62, parseSpec:65, pickHeavy:72, hybridOn:81, findModelMention:121, findModelByName:137 | imports: ./agents.mjs
-- `showcase/tauri/sidecar/safety.mjs` (686L) — exports: SAFE:11, RISKY_CLICK:80, isRiskyClick:81, riskyKind:83, redactArgs:89, toolLog:102, checkRead:105, READ_ONLY_REASON:119, inReadOnly:122, isBoardCardPath:131, findChangedTestFiles:134, checkKanbanVerifyWrite:147, checkWrite:169, splitCommand:195, classifyCommand:470, checkOpen:517, isPrivateAddress:544, checkUrl:560, checkFetch:572, checkLink:582, isYes:592, checkDrawAction:600, checkSkill:636, MCP_NAME:644, checkMcpServer:652, checkMcpCall:680 | imports: node:dns/promises, node:fs, node:path
+- `showcase/tauri/sidecar/safety.mjs` (735L) — exports: SAFE:11, RISKY_CLICK:81, isRiskyClick:82, riskyKind:84, redactArgs:90, toolLog:105, checkRead:108, HANDOFF_TARGETS:120, checkHandoff:121, READ_ONLY_REASON:131, inReadOnly:134, isBoardCardPath:143, findChangedTestFiles:146, checkKanbanVerifyWrite:159, checkWrite:181, splitCommand:207, classifyCommand:482, checkOpen:529, isPrivateAddress:556, checkUrl:572, checkFetch:584, checkLink:594, isYes:607, checkDrawAction:615, checkSkill:651, MCP_NAME:659, checkMcpServer:667, checkMcpCall:695, normalizeE164:703, checkWhatsappSend:711, checkPhoneCall:726 | imports: node:dns/promises, node:fs, node:path
 - `showcase/tauri/sidecar/secondbrain.mjs` (395L) — exports: RULES_MAX:12, checkSecondBrain:17, rulesOf:34, LOCATIONS:54, KEYS:62, SUBS:63, checkLocation:89, detectLocations:114, migrateBrain:122, resolveBrain:134, checkForm:146, createBrain:210, accountNames:241, brainName:257, desktopDir:266, makeBrainAt:282, desktopBrainDir:290, makeDesktopBrain:293, brainLayout:307, layoutFound:331, secondBrainBlock:336, saveResearchBundle:368, readContextNotes:385 | imports: node:fs, node:child_process, node:path
 - `showcase/tauri/sidecar/secrets.mjs` (135L) — exports: runInput:15, retryLoad:30, createSecrets:42 | imports: node:child_process, node:fs/promises, node:path
-- `showcase/tauri/sidecar/sidekick.mjs` (3668L) — exports: - | imports: ./datadir.mjs, @kenkaiiii/gg-agent, ./claudecode.mjs, ./codex.mjs, ./safety.mjs, ./agents.mjs, ./agentstream.mjs, ./catalogs.mjs, @kenkaiiii/gg-core, node:child_process, node:url, node:crypto, node:fs/promises, node:fs, node:os, node:path, node:readline, ./store.mjs, ./brain.mjs, ./brief.mjs, ./focus.mjs, ./cardimage.mjs, ./wakename.mjs, ./voicemode.mjs, ./livecall.mjs, ./areaask.mjs, ./sync.mjs, ./reply.mjs, ./voicemodel.mjs, ./tools.mjs, ./marks.mjs, ./draw.mjs, ./intro.mjs, ./speech.mjs, ./speaker.mjs, ./lite.mjs, ./quote.mjs, ./subagents.mjs, ./route.mjs, ./limits.mjs, ./effort.mjs, ./notch.mjs, ./fish.mjs, ./gemini.mjs, ./secrets.mjs, ./wintray.mjs, ./activity.mjs, ./platform.mjs, ./providers.mjs, ./local.mjs, ./diagnostics.mjs, ./errors.mjs, ./about.mjs, ./whatsnew.mjs, ./mcp.mjs, ./livebrain.mjs, ./loopguard.mjs, ./skills.mjs, ./connectors-catalog.mjs, ./secondbrain.mjs, ./jobs.mjs, zod, ./a2a-bus.mjs, ./context-monitor.mjs, ./kanban.mjs, ./budget.mjs, ./nlm-circuit.mjs, ./privacy-router.mjs, ./workflows.mjs, ./viz-graphs.mjs
+- `showcase/tauri/sidecar/sidekick.mjs` (4337L) — exports: - | imports: ./datadir.mjs, @kenkaiiii/gg-agent, ./claudecode.mjs, ./codex.mjs, ./board-handoff.mjs, ./safety.mjs, ./agents.mjs, ./agentstream.mjs, ./catalogs.mjs, @kenkaiiii/gg-core, node:child_process, node:url, node:crypto, node:fs/promises, node:fs, node:os, node:path, node:readline, ./store.mjs, ./brain.mjs, ./brief.mjs, ./focus.mjs, ./cardimage.mjs, ./wakename.mjs, ./voicemode.mjs, ./livecall.mjs, ./areaask.mjs, ./sync.mjs, ./reply.mjs, ./voicemodel.mjs, ./tools.mjs, ./marks.mjs, ./draw.mjs, ./intro.mjs, ./speech.mjs, ./speaker.mjs, ./lite.mjs, ./quote.mjs, ./subagents.mjs, ./route.mjs, ./limits.mjs, ./effort.mjs, ./notch.mjs, ./fish.mjs, ./gemini.mjs, ./secrets.mjs, ./wintray.mjs, ./activity.mjs, ./platform.mjs, ./providers.mjs, ./local.mjs, ./diagnostics.mjs, ./errors.mjs, ./about.mjs, ./whatsnew.mjs, ./mcp.mjs, ./livebrain.mjs, ./loopguard.mjs, ./skills.mjs, ./connectors-catalog.mjs, ./live-gadgets.mjs, ./jarvis-ipc.mjs, ./whatsapp-bridge.mjs, ./sip-bridge.mjs, ./webcall-bridge.mjs, ./tunnel.mjs, ./channels-server.mjs, ./secondbrain.mjs, ./jobs.mjs, zod, ./a2a-bus.mjs, ./context-monitor.mjs, ./gemini-accounts.mjs, ./comfy.mjs, ./localstart.mjs, ./kanban.mjs, ./budget.mjs, ./nlm-circuit.mjs, ./privacy-router.mjs, ./workflows.mjs, ./viz-graphs.mjs, ./uilang.mjs
+- `showcase/tauri/sidecar/sip-bridge.mjs` (668L) — exports: AUTO_BLOCKED_TOOLS:9, encodeMulawSample:18, decodeMulawSample:30, encodeAlawSample:40, decodeAlawSample:51, mulawToPcm16:62, pcm16ToMulaw:68, alawToPcm16:74, pcm16ToAlaw:80, upsample8kTo16k:86, downsample24kTo8k:97, parseAuthChallenge:111, buildDigestAuth:120, parseSipMessage:142, parseSdp:164, buildSdp:180, samePhone:199, parseSipUriUser:210, createSipBridge:243 | imports: node:crypto, node:dgram, ./live.mjs, ./livebrain.mjs, ./safety.mjs
 - `showcase/tauri/sidecar/skills.mjs` (322L) — exports: SKILLS_DIR:13, MAX_SKILLS:14, slugOf:17, parseSkillFile:21, skillText:36, setExtraSkillsDir:44, listSkills:81, readSkill:108, saveSkill:115, deleteSkill:136, skillIndex:145, MAX_INSTALL_FILES:149, skillSource:158, httpGet:183, fetchSkills:219, screenSkill:270, installSkill:279, skillFiles:305, readSkillFile:317 | imports: node:crypto, node:fs, node:fs/promises, node:os, node:path, ./diagnostics.mjs, ./safety.mjs, ./store.mjs
 - `showcase/tauri/sidecar/snooze.mjs` (35L) — exports: SNOOZE_WINDOW_MS:4, snoozeUntil:10, snoozeTarget:30 | imports: ./store.mjs
-- `showcase/tauri/sidecar/speaker.mjs` (428L) — exports: PROVIDERS:27, trimSilence:33, BEATS:43, STUDIO_CAPS:52, bundledBeats:60, voiceWhy:77, voiceProblemText:78, createSpeaker:85 | imports: node:fs, node:path, node:url, ./fish.mjs, ./voicestudio.mjs, ./speech.mjs, ./gemini.mjs
+- `showcase/tauri/sidecar/speaker.mjs` (434L) — exports: PROVIDERS:27, trimSilence:33, BEATS:43, BEATS_DE:50, STUDIO_CAPS:58, bundledBeats:66, voiceWhy:83, voiceProblemText:84, createSpeaker:91 | imports: node:fs, node:path, node:url, ./fish.mjs, ./voicestudio.mjs, ./speech.mjs, ./gemini.mjs
 - `showcase/tauri/sidecar/speech.mjs` (268L) — exports: VOICE_CUES:14, FEELS:37, cueFeel:56, CUE_INTENSITY:66, CUE:71, EMOTE_TONE:79, CueFilter:82, speakable:131, SpeechText:172, endsWithQuestion:253, LISTEN_SECS:265, listenWait:266, listensAfter:267
-- `showcase/tauri/sidecar/store.mjs` (563L) — exports: jarvisRoot:11, DIR:12, writeJson:20, flushWrites:40, readJson:43, newSession:66, loadLatestSession:71, saveSession:82, pruneSessions:85, archiveFolded:98, forDisk:110, forProvider:121, fitContext:143, approxTokens:182, SUMMARY_HEAD:184, isSummary:185, compactTrigger:188, foldPrint:194, planFold:204, applyFold:219, parseDue:257, MIN_REPEAT_MS:281, parseRepeat:284, nextOccurrence:336, repeatLabel:355, nextDue:382, openCommitments:387, getCommitment:390, startOfDay:393, listItems:397, clearFinished:410, addCommitment:423, updateCommitment:444, syncSnapshot:466, applySynced:473, listFacts:484, addFact:487, pickFacts:504, touchFacts:518, clearFacts:523, forgetFact:530, takeDueReminders:540 | imports: ./datadir.mjs, node:crypto, node:fs, node:fs/promises, node:path
-- `showcase/tauri/sidecar/subagents.mjs` (89L) — exports: SUBAGENTS:7, SUBAGENT_IDS:19, MAX_AT_ONCE:20, JOB_OF:24, activeCrew:29, findSubagent:41, withRole:48, DELEGATE_MODES:50, crewText:54, specialistFor:71, delegateNote:84 | imports: ./route.mjs
+- `showcase/tauri/sidecar/store.mjs` (567L) — exports: jarvisRoot:12, DIR:13, writeJson:21, flushWrites:41, readJson:44, newSession:67, loadLatestSession:72, saveSession:83, pruneSessions:86, archiveFolded:99, forDisk:111, forProvider:122, fitContext:144, approxTokens:186, SUMMARY_HEAD:188, isSummary:189, compactTrigger:192, foldPrint:198, planFold:208, applyFold:223, parseDue:261, MIN_REPEAT_MS:285, parseRepeat:288, nextOccurrence:340, repeatLabel:359, nextDue:386, openCommitments:391, getCommitment:394, startOfDay:397, listItems:401, clearFinished:414, addCommitment:427, updateCommitment:448, syncSnapshot:470, applySynced:477, listFacts:488, addFact:491, pickFacts:508, touchFacts:522, clearFacts:527, forgetFact:534, takeDueReminders:544 | imports: ./datadir.mjs, ./context-shrink.mjs, node:crypto, node:fs, node:fs/promises, node:path
+- `showcase/tauri/sidecar/subagents.mjs` (88L) — exports: SUBAGENTS:7, MAX_AT_ONCE:19, JOB_OF:23, activeCrew:28, findSubagent:40, withRole:47, DELEGATE_MODES:49, crewText:53, specialistFor:70, delegateNote:83 | imports: ./route.mjs
 - `showcase/tauri/sidecar/sync.mjs` (225L) — exports: SUBDIR:16, OLD_SUBDIR:17, subdirOf:19, HEADER:20, KEY_NAME:21, MIN_PASSPHRASE:22, deriveKey:29, seal:31, unseal:38, prepareFolder:51, TOMB_DAYS:67, hashItem:74, newDevice:79, cleanRemote:94, merge:110, BRAKE_MIN:160, tooMuchGone:163, suggestFolders:167, checkFolder:179, readRemotes:191, writeOwn:215, folderReady:224 | imports: node:crypto, node:fs/promises, node:fs, node:os, node:path
 - `showcase/tauri/sidecar/test/a2a-bus.test.mjs` (109L) — exports: - | imports: node:assert/strict, ../a2a-bus.mjs
-- `showcase/tauri/sidecar/test/about.test.mjs` (42L) — exports: - | imports: node:assert/strict, ../about.mjs
-- `showcase/tauri/sidecar/test/activity.test.mjs` (57L) — exports: - | imports: node:assert/strict, ../activity.mjs
+- `showcase/tauri/sidecar/test/about.test.mjs` (48L) — exports: - | imports: node:assert/strict, ../about.mjs
+- `showcase/tauri/sidecar/test/activity.test.mjs` (60L) — exports: - | imports: node:assert/strict, ../activity.mjs
 - `showcase/tauri/sidecar/test/agenthome.test.mjs` (59L) — exports: - | imports: node:assert/strict, node:fs, node:vm
 - `showcase/tauri/sidecar/test/agentrun.test.mjs` (130L) — exports: - | imports: node:assert/strict, node:child_process, node:fs, node:os, node:path, node:url
-- `showcase/tauri/sidecar/test/agents.test.mjs` (536L) — exports: - | imports: node:assert/strict, node:fs, node:os, node:path, node:events, ../agents.mjs, ../safety.mjs
+- `showcase/tauri/sidecar/test/agents.test.mjs` (585L) — exports: - | imports: node:assert/strict, node:fs, node:os, node:path, node:events, ../agents.mjs, ../safety.mjs
 - `showcase/tauri/sidecar/test/agentstream.test.mjs` (44L) — exports: - | imports: node:assert/strict, @kenkaiiii/gg-agent, ../agentstream.mjs
 - `showcase/tauri/sidecar/test/arabic.test.mjs` (36L) — exports: - | imports: node:assert/strict, node:fs
 - `showcase/tauri/sidecar/test/areaask.test.mjs` (62L) — exports: - | imports: node:assert/strict, node:fs, ../areaask.mjs
 - `showcase/tauri/sidecar/test/askbar.test.mjs` (83L) — exports: - | imports: node:assert/strict, node:fs, node:vm
 - `showcase/tauri/sidecar/test/askqueue.test.mjs` (55L) — exports: - | imports: node:assert/strict, ../tools.mjs
+- `showcase/tauri/sidecar/test/board-handoff.test.mjs` (294L) — exports: - | imports: node:assert/strict, node:fs, node:os, node:path, ../board-handoff.mjs, ../connectors-catalog.mjs, ../tools.mjs
 - `showcase/tauri/sidecar/test/brain.test.mjs` (85L) — exports: - | imports: node:assert/strict, ../brain.mjs
 - `showcase/tauri/sidecar/test/brainname.test.mjs` (32L) — exports: - | imports: node:assert/strict, ../secondbrain.mjs
 - `showcase/tauri/sidecar/test/brainsetup-panel.test.mjs` (56L) — exports: - | imports: node:assert/strict, node:fs, node:vm, linkedom
@@ -118,15 +130,17 @@ Generated: 2026-12-02T21:32:08.654Z | Files: 254
 - `showcase/tauri/sidecar/test/cardsize.test.mjs` (26L) — exports: - | imports: node:assert/strict, node:fs, ../draw.mjs, ../tools.mjs
 - `showcase/tauri/sidecar/test/caret.test.mjs` (19L) — exports: - | imports: node:assert/strict, node:fs, node:vm
 - `showcase/tauri/sidecar/test/catalogs.test.mjs` (97L) — exports: - | imports: node:assert/strict, node:fs/promises, node:os, node:path, @kenkaiiii/gg-core, ../catalogs.mjs, ../store.mjs
+- `showcase/tauri/sidecar/test/channels.test.mjs` (191L) — exports: - | imports: node:assert/strict, node:crypto, ws, ../whatsapp-bridge.mjs, ../sip-bridge.mjs, ../webcall-bridge.mjs, ../channels-server.mjs, ../tunnel.mjs, ../tools.mjs
 - `showcase/tauri/sidecar/test/claudecode.test.mjs` (213L) — exports: - | imports: node:assert/strict, zod, ../claudecode.mjs, ../agentstream.mjs, @kenkaiiii/gg-core, node:fs
 - `showcase/tauri/sidecar/test/codexrun.test.mjs` (156L) — exports: - | imports: node:assert/strict, node:child_process, node:fs, node:os, node:path, node:url
-- `showcase/tauri/sidecar/test/command-center.test.mjs` (69L) — exports: - | imports: node:assert/strict, node:fs, node:path, node:url, ../../../jarvis/command-graph.js, ../../../jarvis/command-kanban.js, ../../../jarvis/command-media.js, ../repo-map.mjs
+- `showcase/tauri/sidecar/test/comfy.test.mjs` (142L) — exports: - | imports: node:assert/strict, node:fs, node:os, node:path, ../comfy.mjs, ../tools.mjs
+- `showcase/tauri/sidecar/test/command-center.test.mjs` (78L) — exports: - | imports: node:assert/strict, node:fs, node:path, node:url, ../../../jarvis/command-graph.js, ../../../jarvis/command-kanban.js, ../../../jarvis/command-media.js, ../repo-map.mjs
 - `showcase/tauri/sidecar/test/context-monitor.test.mjs` (80L) — exports: - | imports: node:assert/strict, ../context-monitor.mjs, ../limits.mjs
 - `showcase/tauri/sidecar/test/cp11-12-guide.test.mjs` (270L) — exports: - | imports: node:assert/strict, node:fs, node:vm, linkedom
 - `showcase/tauri/sidecar/test/cp11-12-sidecar.test.mjs` (175L) — exports: - | imports: node:assert/strict, node:child_process, node:fs, node:os, node:path, node:url
 - `showcase/tauri/sidecar/test/cp13-fakeclaude.mjs` (21L) — exports: - | imports: node:fs
 - `showcase/tauri/sidecar/test/cp13-providers.test.mjs` (149L) — exports: - | imports: node:assert/strict, node:child_process, node:fs, node:os, node:path, node:url
-- `showcase/tauri/sidecar/test/cp14-connections.test.mjs` (225L) — exports: - | imports: node:assert/strict, node:child_process, node:fs, node:os, node:path, node:url
+- `showcase/tauri/sidecar/test/cp14-connections.test.mjs` (226L) — exports: - | imports: node:assert/strict, node:child_process, node:fs, node:os, node:path, node:url
 - `showcase/tauri/sidecar/test/datadir.test.mjs` (169L) — exports: - | imports: node:assert/strict, node:fs, node:os, node:path
 - `showcase/tauri/sidecar/test/deep.test.mjs` (28L) — exports: - | imports: node:assert/strict, ../tools.mjs, ../draw.mjs
 - `showcase/tauri/sidecar/test/desktopdir.test.mjs` (39L) — exports: - | imports: node:assert/strict, ../secondbrain.mjs
@@ -144,6 +158,7 @@ Generated: 2026-12-02T21:32:08.654Z | Files: 254
 - `showcase/tauri/sidecar/test/fakemcpserver.mjs` (41L) — exports: FAKE_TOOLS:5, startFakeMcp:11 | imports: node:http
 - `showcase/tauri/sidecar/test/fish.test.mjs` (131L) — exports: - | imports: node:assert/strict, ../msgpack.mjs, ../fish.mjs
 - `showcase/tauri/sidecar/test/focus.test.mjs` (42L) — exports: - | imports: node:assert/strict, ../focus.mjs
+- `showcase/tauri/sidecar/test/gemini-accounts.test.mjs` (29L) — exports: - | imports: node:assert/strict, ../gemini-accounts.mjs
 - `showcase/tauri/sidecar/test/gemini.test.mjs` (174L) — exports: - | imports: node:assert/strict, ../gemini.mjs, ../speech.mjs
 - `showcase/tauri/sidecar/test/handoff-packer.test.mjs` (104L) — exports: - | imports: node:assert/strict, node:child_process, node:fs, node:os, node:path, ../handoff-packer.mjs
 - `showcase/tauri/sidecar/test/hands.test.mjs` (381L) — exports: - | imports: node:assert/strict, node:fs, node:os, node:path
@@ -152,26 +167,30 @@ Generated: 2026-12-02T21:32:08.654Z | Files: 254
 - `showcase/tauri/sidecar/test/hitrects.test.mjs` (53L) — exports: - | imports: node:assert/strict, node:fs, node:vm
 - `showcase/tauri/sidecar/test/hostclick.test.mjs` (54L) — exports: - | imports: node:assert/strict, node:fs, node:vm
 - `showcase/tauri/sidecar/test/hostlive.test.mjs` (128L) — exports: - | imports: node:assert/strict, node:fs, node:vm
-- `showcase/tauri/sidecar/test/i18n.test.mjs` (99L) — exports: - | imports: node:assert/strict, node:fs, node:vm, linkedom
+- `showcase/tauri/sidecar/test/i18n.test.mjs` (136L) — exports: - | imports: node:assert/strict, node:fs, node:vm, linkedom
+- `showcase/tauri/sidecar/test/imagebatch.test.mjs` (162L) — exports: - | imports: node:assert/strict, node:fs, node:os, node:path, ../comfy.mjs, ../imagebatch.mjs
 - `showcase/tauri/sidecar/test/intro.test.mjs` (77L) — exports: - | imports: node:assert/strict, ../intro.mjs
+- `showcase/tauri/sidecar/test/jarvis-mcp.test.mjs` (117L) — exports: - | imports: node:assert/strict, node:child_process, node:fs, node:os, node:path, node:url, ../jarvis-ipc.mjs, ../jarvis-mcp.mjs
 - `showcase/tauri/sidecar/test/jobs.test.mjs` (78L) — exports: - | imports: node:assert/strict, node:fs, node:os, node:path
 - `showcase/tauri/sidecar/test/kanban.test.mjs` (123L) — exports: - | imports: node:assert/strict, node:fs, node:os, node:path, ../kanban.mjs
 - `showcase/tauri/sidecar/test/limits.test.mjs` (137L) — exports: - | imports: node:assert/strict, ../limits.mjs
 - `showcase/tauri/sidecar/test/listcard.test.mjs` (63L) — exports: - | imports: node:assert/strict, ../draw.mjs
 - `showcase/tauri/sidecar/test/lite.test.mjs` (41L) — exports: - | imports: node:assert/strict, @kenkaiiii/gg-ai, ../tools.mjs, ../lite.mjs, ../local.mjs
+- `showcase/tauri/sidecar/test/live-gadgets.test.mjs` (147L) — exports: - | imports: node:assert/strict, node:fs, node:path, node:url, ../connectors-catalog.mjs, ../live-gadgets.mjs
 - `showcase/tauri/sidecar/test/live.test.mjs` (279L) — exports: - | imports: node:assert/strict, ../live.mjs
-- `showcase/tauri/sidecar/test/livebrain.test.mjs` (263L) — exports: - | imports: node:assert/strict, node:fs, node:os, node:path, zod, ../tools.mjs, ../livebrain.mjs
+- `showcase/tauri/sidecar/test/livebrain.test.mjs` (264L) — exports: - | imports: node:assert/strict, node:fs, node:os, node:path, zod, ../tools.mjs, ../livebrain.mjs
 - `showcase/tauri/sidecar/test/livecall.test.mjs` (543L) — exports: - | imports: node:assert/strict, node:fs, ../livebrain.mjs, ../livecall.mjs, ../agents.mjs
 - `showcase/tauri/sidecar/test/livecutin.test.mjs` (88L) — exports: - | imports: node:assert/strict, ../livebrain.mjs, ../livecall.mjs
 - `showcase/tauri/sidecar/test/livedraw.test.mjs` (123L) — exports: - | imports: node:assert/strict, ../livebrain.mjs, ../livecall.mjs, ../tools.mjs
 - `showcase/tauri/sidecar/test/livememory.test.mjs` (147L) — exports: - | imports: node:assert/strict, node:fs, node:os, node:path
 - `showcase/tauri/sidecar/test/liveversion.test.mjs` (21L) — exports: - | imports: node:assert/strict, ../live.mjs
 - `showcase/tauri/sidecar/test/local.test.mjs` (144L) — exports: - | imports: node:assert/strict, @kenkaiiii/gg-core, ../local.mjs
+- `showcase/tauri/sidecar/test/localstart.test.mjs` (71L) — exports: - | imports: node:assert/strict, node:fs, node:os, node:path, ../comfy.mjs, ../localstart.mjs
 - `showcase/tauri/sidecar/test/looks.test.mjs` (104L) — exports: - | imports: node:assert/strict, node:fs, node:url, ../fish.mjs
 - `showcase/tauri/sidecar/test/loopguard.test.mjs` (367L) — exports: - | imports: node:assert/strict, node:fs, node:url, ../loopguard.mjs
 - `showcase/tauri/sidecar/test/markdown.test.mjs` (51L) — exports: - | imports: node:assert/strict, node:fs, node:vm
 - `showcase/tauri/sidecar/test/marks.test.mjs` (35L) — exports: - | imports: node:assert/strict, ../marks.mjs
-- `showcase/tauri/sidecar/test/mcp.test.mjs` (221L) — exports: - | imports: node:assert/strict, node:fs, node:os, node:path
+- `showcase/tauri/sidecar/test/mcp.test.mjs` (222L) — exports: - | imports: node:assert/strict, node:fs, node:os, node:path
 - `showcase/tauri/sidecar/test/mindmap.test.mjs` (18L) — exports: - | imports: node:assert/strict, ../draw.mjs, node:fs
 - `showcase/tauri/sidecar/test/mvp-dogfood.test.mjs` (107L) — exports: - | imports: node:assert/strict, node:child_process, node:fs, node:os, node:path, ../a2a-bus.mjs, ../context-monitor.mjs, ../kanban.mjs, ../safety.mjs
 - `showcase/tauri/sidecar/test/nlm-circuit.test.mjs` (92L) — exports: - | imports: node:assert/strict, node:fs, node:os, node:path, ../mcp.mjs, ../nlm-circuit.mjs, ../secondbrain.mjs
@@ -188,7 +207,7 @@ Generated: 2026-12-02T21:32:08.654Z | Files: 254
 - `showcase/tauri/sidecar/test/rebrand.test.mjs` (46L) — exports: - | imports: node:assert/strict, node:fs, node:os, node:path, node:child_process, node:url, ../rebrand.mjs
 - `showcase/tauri/sidecar/test/regress-live.test.mjs` (499L) — exports: - | imports: node:assert/strict, zod, ../live.mjs, ../livebrain.mjs, ../livecall.mjs, ../voicemode.mjs
 - `showcase/tauri/sidecar/test/regress-multiagent.test.mjs` (89L) — exports: - | imports: node:assert/strict, node:child_process, node:fs, node:os, node:path, node:url, ../a2a-bus.mjs, ../budget.mjs, ../handoff-packer.mjs, ../kanban.mjs, ../mcp.mjs, ../nlm-circuit.mjs, ../privacy-router.mjs, ../privacy-screen.mjs, ../repo-map.mjs, ../safety.mjs, ../worktree.mjs
-- `showcase/tauri/sidecar/test/regress-trim.test.mjs` (40L) — exports: - | imports: node:assert/strict, ../agentrun.mjs
+- `showcase/tauri/sidecar/test/regress-trim.test.mjs` (54L) — exports: - | imports: node:assert/strict, ../agentrun.mjs
 - `showcase/tauri/sidecar/test/regress-unit.test.mjs` (230L) — exports: - | imports: node:assert/strict, node:fs, node:os, node:path, node:events
 - `showcase/tauri/sidecar/test/repeat.test.mjs` (141L) — exports: - | imports: node:assert/strict, node:fs, node:os, node:path
 - `showcase/tauri/sidecar/test/reply.test.mjs` (52L) — exports: - | imports: node:assert/strict
@@ -196,14 +215,14 @@ Generated: 2026-12-02T21:32:08.654Z | Files: 254
 - `showcase/tauri/sidecar/test/route.test.mjs` (105L) — exports: - | imports: node:assert/strict, ../route.mjs
 - `showcase/tauri/sidecar/test/rtl.test.mjs` (16L) — exports: - | imports: node:assert/strict, node:fs, node:vm
 - `showcase/tauri/sidecar/test/run.mjs` (74L) — exports: - | imports: node:child_process, node:fs, node:os, node:path, node:url, ../repo-map.mjs
-- `showcase/tauri/sidecar/test/safety.test.mjs` (653L) — exports: - | imports: node:assert/strict, ../safety.mjs, node:fs, node:os, node:path
+- `showcase/tauri/sidecar/test/safety.test.mjs` (682L) — exports: - | imports: node:assert/strict, ../safety.mjs, node:fs, node:os, node:path
 - `showcase/tauri/sidecar/test/secondbrain.test.mjs` (313L) — exports: - | imports: node:assert/strict, node:fs, node:os, node:path, node:url
 - `showcase/tauri/sidecar/test/secrets.test.mjs` (119L) — exports: - | imports: node:assert/strict, node:fs, node:os, node:path, ../secrets.mjs
 - `showcase/tauri/sidecar/test/settingsexamples.test.mjs` (44L) — exports: - | imports: node:assert/strict, node:fs, node:url, ../voicemode.mjs, ../secondbrain.mjs
 - `showcase/tauri/sidecar/test/skills.test.mjs` (148L) — exports: - | imports: node:assert/strict, node:fs, node:os, node:path
 - `showcase/tauri/sidecar/test/skipallow.test.mjs` (67L) — exports: - | imports: node:assert/strict, node:fs, node:os, node:path, ../tools.mjs
 - `showcase/tauri/sidecar/test/snooze.test.mjs` (67L) — exports: - | imports: node:assert/strict, node:fs, node:os, node:path
-- `showcase/tauri/sidecar/test/speaker.test.mjs` (551L) — exports: - | imports: node:assert/strict, ../speaker.mjs, ../fish.mjs, node:fs
+- `showcase/tauri/sidecar/test/speaker.test.mjs` (553L) — exports: - | imports: node:assert/strict, ../speaker.mjs, ../fish.mjs, node:fs
 - `showcase/tauri/sidecar/test/speech.test.mjs` (222L) — exports: - | imports: node:assert/strict, ../speech.mjs
 - `showcase/tauri/sidecar/test/store.test.mjs` (339L) — exports: - | imports: node:assert/strict, node:fs, node:os, node:path
 - `showcase/tauri/sidecar/test/subagents.test.mjs` (61L) — exports: - | imports: node:assert/strict, ../subagents.mjs
@@ -211,7 +230,8 @@ Generated: 2026-12-02T21:32:08.654Z | Files: 254
 - `showcase/tauri/sidecar/test/tagplace.test.mjs` (128L) — exports: - | imports: node:assert/strict, node:fs, node:vm
 - `showcase/tauri/sidecar/test/thoughtleak.test.mjs` (77L) — exports: - | imports: node:assert/strict, ../reply.mjs
 - `showcase/tauri/sidecar/test/toolplay.test.mjs` (30L) — exports: - | imports: node:assert/strict, node:fs, node:vm
-- `showcase/tauri/sidecar/test/toolschema.test.mjs` (182L) — exports: - | imports: node:assert/strict, @kenkaiiii/gg-ai, ../tools.mjs, child_process, fs
+- `showcase/tauri/sidecar/test/toolschema.test.mjs` (201L) — exports: - | imports: node:assert/strict, @kenkaiiii/gg-ai, ../tools.mjs, child_process, fs
+- `showcase/tauri/sidecar/test/uilang.test.mjs` (43L) — exports: - | imports: node:assert/strict, ../uilang.mjs
 - `showcase/tauri/sidecar/test/voicemode.test.mjs` (82L) — exports: - | imports: node:assert/strict, node:fs, node:url, ../voicemode.mjs, ../gemini.mjs
 - `showcase/tauri/sidecar/test/voicemodel.test.mjs` (83L) — exports: - | imports: node:assert/strict, node:crypto, node:fs, node:http, node:os, node:path, ../voicemodel.mjs
 - `showcase/tauri/sidecar/test/voiceout.test.mjs` (62L) — exports: - | imports: node:assert/strict, node:fs, node:vm
@@ -220,17 +240,21 @@ Generated: 2026-12-02T21:32:08.654Z | Files: 254
 - `showcase/tauri/sidecar/test/whatsnew.test.mjs` (29L) — exports: - | imports: node:assert/strict, node:fs, ../whatsnew.mjs
 - `showcase/tauri/sidecar/test/winopen.test.mjs` (13L) — exports: - | imports: node:assert/strict, ../tools.mjs
 - `showcase/tauri/sidecar/test/wintray.test.mjs` (34L) — exports: - | imports: node:assert/strict, ../wintray.mjs
-- `showcase/tauri/sidecar/test/workflows-wallpaper.test.mjs` (205L) — exports: - | imports: node:assert/strict, node:fs, node:module, node:os, node:path, node:url, ../workflows.mjs, ../viz-graphs.mjs, ../../../jarvis/wallpaper-layout.js
+- `showcase/tauri/sidecar/test/workflows-wallpaper.test.mjs` (245L) — exports: - | imports: node:assert/strict, node:fs, node:module, node:os, node:path, node:url, ../workflows.mjs, ../viz-graphs.mjs, ../../../jarvis/wallpaper-layout.js
 - `showcase/tauri/sidecar/test/worktree.test.mjs` (104L) — exports: - | imports: node:assert/strict, node:child_process, node:fs, node:os, node:path, ../worktree.mjs
-- `showcase/tauri/sidecar/tools.mjs` (1357L) — exports: SLOW_TOOLS:23, expand:26, resolveAt:28, run:57, winOpen:72, shellFor:75, parseDesktopEntry:88, findDesktopApp:106, launch:143, fitImage:198, imageBlock:205, typedAddress:215, frontLine:228, copyText:249, sideSearchFor:259, guardFetch:265, oneYesNoAtATime:269, createTools:284 | imports: node:child_process, node:fs, node:fs/promises, node:os, node:path, @kenkaiiii/ggcoder/web, zod, ./pointing.mjs, ./safety.mjs, ./draw.mjs, ./intro.mjs, ./platform.mjs, ./store.mjs, ./snooze.mjs, ./jobs.mjs, ./skills.mjs, ./privacy-screen.mjs
-- `showcase/tauri/sidecar/viz-graphs.mjs` (111L) — exports: buildConnectorsGraph:6, buildBrainGraph:43, buildDataAccessGraph:79 | imports: ./connectors-catalog.mjs
+- `showcase/tauri/sidecar/tools.mjs` (1508L) — exports: SLOW_TOOLS:27, expand:30, resolveAt:32, run:61, winOpen:76, shellFor:79, parseDesktopEntry:92, findDesktopApp:110, launch:147, fitImage:202, imageBlock:209, typedAddress:219, frontLine:232, copyText:253, sideSearchFor:263, guardFetch:269, oneYesNoAtATime:273, gpuPauseFile:291, imageProgressFile:293, lastJobFile:295, imagesBusy:300, lastJob:302, createTools:311 | imports: node:child_process, node:fs, node:fs/promises, node:os, node:path, @kenkaiiii/ggcoder/web, zod, ./pointing.mjs, ./safety.mjs, ./draw.mjs, ./intro.mjs, ./platform.mjs, ./store.mjs, ./snooze.mjs, ./jobs.mjs, ./skills.mjs, ./privacy-screen.mjs, ./comfy.mjs, ./imagebatch.mjs, ./datadir.mjs, ./board-handoff.mjs
+- `showcase/tauri/sidecar/tunnel.mjs` (45L) — exports: findCloudflared:9, startQuickTunnel:19, installCloudflared:38 | imports: node:child_process, node:fs, node:path
+- `showcase/tauri/sidecar/uilang.mjs` (174L) — exports: tr:152, setUiLang:161, localizeUi:164
+- `showcase/tauri/sidecar/viz-graphs.mjs` (149L) — exports: brainDocs:9, buildConnectorsGraph:30, buildBrainGraph:67, buildDataAccessGraph:117 | imports: node:fs, node:path, ./connectors-catalog.mjs
 - `showcase/tauri/sidecar/voicemode.mjs` (26L) — exports: VOICE_MODES:3, DEFAULT_VOICE_MODE:4, DEFAULT_LIVE_MODEL:5, voiceModeOf:8, setVoiceMode:11, liveVoiceOf:18, setLiveVoice:21
 - `showcase/tauri/sidecar/voicemodel.mjs` (114L) — exports: MODEL:11, totalBytes:21, sizeLabel:22, modelDir:24, isReady:32, downloadModel:52 | imports: node:crypto, node:fs, node:fs/promises, node:path, node:stream/promises, ./datadir.mjs
 - `showcase/tauri/sidecar/voicestudio.mjs` (192L) — exports: STUDIO_DEFAULT_URL:11, STUDIO_RATE:12, SENTENCE_TIMEOUT:15, FIRST_SENTENCE_TIMEOUT:16, studioUrl:19, STUDIO_MESSAGES:30, studioStatus:45, plain:77, StudioVoice:92
 - `showcase/tauri/sidecar/wakename.mjs` (24L) — exports: DEFAULT_WAKE_NAME:4, cleanWakeName:11, wakeName:23
+- `showcase/tauri/sidecar/webcall-bridge.mjs` (236L) — exports: createWebCallBridge:103 | imports: node:crypto, ws, ./live.mjs, ./livebrain.mjs, ./sip-bridge.mjs
+- `showcase/tauri/sidecar/whatsapp-bridge.mjs` (193L) — exports: verifyWhatsappSignature:15, verifyWhatsappChallenge:25, extractWhatsappMessages:35, createWhatsappBridge:57 | imports: node:crypto, ./safety.mjs
 - `showcase/tauri/sidecar/whatsnew.mjs` (48L) — exports: newer:4, whatsNewOnStart:12, KINDS:18, LIMITS:19, checkWhatsNew:21
 - `showcase/tauri/sidecar/wintray.mjs` (37L) — exports: trayEntries:8, entriesFor:22, showTrayIcon:26
-- `showcase/tauri/sidecar/workflows.mjs` (164L) — exports: WORKFLOW_PRESETS:12, getWorkflowPreset:24, slugifyProjectName:27, scaffoldProjectDir:35, buildProjectGraph:60, workflowPromptFor:89, buildTrayMenu:129 | imports: node:child_process, node:fs, node:path, node:util, ./repo-map.mjs, ./safety.mjs
+- `showcase/tauri/sidecar/workflows.mjs` (169L) — exports: WORKFLOW_PRESETS:12, getWorkflowPreset:24, slugifyProjectName:27, scaffoldProjectDir:35, buildProjectGraph:60, workflowPromptFor:89, buildTrayMenu:132 | imports: node:child_process, node:fs, node:path, node:util, ./repo-map.mjs, ./safety.mjs
 - `showcase/tauri/sidecar/worktree.mjs` (136L) — exports: isOwnWorktree:22, worktreeSpec:29, setupWorktree:71, mergeDryRun:85, defaultKillWorktreePids:103, teardownWorktree:120 | imports: node:child_process, node:fs, node:path, node:util, ./repo-map.mjs
 - `showcase/tauri/src-tauri/build.rs` (52L) — exports: - | imports: std::path::PathBuf, std::process::Command
 - `showcase/tauri/src-tauri/hands-win/src/act.rs` (1012L) — exports: press_combo:34, press_key:46, type_text:57, move_to:72, click:77, wheel:87, give_back:150, act:925 | imports: crate::logic::*, crate::uia::*, crate::win::*, crate::{out, progress}, serde_json::{json, Value}, std::sync::Mutex, std::thread::sleep, std::time::{Duration, Instant}, windows::Win32::Foundation::{HWND, POINT}, windows::Win32::System::SystemInformation::GetTickCount, windows::Win32::UI::Input::KeyboardAndMouse::*, windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, SetCursorPos}
@@ -258,7 +282,7 @@ Generated: 2026-12-02T21:32:08.654Z | Files: 254
     use super::*
 - `showcase/tauri/src-tauri/src/linux.rs` (748L) — exports: Session:16, name:22, session:39, init:44, set_hit_rects:78, unmanaged_overlay:114, set_unmanaged:125, activate:160, left_button_down:230, keys_state:252, screenshot:439, set_clipboard:484, appimage:493, login_item:554, launch_command:593, open_releases_page:600 | imports: std::path::{Path, PathBuf}, std::sync::OnceLock, std::time::Duration, serde_json::{json, Value}, tauri::{AppHandle, Manager}, gtk::cairo::{RectangleInt, Region}, gtk::prelude::WidgetExt, gtk::prelude::{GtkWindowExt, WidgetExt}, gtk::glib::prelude::ObjectExt, gtk::glib::translate::ToGlibPtr, x11rb::connection::Connection, x11rb::protocol::xproto::{ClientMessageEvent, ConnectionExt, EventMask}, x11rb::protocol::xproto::ConnectionExt, crate::tap::{COMMAND, CONTROL, OPTION, OTHER_MOD, SHIFT}, gtk::gdk::prelude::WindowExtManual, std::collections::HashMap, std::sync::atomic::{AtomicU32, Ordering}, futures_core::Stream, zbus::{Connection, OwnedObjectPath, OwnedVariant, Proxy, Variant as V}, std::sync::atomic::{AtomicBool, Ordering}, std::sync::{Arc, Mutex}, std::task::{Poll, Waker}, tests {
     use super::*
-- `showcase/tauri/src-tauri/src/main.rs` (2275L) — exports: OVERLAY_HOT:91, hide_panel:844 | imports: fullscreen, linux, sidecar, snapshot, tap, voice, wallpaper, std::fs::OpenOptions, std::io::Write, std::path::PathBuf, std::process::{Child, ChildStdin, Command, Stdio}, std::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering}, std::sync::Mutex, std::time::Instant, std::{thread, time::Duration}, serde_json::{json, Value}, tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu}, tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}, tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Wry}, sidecar::spawn_sidecar, voice::{init_hotkeys, set_esc, set_hotkey, start_voice, stop_voice, to_voice, voice_binary}, std::os::windows::process::CommandExt, objc2::runtime::{AnyObject, Bool}, objc2::{class, msg_send}, objc2::runtime::AnyObject, tauri_plugin_dialog::DialogExt, objc2::rc::Retained, objc2::msg_send, objc2::runtime::{AnyClass, AnyObject, Bool}, objc2::{msg_send, sel}, objc2_service_management::{SMAppService, SMAppServiceStatus}, tauri_plugin_updater::UpdaterExt, tests {
+- `showcase/tauri/src-tauri/src/main.rs` (2318L) — exports: OVERLAY_HOT:95, hide_panel:860 | imports: fullscreen, linux, sidecar, snapshot, tap, voice, wallpaper, std::fs::OpenOptions, std::io::Write, std::path::PathBuf, std::process::{Child, ChildStdin, Command, Stdio}, std::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering}, std::sync::Mutex, std::time::Instant, std::{thread, time::Duration}, serde_json::{json, Value}, tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu}, tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}, tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Wry}, sidecar::spawn_sidecar, voice::{init_hotkeys, set_esc, set_hotkey, start_voice, stop_voice, to_voice, voice_binary}, std::os::windows::process::CommandExt, objc2::runtime::{AnyObject, Bool}, objc2::{class, msg_send}, objc2::runtime::AnyObject, tauri_plugin_dialog::DialogExt, objc2::rc::Retained, objc2::msg_send, objc2::runtime::{AnyClass, AnyObject, Bool}, objc2::{msg_send, sel}, objc2_service_management::{SMAppService, SMAppServiceStatus}, tauri_plugin_updater::UpdaterExt, tests {
     use super::*
 - `showcase/tauri/src-tauri/src/sidecar.rs` (173L) — exports: QUITTING:36, spawn_sidecar:42 | imports: super::*, std::io::{BufRead, BufReader}, tests {
     use super::*
@@ -267,7 +291,7 @@ Generated: 2026-12-02T21:32:08.654Z | Files: 254
     use super::*
 - `showcase/tauri/src-tauri/src/voice.rs` (406L) — exports: voice_binary:24, start_voice:28, stop_voice:100, to_voice:110, init_hotkeys:125, set_hotkey:173, set_esc:209, highlight_mods:273 | imports: super::*, std::cell::RefCell, std::io::{BufRead, BufReader, Write}, std::process::Child, std::sync::atomic::AtomicU32, global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState}, global_hotkey::hotkey::HotKey, global_hotkey::hotkey::{Code, HotKey}, global_hotkey::hotkey::Modifiers, tests {
     use super::*
-- `showcase/tauri/src-tauri/src/wallpaper.rs` (414L) — exports: WALLPAPER_LABEL:13, HotBtn:16, ensure_attached:200, set_enabled:237, forward_state:305, forward_event:314, update_buttons:326, on_cursor_tick:364 | imports: std::sync::atomic::{AtomicBool, Ordering}, std::sync::Mutex, std::time::{Duration, Instant}, std::{ffi::c_void, thread}, serde_json::{json, Value}, tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder}, crate::{left_button_down, to_sidecar}
+- `showcase/tauri/src-tauri/src/wallpaper.rs` (435L) — exports: WALLPAPER_LABEL:13, HotBtn:16, ensure_attached:204, set_enabled:251, forward_state:322, forward_event:331, update_buttons:343, on_cursor_tick:381 | imports: std::sync::atomic::{AtomicBool, Ordering}, std::sync::Mutex, std::time::{Duration, Instant}, std::{ffi::c_void, thread}, serde_json::{json, Value}, tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder}, crate::{left_button_down, to_sidecar}
 - `showcase/tauri/src-tauri/voice-win/src/audio.rs` (373L) — exports: Resampler:15, new:23, push:27, Sink:50, new:60, feed:70, MicError:92, new:98, mic_problem:111, Source:132, read_wav:144, play_file:162, has_input:186, CHOSEN:192, unique:196, mics:209, mics:219, devices:226, devices:248, has_input:253, open_mic:258, open_mic:316 | imports: crate::{Ev, RATE}, crate::log, std::path::Path, std::sync::atomic::{AtomicBool, Ordering}, std::sync::mpsc::Sender, std::sync::{Arc, Mutex}, cpal::ErrorKind::*, cpal::traits::HostTrait, cpal::traits::DeviceTrait, cpal::traits::{DeviceTrait, HostTrait}, serde_json::json, cpal::traits::{DeviceTrait, HostTrait, StreamTrait}, cpal::{FromSample, SampleFormat, SizedSample, I24, U24}, tests {
     use super::*, cpal::{Error, ErrorKind}
 - `showcase/tauri/src-tauri/voice-win/src/ink.rs` (487L) — exports: Pt:9, add_point:22, closing:37, encloses:55, capture_box:74, marks:96, draw_strokes:110, downscale:151, Ink:183, set_armed:195, follow:213, capture:270, take:281, clear:292, cursor:332, capture:388, cursor:412, capture:415 | imports: serde_json::{json, Value}, imp {

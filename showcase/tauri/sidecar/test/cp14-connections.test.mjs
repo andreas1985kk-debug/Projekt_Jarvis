@@ -22,7 +22,7 @@ const win = { id: 7, app: 'TextEdit', title: 'notes.txt', bounds: [0, 0, 800, 60
 let o = { ok: true, window: win };
 if (a[0] === 'act') o = { ok: true, done: JSON.parse(a[1]).steps.map((s) => s.do), window: win };
 if (a[0] === 'ui') o = { ok: true, window: win, controls: [], texts: [], note: 'Nothing to list.' };
-if (a[0] === 'windows') o = { ok: true, windows: [{ id: 8, exe: 'Antigravity', app: 'Antigravity', title: 'Projekt' }] };
+if (a[0] === 'locate' && a[1] === 'app:Antigravity') o = { ok: true, window: { id: 8, exe: 'Antigravity', app: 'Antigravity', title: 'Projekt' } };
 console.log(JSON.stringify(o));
 `);
 process.env.JARVIS_HANDS = handsFake;
@@ -218,6 +218,7 @@ if (['darwin', 'win32'].includes(process.platform)) {
   const agOut = await handoffAg.execute({ prompt: 'Teste Projekt', new_conversation: true, submit: true }, { toolCallId: 'ag3' });
   assert.match(agOut, /In Antigravity/);
   assert.ok(fs.readFileSync(handsLog, 'utf8').includes('"act"'), 'confirmed Antigravity handoff ran act steps');
+  assert.ok(fs.readFileSync(handsLog, 'utf8').includes('["locate","app:Antigravity"]'), 'found by locate, which also brings a minimised window back');
   console.log('CP-14 computer control ok');
 } else console.log('CP-14 computer control: skipped (macOS and Windows only)');
 console.log('cp14 connections ok');

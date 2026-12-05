@@ -186,7 +186,8 @@ console.log('mcp ok');
 }
 
 // Windows launcher resolution & actionable failure diagnostics (Chrome DevTools, Keep, npx.cmd -> npx-cli.js, uvx).
-{
+// Windows only: it finds real files through win32 paths, which do not exist on Linux/macOS disks.
+if (process.platform === 'win32') {
   const { explainMcpFailure, resolveWinMcpCommand } = await import('../mcp.mjs');
   const winRoot = path.join(TMP, 'win-node');
   const npmBin = path.join(winRoot, 'node_modules', 'npm', 'bin');

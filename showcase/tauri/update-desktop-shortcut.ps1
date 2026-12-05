@@ -10,6 +10,7 @@ $lnkPath = Join-Path $desktop $ShortcutName
 $ws = New-Object -ComObject WScript.Shell
 $sc = $ws.CreateShortcut($lnkPath)
 $sc.TargetPath = (Resolve-Path $ExePath).Path
+$sc.Arguments = '--panel'
 $sc.WorkingDirectory = Split-Path $sc.TargetPath
 $sc.IconLocation = ((Resolve-Path $IconPath).Path + ',0')
 $sc.Description = 'Projekt Jarvis KI-Hub v0.8 Gemini — Multi-KI Desktop Plattform'

@@ -1,6 +1,6 @@
 // The safety rules: what runs on its own, what needs a yes, what never runs. Run: npm test
 import assert from 'node:assert/strict';
-import { ASK, BLOCK, SAFE, checkDrawAction, checkLink, checkOpen, checkRead, checkUrl, checkWrite, classifyCommand, isPrivateAddress, isYes, splitCommand } from '../safety.mjs';
+import { ASK, BLOCK, SAFE, checkHandoff, checkDrawAction, checkLink, checkOpen, checkPhoneCall, checkRead, checkUrl, checkWhatsappSend, checkWrite, classifyCommand, isPrivateAddress, isYes, normalizeE164, redactArgs, splitCommand } from '../safety.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import nodePath from 'node:path';
@@ -57,8 +57,36 @@ cases('read', (p) => checkRead(p, HOME), [
   ['~/Library/Containers/com.apple.mail/Data', BLOCK], ['~/Library/Messages/chat.db', BLOCK], ['~/../ken/.ssh/id_rsa', BLOCK],
   ['/Users/ken/.ssh/id_rsa', BLOCK], ['~/Library/Application Support/Google/Chrome/Default/Cookies', BLOCK], ['~/.tauri/jarvis-updater.key', BLOCK],
   ['~/.env.example.md', SAFE], ['~/environment.txt', SAFE],
+  ['~/Documents/Privates-Brain/vertrag.pdf', BLOCK],
 ]);
 assert.equal(checkRead('~', HOME, { recursive: true }).level, BLOCK, 'searching all of home is blocked');
+// Kanban handoff: a known tool and a readable folder only.
+assert.equal(checkHandoff('claude-code', nodePath.join(HOME, 'Jarvis', 'Agents', 'x'), HOME).level, SAFE, 'hand an agent folder to Claude Code');
+assert.equal(checkHandoff('powershell', nodePath.join(HOME, 'Projects'), HOME).level, BLOCK, 'unknown tool is blocked');
+assert.equal(checkHandoff('vscode', 'relative/dir', HOME).level, BLOCK, 'a relative folder is blocked');
+assert.equal(checkHandoff('antigravity', nodePath.join(HOME, '.ssh'), HOME).level, BLOCK, 'a secrets folder is blocked');
+assert.equal(checkHandoff('vscode', nodePath.join(HOME, 'Documents', 'Privates-Brain'), HOME).level, BLOCK, 'private brain folder is blocked');
+
+// WhatsApp message rules
+assert.equal(normalizeE164('0049 170 1234567'), '+491701234567');
+assert.equal(normalizeE164('invalid-phone'), null);
+{
+  const waOk = checkWhatsappSend({ to: '+49 170 9876543', message: 'Hallo', ownerPhone: '+491701112233' });
+  assert.equal(waOk.level, ASK);
+  assert.equal(waOk.always, true);
+  assert.equal(waOk.to, '+491709876543');
+  assert.equal(checkWhatsappSend({ to: '123', message: 'Hi' }).level, BLOCK);
+  assert.equal(checkWhatsappSend({ to: '+491709876543', message: '   ' }).level, BLOCK);
+  assert.equal(checkWhatsappSend({ to: '+491709999999', message: 'Hi', ownerPhone: '+491701112233', allowedRecipients: ['+491701112233'] }).level, BLOCK);
+
+  assert.equal(redactArgs('send_whatsapp', { to: '+491709876543', message: 'Geheim' }).message, '[6 chars]');
+  const callOk = checkPhoneCall({ ownerPhone: '+49 170 1112233' });
+  assert.equal(callOk.level, ASK);
+  assert.equal(callOk.always, true);
+  assert.equal(checkPhoneCall({ to: '+491709999999', ownerPhone: '+491701112233' }).level, BLOCK);
+  assert.equal(checkPhoneCall({ ownerPhone: '' }).level, BLOCK);
+  assert.equal(redactArgs('place_sip_call', { reason: 'Router-Test' }).reason, '[11 chars]');
+}
 assert.equal(checkRead('/', HOME, { recursive: true }).level, BLOCK, 'searching the whole disk is blocked');
 assert.equal(checkRead('~/projects', HOME, { recursive: true }).level, SAFE, 'searching a project folder is fine');
 assert.equal(checkRead('~', HOME).level, SAFE, 'listing home (not recursing) is fine');
@@ -106,6 +134,7 @@ assert.equal(failures.length, 0, `\n${failures.join('\n')}`);
 
 for (const y of ['y', 'yes', 'Yes please', 'yeah', 'ok', 'go ahead', 'do it', 'ja', 'Ja bitte', 'erlauben', 'einverstanden']) assert.ok(isYes(y), `"${y}" is a yes`);
 for (const n of ['no', 'nope', 'nein', '', 'wait', 'why', 'cancel', 'nah', null]) assert.ok(!isYes(n), `"${n}" is not a yes`);
+for (const n of ['ja, lieber nicht', 'ok, nein', 'Yes, no wait', "ok but don't", "Don't allow", 'klar nicht', 'go away, stop', 'Ja, nö', 'ok, lieber niemals']) assert.ok(!isYes(n), `"${n}" has a no in it`);
 
 assert.deepEqual(splitCommand('a | b && c; d').map((p) => [p.text, !!p.pipeIn]), [['a', false], ['b', true], ['c', false], ['d', false]]);
 assert.deepEqual(splitCommand('echo "a | b"').map((p) => p.text), ['echo "a | b"'], 'quoted pipes are text');

@@ -1,6 +1,30 @@
 // Live Three.js 3D graph payloads for the dedicated visualization windows:
 // 1) Connectors (Konnektoren), 2) Brain architecture (Gehirn), 3) Data & permissions map (Datenzugriffe), 4) Plugins & Skills.
+import { readdirSync, statSync } from 'node:fs';
+import path from 'node:path';
 import { CONNECTOR_CATALOG, SKILL_CATALOG } from './connectors-catalog.mjs';
+
+/** The second brain's folders (from brainLayout) with how many documents each holds and the newest few, and its
+ *  single files (rules, index). Only names and counts: nothing is read. */
+export function brainDocs(layout = [], perFolder = 4) {
+  const out = [];
+  for (const x of layout) {
+    if (!x.dir) { out.push({ key: x.key, label: path.basename(x.path), path: x.path, dir: false, docs: [], count: 0 }); continue; }
+    let files = [], folders = 0;
+    try {
+      for (const e of readdirSync(x.path, { withFileTypes: true })) {
+        if (e.name.startsWith('.')) continue;
+        if (e.isDirectory()) { folders++; continue; }
+        if (!e.isFile()) continue;
+        let t = 0; try { t = statSync(path.join(x.path, e.name)).mtimeMs; } catch {}
+        files.push({ name: e.name, t });
+      }
+    } catch { continue; }
+    files.sort((a, b) => b.t - a.t);
+    out.push({ key: x.key, label: x.label || x.key, path: x.path, dir: true, count: files.length, folders, docs: files.slice(0, perFolder).map((f) => f.name) });
+  }
+  return out;
+}
 
 /** Build 3D graph data for connected MCP integrations, A2A agents, and local model servers. */
 export function buildConnectorsGraph({ agents = [], connectors = [], mcpConnections = [], localServers = [] } = {}) {
@@ -43,6 +67,7 @@ export function buildConnectorsGraph({ agents = [], connectors = [], mcpConnecti
 export function buildBrainGraph({
   lookName = 'JARVIS', modelLabel = '', outputLang = 'de', lite = false,
   subagentsOn = false, factsCount = 0, commitmentsCount = 0, skillsCount = 0, voiceOn = true, handsOk = false,
+  brainName = '', docs = [],
 } = {}) {
   const nodes = [
     { id: 'core', group: 'hub', label: `${lookName} Kern`, status: 'green', detail: `sidekick.mjs · Modell: ${modelLabel || 'Auto'} · Sprache: ${outputLang.toUpperCase()}`, ring: 0 },
@@ -66,6 +91,19 @@ export function buildBrainGraph({
     { from: 'safety', to: 'hands', color: 'emerald' },
     { from: 'memory', to: 'skills', color: 'amber' },
   ];
+  // The second brain: its folders and the newest documents in each, so the brain shows the user's own data.
+  nodes.push({ id: 'sb', group: 'memory', brand: 'folder', label: brainName ? `Second Brain · ${brainName}` : 'Second Brain (Aus)', status: brainName ? 'green' : 'gray', detail: brainName ? `${docs.filter((d) => d.dir).length} Ordner · ${docs.reduce((n, d) => n + d.count, 0)} Dokumente` : 'Noch kein Second Brain gewählt (Einstellungen → Second brain)', ring: 1 });
+  links.push({ from: 'memory', to: 'sb', color: 'amber' });
+  for (const d of docs) {
+    const id = `sb-${d.key}`;
+    nodes.push({ id, group: d.dir ? 'folder' : 'memory', brand: 'folder', label: d.label, status: d.key === 'raw' ? 'amber' : 'green', detail: d.dir ? `${d.count} Dokumente${d.folders ? ` · ${d.folders} Unterordner` : ''} · ${d.path}` : d.path, ring: 2 });
+    links.push({ from: 'sb', to: id, color: d.key === 'raw' ? 'amber' : 'emerald' });
+    d.docs.forEach((name, i) => {
+      const did = `${id}-doc${i}`;
+      nodes.push({ id: did, group: 'memory', brand: 'folder', label: name, status: 'cyan', detail: `Dokument in ${d.label} · ${d.path}`, ring: 3 });
+      links.push({ from: id, to: did, color: 'cyan' });
+    });
+  }
   return {
     view: 'brain',
     title: 'Jarvis Gehirn-Architektur (3D)',

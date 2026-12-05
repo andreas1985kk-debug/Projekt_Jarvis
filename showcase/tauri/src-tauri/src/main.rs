@@ -40,8 +40,12 @@ static ONBOARDING: AtomicBool = AtomicBool::new(false);
 const ONBOARDING_LABEL: &str = "onboarding";
 const PANEL_LABEL: &str = "panel";
 const COMMAND_CENTER_LABEL: &str = "command_center";
+/// The radial graph world in its own window: the Command Center page with `?view=graph`, fed the same messages.
+const GRAPH_WORLD_LABEL: &str = "graph_world";
 /// When the panel last hid because it lost focus: a click on the icon that caused it mustn't reopen it.
 static PANEL_BLURRED: Mutex<Option<Instant>> = Mutex::new(None);
+/// When the panel was last asked to show: ignore immediate OS focus bounce (e.g. Explorer double-click).
+static PANEL_SHOWN_AT: Mutex<Option<Instant>> = Mutex::new(None);
 /// Counts opens, so a close that's still playing its animation can tell it was opened again and stay up.
 static PANEL_GEN: AtomicUsize = AtomicUsize::new(0);
 /// The close animation is playing (the window is still on screen, but on its way out).
@@ -142,24 +146,34 @@ fn to_onboarding(app: &AppHandle, msg: &Value) {
 
 /// Forward live board/A2A-bus payloads into the dedicated Command Center window (never touches the Orb overlay).
 fn to_command_center(app: &AppHandle, msg: &Value) {
-    if let Some(w) = app.get_webview_window(COMMAND_CENTER_LABEL) {
-        let _ = w.eval(format!("window.__commandCenter&&window.__commandCenter({msg})"));
+    for label in [COMMAND_CENTER_LABEL, GRAPH_WORLD_LABEL] {
+        if let Some(w) = app.get_webview_window(label) {
+            let _ = w.eval(format!("window.__commandCenter&&window.__commandCenter({msg})"));
+        }
     }
 }
 
 /// Open or focus the dedicated multi-agent Command Center window (`showcase/jarvis/command-center.html`).
 fn open_command_center(app: &AppHandle) {
+    open_board_window(app, COMMAND_CENTER_LABEL, "jarvis/command-center.html", "Projekt Jarvis KI-Hub v0.8 Gemini — Command Center", (1520.0, 880.0));
+}
+
+fn open_graph_world(app: &AppHandle) {
+    open_board_window(app, GRAPH_WORLD_LABEL, "jarvis/command-center.html?view=graph", "Projekt Jarvis KI-Hub v0.8 Gemini — Radiale Graph-Welt", (1100.0, 760.0));
+}
+
+fn open_board_window(app: &AppHandle, label: &str, url: &str, title: &str, size: (f64, f64)) {
     set_dock(app, true);
-    if let Some(w) = app.get_webview_window(COMMAND_CENTER_LABEL) {
+    if let Some(w) = app.get_webview_window(label) {
         let _ = w.show();
         let _ = w.set_focus();
-        activate_window(app, COMMAND_CENTER_LABEL);
+        activate_window(app, label);
         return;
     }
-    let b = WebviewWindowBuilder::new(app, COMMAND_CENTER_LABEL, WebviewUrl::App("jarvis/command-center.html".into()))
-        .title("Projekt Jarvis KI-Hub v0.8 Gemini — Command Center")
-        .inner_size(1520.0, 880.0)
-        .min_inner_size(960.0, 600.0)
+    let b = WebviewWindowBuilder::new(app, label, WebviewUrl::App(url.into()))
+        .title(title)
+        .inner_size(size.0, size.1)
+        .min_inner_size(760.0, 520.0)
         .resizable(true)
         .center()
         .focused(true)
@@ -172,11 +186,11 @@ fn open_command_center(app: &AppHandle) {
                     set_dock(&app2, false);
                 }
             });
-            activate_window(app, COMMAND_CENTER_LABEL);
+            activate_window(app, label);
         }
         Err(e) => {
             set_dock(app, false);
-            eprintln!("command center failed to open: {e}");
+            eprintln!("{label} failed to open: {e}");
         }
     }
 }
@@ -795,6 +809,7 @@ fn intro_at_tray(app: &AppHandle, tray: Option<tauri::Rect>, text: &str) {
 // ---------- menu bar icon ----------
 
 /// The "Wave" icon: the Sidekick waving a floating mitt, as a 12×12 LED grid.
+#[cfg(target_os = "macos")]
 const TRAY_ART: [&str; 12] = [
     "............",
     "..........#.",
@@ -812,6 +827,7 @@ const TRAY_ART: [&str; 12] = [
 
 /// Renders the grid as LED dots (2 px on a 3 px pitch, 36 px = 18 pt at 2x). Black on transparent, used
 /// as a template image so macOS tints it for light, dark and highlighted menu bars.
+#[cfg(target_os = "macos")]
 fn tray_image() -> tauri::image::Image<'static> {
     const PITCH: usize = 3;
     const DOT: usize = 2;
@@ -836,8 +852,8 @@ fn tray_image() -> tauri::image::Image<'static> {
 // ---------- panel ----------
 
 // Wide enough for the sidebar beside a page as roomy as the old one-column panel.
-const PANEL_W: f64 = 560.0;
-const PANEL_H: f64 = 560.0;
+const PANEL_W: f64 = 680.0;
+const PANEL_H: f64 = 640.0;
 
 /// Plays the panel's close animation, then hides it (unless it was opened again meanwhile). why: what closed it,
 /// for the log (blur, icon, esc, panel).
@@ -871,10 +887,20 @@ fn show_panel(app: &AppHandle, rect: Option<tauri::Rect>, toggle: bool) {
         if w.is_visible().unwrap_or(false) {
             // On its way out: a toggle lets it go, an open brings it back.
             let closing = PANEL_CLOSING.load(Ordering::SeqCst);
-            if toggle || !closing {
-                if toggle && !closing {
+            if toggle {
+                if !closing {
                     hide_panel(app, "icon");
                 }
+                return;
+            }
+            if !closing {
+                let rect = rect.or_else(|| app.tray_by_id("jarvis").and_then(|t| t.rect().ok().flatten()));
+                *PANEL_SHOWN_AT.lock().unwrap() = Some(Instant::now());
+                PANEL_FROM_BOTTOM.store(place_panel(app, w, rect), Ordering::SeqCst);
+                let _ = w.show();
+                let _ = w.set_focus();
+                activate_window(app, PANEL_LABEL);
+                to_sidecar(app, &json!({ "type": "panel_open" }));
                 return;
             }
             PANEL_GEN.fetch_add(1, Ordering::SeqCst);
@@ -915,6 +941,9 @@ fn show_panel(app: &AppHandle, rect: Option<tauri::Rect>, toggle: bool) {
                     let app2 = app.clone();
                     w.on_window_event(move |e| {
                         if let tauri::WindowEvent::Focused(false) = e {
+                            if PANEL_SHOWN_AT.lock().unwrap().is_some_and(|t| t.elapsed() < Duration::from_millis(450)) {
+                                return;
+                            }
                             *PANEL_BLURRED.lock().unwrap() = Some(Instant::now());
                             hide_panel(&app2, "blur");
                         }
@@ -923,12 +952,14 @@ fn show_panel(app: &AppHandle, rect: Option<tauri::Rect>, toggle: bool) {
                 }
                 Err(e) => {
                     eprintln!("panel failed to open: {e}");
+                    to_sidecar(app, &json!({ "type": "panel_error", "error": e.to_string() }));
                     return;
                 }
             }
         }
     };
     let rect = rect.or_else(|| app.tray_by_id("jarvis").and_then(|t| t.rect().ok().flatten()));
+    *PANEL_SHOWN_AT.lock().unwrap() = Some(Instant::now());
     PANEL_FROM_BOTTOM.store(place_panel(app, &w, rect), Ordering::SeqCst);
     PANEL_GEN.fetch_add(1, Ordering::SeqCst);
     PANEL_CLOSING.store(false, Ordering::SeqCst);
@@ -1049,6 +1080,7 @@ fn open_onboarding(app: &AppHandle, mode: Option<&str>) {
         return;
     }
     let url = if chat { "onboarding/index.html?mode=chat" } else { "onboarding/index.html" };
+    #[cfg_attr(not(target_os = "macos"), allow(unused_mut))] // macOS adds its title bar style below
     let mut b = WebviewWindowBuilder::new(app, ONBOARDING_LABEL, WebviewUrl::App(url.into()))
         .title(if chat { "Kennenlernen — Projekt Jarvis KI-Hub v0.8 Gemini" } else { "Willkommen — Projekt Jarvis KI-Hub v0.8 Gemini" })
         .inner_size(780.0, 540.0)
@@ -1941,6 +1973,7 @@ fn handle_sidecar(app: &AppHandle, msg: Value) {
         }
         Some("panel_show") => show_panel(app, None, false),
         Some("command_center") => open_command_center(app),
+        Some("graph_world") => open_graph_world(app),
         Some("open_viz") => open_viz_window(app, msg.get("view").and_then(Value::as_str).unwrap_or("connectors")),
         Some("viz_data") => to_viz_window(app, &msg),
         Some("board") => to_command_center(app, &msg),
@@ -2081,6 +2114,7 @@ fn cli_action(args: &[String]) -> Option<&'static str> {
 /// Jarvis and, on Windows and Linux, opens the panel: Windows 11 hides a new tray icon behind the ^ arrow and many
 /// Linux desktops show none, so opening Jarvis again from the Start menu or the app list is the way in.
 fn second_launch(app: &AppHandle, args: &[String]) {
+    to_sidecar(app, &json!({ "type": "second_launch", "args": args }));
     match cli_action(args) {
         Some("summon") => to_overlays(app, &json!({ "kind": "summon" })),
         Some("panel") => show_panel(app, None, false),
@@ -2088,7 +2122,7 @@ fn second_launch(app: &AppHandle, args: &[String]) {
         Some(action) => to_sidecar(app, &json!({ "type": "cli", "action": action })),
         None if cfg!(target_os = "linux") => show_panel(app, None, false),
         None if cfg!(windows) => {
-            to_overlays(app, &json!({ "kind": "summon" }));
+            to_overlays(app, &json!({ "kind": "summon", "show": true }));
             show_panel(app, None, false);
         }
         None => to_overlays(app, &json!({ "kind": "summon" })),
@@ -2167,6 +2201,15 @@ fn main() {
             #[cfg(target_os = "macos")]
             fullscreen::watch(app.handle().clone());
             spawn_sidecar(app.handle());
+            let args: Vec<String> = std::env::args().collect();
+            if cli_action(&args) == Some("panel") {
+                let app2 = app.handle().clone();
+                thread::spawn(move || {
+                    thread::sleep(Duration::from_millis(600));
+                    let app3 = app2.clone();
+                    let _ = app2.run_on_main_thread(move || show_panel(&app3, None, false));
+                });
+            }
             Ok(())
         })
         .build(tauri::generate_context!())

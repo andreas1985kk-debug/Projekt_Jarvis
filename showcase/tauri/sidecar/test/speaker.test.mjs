@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createSpeaker, BEATS, bundledBeats, PROVIDERS, trimSilence, voiceProblemText } from '../speaker.mjs';
+import { createSpeaker, BEATS, BEATS_DE, bundledBeats, PROVIDERS, trimSilence, voiceProblemText } from '../speaker.mjs';
 import { FISH_MODELS } from '../fish.mjs';
 import { readFileSync } from 'node:fs';
 
@@ -276,9 +276,11 @@ console.log('speaker tests: passed');
 }
 
 { // At least 30 short beats, one or two words each, picked at random with no repeat among the last few.
-  assert.ok(BEATS.length >= 30, 'plenty of beats');
-  assert.equal(new Set(BEATS).size, BEATS.length, 'no duplicates');
-  for (const b of BEATS) assert.ok(b.replace(/[.,!]/g, '').trim().split(/\s+/).length <= 2, `${b} is one or two words`);
+  for (const list of [BEATS, BEATS_DE]) {
+  assert.ok(list.length >= 30, 'plenty of beats');
+  assert.equal(new Set(list).size, list.length, 'no duplicates');
+  for (const b of list) assert.ok(b.replace(/[.,!]/g, '').trim().split(/\s+/).length <= 2, `${b} is one or two words`);
+  }
   const { sp, out } = setup(undefined, BEATS);
   sp.setKey('k'); await tick();
   for (let i = 0; i < BEATS.length; i++) { const w = made.at(-1); w.onAudio(new Uint8Array([i, 1])); w.onEnd(); await tick(); await tick(); }

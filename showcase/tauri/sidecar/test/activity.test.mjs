@@ -54,3 +54,6 @@ a.start('5', 'web_search', {}); a.stopped(); assert.equal(a.doing(), null);
   assert.deepEqual(b.stopped(), [], 'nothing left after');
 }
 console.log('activity tests: passed');
+// Opening a window and starting an agent show up too, so the Activity panel proves the work happened.
+assert.deepEqual(describe('open_view', { view: 'activity' }), ['Opening a window', 'Opened a window']);
+assert.deepEqual(describe('send_agent', { title: 'Website' }), ['Starting the agent Website', 'Started the agent Website']);
