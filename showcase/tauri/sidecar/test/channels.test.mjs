@@ -85,7 +85,7 @@ function makeSecrets(map = {}) {
   assert.equal(verifyWhatsappChallenge({ 'hub.mode': 'subscribe', 'hub.verify_token': 'verify-123', 'hub.challenge': 'ch99' }, 'verify-123').body, 'ch99');
   const extracted = extractWhatsappMessages({
     entry: [{ changes: [{ field: 'messages', value: {
-      contacts: [{ wa_id: '491701112233', profile: { name: 'Andreas' } }],
+      contacts: [{ wa_id: '491701112233', profile: { name: 'Alex' } }],
       messages: [
         { id: 'm1', from: '491701112233', type: 'text', text: { body: 'Wie ist der Stand?' } },
         { id: 'm2', from: '491709999999', type: 'text', text: { body: 'Unbekannt' } },
@@ -100,7 +100,7 @@ function makeSecrets(map = {}) {
     ui: () => {},
     ask: async () => 'Senden',
     openUrl: () => {},
-    userName: 'Andreas',
+    userName: 'Alex',
     channels: { whatsapp: wa, sip: {}, ownerPhone: () => '+491701112233', allowedRecipients: () => [], inPhoneCall: () => false },
   });
   const sendWa = tools.find((t) => t.name === 'send_whatsapp');
@@ -132,7 +132,7 @@ function makeSecrets(map = {}) {
     // WhatsApp valid/invalid sig check
     const goodPayload = JSON.stringify({
       entry: [{ changes: [{ field: 'messages', value: {
-        contacts: [{ wa_id: '491701112233', profile: { name: 'Andreas' } }],
+        contacts: [{ wa_id: '491701112233', profile: { name: 'Alex' } }],
         messages: [{ id: 'wamid.in.9', from: '491701112233', type: 'text', text: { body: 'Status?' } }],
       } }] }],
     });
