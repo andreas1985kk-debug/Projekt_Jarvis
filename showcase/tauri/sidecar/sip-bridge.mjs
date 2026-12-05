@@ -105,7 +105,8 @@ export function downsample24kTo8k(pcm24) {
 }
 
 // ---------- SIP Digest Auth & Message Parser (RFC 3261) ----------
-const md5 = (s) => crypto.createHash('md5').update(s, 'utf8').digest('hex');
+// SIP digest is MD5 by RFC 3261; SHA-256 (RFC 8760) is used whenever the server offers it.
+const digestHash = (alg) => (s) => crypto.createHash(alg === 'SHA-256' ? 'sha256' : 'md5').update(s, 'utf8').digest('hex');
 
 export function parseAuthChallenge(header = '') {
   const out = {};
@@ -116,21 +117,22 @@ export function parseAuthChallenge(header = '') {
   return out;
 }
 
-export function buildDigestAuth({ username, password, realm, method, uri, nonce, qop = '', opaque = '', nc = '00000001', cnonce = '' }) {
-  const ha1 = md5(`${username}:${realm}:${password}`);
-  const ha2 = md5(`${method}:${uri}`);
+export function buildDigestAuth({ username, password, realm, method, uri, nonce, qop = '', opaque = '', nc = '00000001', cnonce = '', algorithm = '' }) {
+  const alg = /^sha-256$/i.test(algorithm) ? 'SHA-256' : 'MD5', hash = digestHash(alg);
+  const ha1 = hash(`${username}:${realm}:${password}`);
+  const ha2 = hash(`${method}:${uri}`);
   const hasAuthQop = /\bauth\b/i.test(qop);
   const cNonceVal = cnonce || crypto.randomBytes(6).toString('hex');
   const response = hasAuthQop
-    ? md5(`${ha1}:${nonce}:${nc}:${cNonceVal}:auth:${ha2}`)
-    : md5(`${ha1}:${nonce}:${ha2}`);
+    ? hash(`${ha1}:${nonce}:${nc}:${cNonceVal}:auth:${ha2}`)
+    : hash(`${ha1}:${nonce}:${ha2}`);
   const parts = [
     `Digest username="${username}"`,
     `realm="${realm}"`,
     `nonce="${nonce}"`,
     `uri="${uri}"`,
     `response="${response}"`,
-    'algorithm=MD5',
+    `algorithm=${alg}`,
   ];
   if (hasAuthQop) parts.push('qop=auth', `nc=${nc}`, `cnonce="${cNonceVal}"`);
   if (opaque) parts.push(`opaque="${opaque}"`);
@@ -379,6 +381,7 @@ export function createSipBridge({
         nonce: ch.nonce || '',
         qop: ch.qop || '',
         opaque: ch.opaque || '',
+        algorithm: ch.algorithm || '',
       });
       res = await rpcRequest({ ...reqBase, authHeader: `${headerName}: ${auth}` });
     }
@@ -596,6 +599,7 @@ export function createSipBridge({
           nonce: ch.nonce || '',
           qop: ch.qop || '',
           opaque: ch.opaque || '',
+        algorithm: ch.algorithm || '',
         });
         res = await rpcRequest({
           method: 'INVITE',

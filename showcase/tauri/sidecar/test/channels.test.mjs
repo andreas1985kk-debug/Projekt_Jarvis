@@ -44,6 +44,13 @@ function makeSecrets(map = {}) {
   assert.equal(ch.nonce, 'abc123');
   const authHdr = buildDigestAuth({ username: '620', password: 'secret', realm: ch.realm, method: 'REGISTER', uri: 'sip:192.168.2.1:5060', nonce: ch.nonce, qop: ch.qop, cnonce: '00112233' });
   assert.match(authHdr, /^Digest username="620", realm="speedport\.ip"/);
+  assert.match(authHdr, /algorithm=MD5/, 'MD5 when the server names nothing (RFC 3261)');
+  { // SHA-256 when offered (RFC 8760): response = H(H(user:realm:pw):nonce:nc:cnonce:auth:H(method:uri))
+    const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
+    const hdr = buildDigestAuth({ username: '620', password: 'secret', realm: 'r', method: 'REGISTER', uri: 'sip:x', nonce: 'n', qop: 'auth', cnonce: 'c', algorithm: 'SHA-256' });
+    assert.match(hdr, /algorithm=SHA-256/);
+    assert.ok(hdr.includes(`response="${sha(`${sha('620:r:secret')}:n:00000001:c:auth:${sha('REGISTER:sip:x')}`)}"`), 'SHA-256 digest response');
+  }
 
   const parsedSip = parseSipMessage('SIP/2.0 200 OK\r\nCall-ID: c1\r\nCSeq: 1 REGISTER\r\n\r\n');
   assert.equal(parsedSip.status, 200);
