@@ -8,7 +8,7 @@ import path from 'node:path';
 import { createWebFetchTool, createWebSearchTool, runSideWebSearch, runSideWebSearchViaClaudeCode } from '@kenkaiiii/ggcoder/web';
 import { z } from 'zod';
 import { parseSipsSize, readProblem, rematch, sameBounds, shotFits, shotMap, shotProblem, shotUnits, snapRect, toScreen } from './pointing.mjs';
-import { ASK, BLOCK, checkDrawAction, checkFetch, checkOpen, checkPhoneCall, checkRead, checkWhatsappSend, checkWrite, classifyCommand, isRiskyClick, isYes, riskyKind } from './safety.mjs';
+import { ASK, BLOCK, checkDrawAction, checkFetch, checkOpen, checkRead, checkTelegramCall, checkWhatsappSend, checkWrite, classifyCommand, inReadOnly, isRiskyClick, isYes, riskyKind } from './safety.mjs';
 import { CARDS, DrawArgs, LIMITS, checkDraw, createLists, createParts, createPhotos, describeParts, faviconFor, pickTextMatch, quizNote, resolveTargets, wholeLines } from './draw.mjs';
 import { plain } from './intro.mjs';
 import { linuxSession, seesPointer } from './platform.mjs';
@@ -21,6 +21,9 @@ import { createComfy, createGpuPause } from './comfy.mjs';
 import { batchProgress, loadBatch, runImageBatch } from './imagebatch.mjs';
 import { jarvisDir } from './datadir.mjs';
 import { findAntigravityControls, findAntigravityWindow, latestClaudeSession, sendPromptToAntigravity } from './board-handoff.mjs';
+import { resolveWinApp, resolveWinTarget, winOpen } from './win-open.mjs';
+
+export { winOpen };
 
 /** Tools slow enough to want a spoken beat first ("One sec."). In a Live call they also don't block it: she says the
  *  beat and stays free (livebrain.mjs). */
@@ -67,13 +70,6 @@ export const run = (cmd, args, { onLine, ...opts } = {}) => new Promise((res) =>
     for (let k; (k = buf.indexOf('\n')) >= 0; buf = buf.slice(k + 1)) { try { onLine(buf.slice(0, k)); } catch { /* a listener's fault never fails the command */ } }
   });
 });
-// Windows "open": Start-Process gets the target (and the app to open it in) through environment variables, so
-// nothing in them is ever parsed as a command (cmd's start split URLs at "&", and quotes in names broke it). A
-// failure says "Unable to find application", as macOS's open does.
-// Start-Process only finds programs on PATH or in App Paths; Store apps and per-user installs (Spotify, Roblox, #81)
-// are found by their Start menu name and started through shell:AppsFolder.
-const WIN_OPEN = "try { if ($env:JARVIS_OPEN_APP) { Start-Process -FilePath $env:JARVIS_OPEN_APP -ArgumentList ('\"' + $env:JARVIS_OPEN + '\"') -ErrorAction Stop } else { Start-Process -FilePath $env:JARVIS_OPEN -ErrorAction Stop } } catch { $e = $_; $n = $env:JARVIS_OPEN; $a = $null; if (-not $env:JARVIS_OPEN_APP -and $n -notmatch '[\\\\/:]') { $w = [WildcardPattern]::Escape($n); $all = @(Get-StartApps -ErrorAction SilentlyContinue); $a = $all | Where-Object { $_.Name -eq $n } | Select-Object -First 1; if (-not $a) { $a = $all | Where-Object { $_.Name -like ($w + '*') } | Select-Object -First 1 }; if (-not $a) { $a = $all | Where-Object { $_.Name -like ('*' + $w + '*') } | Select-Object -First 1 } }; if ($a) { Start-Process -FilePath ('shell:AppsFolder\\' + $a.AppID) } else { [Console]::Error.WriteLine('Unable to find application: ' + $e.Exception.Message); exit 1 } }";
-export const winOpen = (target, app = '') => run('powershell', ['-NoProfile', '-NonInteractive', '-Command', WIN_OPEN], { env: { ...process.env, JARVIS_OPEN: target, JARVIS_OPEN_APP: app } });
 // run_command's shell. Windows: cmd /d /s /c "…" passed as is (what Node's shell: true does); handed over as a plain
 // argument, Node escaped its quotes as \" which cmd doesn't read, so any command with quotes in it broke.
 export const shellFor = (command, platform = process.platform, env = process.env) => (platform === 'win32'
@@ -164,7 +160,7 @@ async function openLinuxApp(name) {
   if (r.err?.code === 'ENOENT') return { err: r.err, stdout: '', stderr: `Found ${app.entry.Name}, but this computer has neither gio nor gtk-launch to start it.` };
   return { ...r, app };
 }
-const actionsOff = `File edits and commands are switched off. Tell the user to turn on "Allow File Edits & Commands" in the ${process.platform === 'darwin' ? 'menu bar' : 'system tray'} menu if they want this.`;
+const actionsOff = `File edits and commands are switched off. Tell the user to turn on "Allow File Edits & Commands" in the ${process.platform === 'darwin' ? 'menu bar menu or Settings -> General' : 'system tray menu or Panel -> General'} if they want this.`;
 
 // "hands": the bundled helper that captures one window or area and reads/controls other apps (hands/main.swift on
 // macOS, hands-win on Windows; same commands and JSON). A .mjs one (a test's fake) runs on this Node.
@@ -180,9 +176,13 @@ async function launchApp(name, hands) {
   const r = process.platform === 'win32' ? await winOpen(n) : await run('open', [...(process.env.JARVIS_BG !== '0' ? ['-g'] : []), '-a', n]);
   if (r.err && /Unable to find application/i.test(r.stderr)) throw new Error(`There's no app called "${n}" on ${THIS_COMPUTER} (not installed, or it has another name). Don't look for it another way; say so and carry on with the rest.`);
   if (r.err) return false;
+  const resolvedBase = process.platform === 'win32' ? path.basename(resolveWinTarget(n), '.exe') : '';
+  const targets = resolvedBase && resolvedBase.toLowerCase() !== n.toLowerCase() ? [n, resolvedBase] : [n];
   for (let i = 0; i < 30; i++) {
     await new Promise((r) => setTimeout(r, 200));
-    if (await hands('locate', `app:${n}`).then((r) => r?.ok !== false && r?.window, () => false)) { await new Promise((r) => setTimeout(r, 300)); return true; }
+    for (const cand of targets) {
+      if (await hands('locate', `app:${cand}`).then((res) => res?.ok !== false && res?.window, () => false)) { await new Promise((r) => setTimeout(r, 300)); return true; }
+    }
   }
   return false;
 }
@@ -221,7 +221,7 @@ export function typedAddress(target, steps) {
   const i = steps.findIndex((s) => s.do === 'type');
   if (i < 0 || !ADDRESS.test(String(steps[i].text ?? '').trim()) || /\.app$/i.test(steps[i].text)) return null;
   const bar = /address|search field|smart search|url|location|new tab|omnibox/i;
-  const before = steps.slice(0, i).every((s) => (s.do === 'key' && /^(cmd|command)\+(l|t)$/i.test(String(s.key).replace(/\s/g, ''))) || (s.do === 'click_text' && bar.test(s.text ?? '')));
+  const before = steps.slice(0, i).every((s) => (s.do === 'key' && /^(cmd|command|ctrl|control)\+(l|t)$/i.test(String(s.key).replace(/\s/g, ''))) || (s.do === 'click_text' && bar.test(s.text ?? '')));
   const ret = steps[i + 1]?.do === 'key' && /^(return|enter)$/i.test(String(steps[i + 1].key).trim());
   const after = steps.slice(i + 2).every((s) => s.do === 'wait');
   return before && ret && after ? String(steps[i].text).trim() : null;
@@ -308,13 +308,14 @@ export async function lastJob() {
   return open > 0 || running ? { ...j, done, total, running } : null;
 }
 const sharedComfy = () => (comfyOne ??= createComfy({ pause: createGpuPause({ marker: gpuPauseFile() }) }));
-export function createTools({ allowActions, ui, ask, openUrl, onCommitments, focus = null, firedReminders = () => [], showList, fmtWhen, commitmentsText, userName, onPlan = () => {}, speak = () => false, onHandoff = () => {}, watchClicks = () => {}, onInkGone = () => {}, askShell = async () => ({ ok: false, error: 'Jarvis isn\'t running.' }), workdir = HOME, fileDir = () => '', readOnly = () => [], own = null, sideSearch = async () => null, pointScale = () => 'pixels', skipAllow = () => false, rememberAllow = true, jobs = null, skills = null, comfy = sharedComfy(), activeIde = () => null, hands: customHands = undefined, runAct: customRunAct = undefined, channels = null }) {
+export function createTools({ allowActions, onEnableActions = null, ui, ask, openUrl, onCommitments, focus = null, firedReminders = () => [], showList, fmtWhen, commitmentsText, userName, onPlan = () => {}, speak = () => false, onHandoff = () => {}, watchClicks = () => {}, onInkGone = () => {}, askShell = async () => ({ ok: false, error: 'Jarvis isn\'t running.' }), workdir = HOME, fileDir = () => '', readOnly = () => [], hidden = () => [], own = null, sideSearch = async () => null, pointScale = () => 'pixels', skipAllow = () => false, rememberAllow = true, jobs = null, skills = null, comfy = sharedComfy(), activeIde = () => null, hands: customHands = undefined, runAct: customRunAct = undefined, channels = null }) {
   const ideHands = customHands === undefined ? (HANDS ? hands : null) : customHands;
   const ideRunAct = customRunAct === undefined ? runAct : customRunAct;
   // Relative paths (and run_command) start in workdir: ~/Jarvis for the chat, its own folder for an agent.
   // fileDir: where the file tools' relative paths and run_command start instead, when set (the chat's second brain,
   // secondbrain.mjs), so `grep x _context/…` finds the same notes read_file does. Its read-only folders still hold.
   // readOnly: folders write_file and run_command never change (the second brain's _raw, safety.mjs).
+  // hidden: folders no tool reads, lists or runs in (the second brain's "local only" places, for a cloud model).
   const at = (p) => resolveAt(p, fileDir() || workdir);
   const where = workdir === HOME ? "the user's home folder" : `its working folder (${workdir})`;
   let axNudged = 0;
@@ -399,6 +400,19 @@ export function createTools({ allowActions, ui, ask, openUrl, onCommitments, foc
     if (skipAllow()) return true;
     const answer = await ask({ placeholder: question, choices: ['Allow', "Don't allow"] }, ctx?.signal);
     return isYes(answer);
+  }
+  // When global file/app actions are off, offer a direct 1-click Freigabe prompt instead of dead-ending with an error.
+  async function ensureActions(summary, ctx) {
+    if (allowActions()) return;
+    const choice = await ask({
+      placeholder: `${summary}\n\nApp- & Systemsteuerung ist pausiert. Jetzt freigeben?`,
+      choices: ['Einmal erlauben', 'Dauerhaft erlauben', 'Abbrechen'],
+      returnChoice: true,
+    }, ctx?.signal).catch(() => null);
+    const s = String(choice ?? '').trim().toLowerCase();
+    if (s === 'dauerhaft erlauben' || s === 'allow always') { onEnableActions?.(true); return; }
+    if (s === 'einmal erlauben' || s === 'allow once') return;
+    throw new Error(actionsOff);
   }
 
   // The helper's screenshot: one window or app (even behind others), or the screen; shrunk by the helper itself.
@@ -956,7 +970,7 @@ export function createTools({ allowActions, ui, ask, openUrl, onCommitments, foc
           const steps = given.filter((s) => !['read_window', 'take_screenshot', 'screenshot'].includes(s.do));
           // Only reading steps (models sometimes send read_window here): read the window instead of failing the call.
           if (!steps.length) return readWindow(asked);
-          if (!allowActions()) throw new Error(actionsOff);
+          await ensureActions(`In "${asked}" agieren (${steps.length} Schritt${steps.length === 1 ? '' : 'e'})`, ctx);
           if (steps.some((s) => CHANGING.has(s.do))) agentChangesScreen();
           // "Type a web address into the browser's bar and press Return" is just opening a link: do that directly
           // (instant, and nothing can land in the wrong field) instead of clicking the bar and typing.
@@ -1043,7 +1057,7 @@ export function createTools({ allowActions, ui, ask, openUrl, onCommitments, foc
         }),
         executionMode: 'sequential',
         execute: async ({ prompt, project = '', new_conversation: newChat, submit = true }, ctx) => {
-          if (!allowActions()) throw new Error(actionsOff);
+          await ensureActions(`Antigravity-Übergabe: ${clip(prompt, 60)}`, ctx);
           const linked = activeIde?.();
           const effProject = project || (linked?.kind === 'antigravity' ? linked.project : '');
           const effNew = typeof newChat === 'boolean' ? newChat : (linked?.kind === 'antigravity' ? !!linked.newChat : 'auto');
@@ -1103,13 +1117,14 @@ A drawing stays until the user clears it or the window changes; your next drawin
     {
       name: 'read_file', description: 'Read a text file. Paths may start with ~. Files with passwords or keys (.ssh, .env, auth.json, keychains) are off limits.',
       parameters: z.object({ path: z.string() }),
-      execute: async ({ path: p }) => clip(await fs.readFile(allowed(checkRead(at(p), HOME)), 'utf8'), 60_000),
+      execute: async ({ path: p }) => clip(await fs.readFile(allowed(checkRead(at(p), HOME, { hidden: hidden() })), 'utf8'), 60_000),
     },
     {
       name: 'list_files', description: 'List the files and folders in a directory.',
       parameters: z.object({ dir: z.string() }),
       execute: async ({ dir }) => {
-        const ents = await fs.readdir(allowed(checkRead(at(dir), HOME)), { withFileTypes: true });
+        const d = allowed(checkRead(at(dir), HOME, { hidden: hidden() })), hid = hidden();
+        const ents = (await fs.readdir(d, { withFileTypes: true })).filter((e) => !hid.length || !inReadOnly(path.join(d, e.name), HOME, hid));
         return ents.slice(0, 300).map((e) => (e.isDirectory() ? e.name + '/' : e.name)).join('\n') + (ents.length > 300 ? `\n…and ${ents.length - 300} more` : '');
       },
     },
@@ -1117,7 +1132,7 @@ A drawing stays until the user clears it or the window changes; your next drawin
       name: 'search_files', description: `Search file contents under a specific folder for a text pattern (regex). Not your whole home folder: that trips macOS privacy prompts. To find files by name anywhere, use run_command with ${process.platform === 'darwin' ? 'mdfind' : LINUX ? 'find or locate' : 'dir /s'}.`,
       parameters: z.object({ pattern: z.string(), dir: z.string() }),
       execute: async ({ pattern, dir }) => {
-        const d = allowed(checkRead(at(dir), HOME, { recursive: true }));
+        const d = allowed(checkRead(at(dir), HOME, { recursive: true, hidden: hidden() }));
         // -e and -- keep a pattern like "--pre=cmd" from being read as an option (rg --pre runs programs).
         let r = await run('rg', ['-n', '--max-count', '5', '--max-columns', '200', '-e', pattern, '--', d]);
         if (r.err?.code === 'ENOENT') r = await run('grep', ['-rnI', '-m', '5', '-E', '-e', pattern, '--', d]);
@@ -1129,10 +1144,10 @@ A drawing stays until the user clears it or the window changes; your next drawin
       name: 'write_file', description: 'Create or overwrite a text file with the given content (missing folders are made). Use this, not run_command, to create or change files: a new file needs no yes from the user; overwriting asks them. Several new files: one write_file call each, all in the same turn (a shell loop that makes files has to ask).',
       parameters: z.object({ path: z.string(), content: z.string() }), executionMode: 'sequential',
       execute: async ({ path: p, content }, ctx) => {
-        if (!allowActions()) throw new Error(actionsOff);
+        await ensureActions(`Datei schreiben: ${p}`, ctx);
         p = at(p);
         const exists = await fs.stat(expand(p)).then(() => true, () => false);
-        const v = checkWrite(p, HOME, { exists, own, readOnly: readOnly(), content });
+        const v = checkWrite(p, HOME, { exists, own, readOnly: readOnly(), hidden: hidden(), content });
         const f = allowed(v);
         if (v.level === ASK && !(await confirm(v.reason, ctx))) throw new Error(`${userName} said no, so I didn't write ${p}.`);
         await fs.mkdir(path.dirname(f), { recursive: true });
@@ -1165,11 +1180,11 @@ A drawing stays until the user clears it or the window changes; your next drawin
       parameters: z.object({ jobs: z.string() }), executionMode: 'sequential', timeoutMs: 4.5 * 3600_000, // 4 h of work, plus one picture that started just before
       execute: async ({ jobs }, ctx) => {
         if (!allowActions()) throw new Error(actionsOff);
-        const file = allowed(checkRead(at(jobs), HOME));
+        const file = allowed(checkRead(at(jobs), HOME, { hidden: hidden() }));
         const batch = await loadBatch(file);
         const verdicts = [
           ...[...batch.jobs.map((j) => j.out), ...Object.values(batch.files)].map((f) => checkWrite(f, HOME, { exists: existsSync(f), own, readOnly: readOnly() })),
-          ...batch.jobs.filter((j) => j.startFile).map((j) => checkRead(j.startFile, HOME)),
+          ...batch.jobs.filter((j) => j.startFile).map((j) => checkRead(j.startFile, HOME, { hidden: hidden() })),
         ];
         verdicts.forEach(allowed);
         const asks = verdicts.filter((v) => v.level === ASK);
@@ -1191,9 +1206,9 @@ A drawing stays until the user clears it or the window changes; your next drawin
       name: 'run_command', description: `Run a shell command in ${where} (in the user's second brain instead, when one is set) and return its output. Use it for what the other tools can't do (counting, sorting, wc, mdfind, git, moving or copying); to open a file, folder, app or link use the open tool, which needs no yes. Prefer write_file for creating or editing files (several files: one write_file call each, in the same turn); never edit with sed -i or tee, and never make files in a shell loop (for/while), which always needs a yes. A > redirect into a new file is fine; overwriting an existing file, and commands that change things, make the user confirm first, which is slow.`,
       parameters: z.object({ command: z.string() }), executionMode: 'sequential', timeoutMs: 190_000, // up to 2 min to answer, then the 60 s run
       execute: async ({ command }, ctx) => {
-        if (!allowActions()) throw new Error(actionsOff);
+        await ensureActions(`Befehl ausführen: ${clip(command, 60)}`, ctx);
         const cwd = fileDir() || workdir;
-        const v = classifyCommand(command, HOME, { exists: existsSync, cwd, own, readOnly: readOnly() });
+        const v = classifyCommand(command, HOME, { exists: existsSync, cwd, own, readOnly: readOnly(), hidden: hidden() });
         if (v.level === BLOCK) throw new Error(`Blocked for safety: ${v.reason} Don't try to get around this; tell ${userName} what you wanted to do instead.`);
         if (v.level === ASK && !(await confirm(`Run \`${command.length > 70 ? command.slice(0, 67) + '…' : command}\`?${v.reason ? ' ' + v.reason : ''}`, ctx))) {
           throw new Error(`${userName} said no, so the command didn't run.`);
@@ -1219,16 +1234,22 @@ A drawing stays until the user clears it or the window changes; your next drawin
         // A bare web address ("example.com", "www.bbc.co.uk/news") is a link, not an app name: it used to fail as
         // "Unable to find application named example.com" and cost a retry. App bundles ("Notes.app") stay apps.
         if (/^(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:[/?#]\S*)?$/i.test(t) && !/\.app$/i.test(t)) t = `https://${t}`;
-        const isFile = /^[~/.]/.test(t) && await fs.stat(expand(t)).then((s) => s.isFile() && (s.mode & 0o111) !== 0, () => false);
+        else if (process.platform === 'win32') t = resolveWinTarget(t);
+        const isFile = (/^[~/.]/.test(t) || /^[a-z]:[\\/]/i.test(t)) && await fs.stat(expand(t)).then((s) => s.isFile() && (s.mode & 0o111) !== 0, () => false);
         allowed(checkOpen(t, HOME, { executable: isFile }));
+        const safeApp = app ? String(app).trim() : '';
+        if (safeApp) {
+          const cleanApp = process.platform === 'win32' ? resolveWinApp(safeApp) : safeApp;
+          if (cleanApp) allowed(checkOpen(cleanApp, HOME, { executable: false }));
+        }
         agentChangesScreen();
         lastRead = null; // an app or page comes to the front: act_in_app's "front" isn't the window read before any more
         // mailto: has no //, but it's a link too (it used to be taken for an app name and fail).
-        const isUrl = /^[a-z][a-z0-9+.-]*:\/\//i.test(t) || /^mailto:/i.test(t), isPath = /^[~/.]/.test(t) || /^[a-z]:\\/i.test(t);
+        const isUrl = /^[a-z][a-z0-9+.-]*:\/\//i.test(t) || /^mailto:/i.test(t), isPath = /^[~/.]/.test(t) || /^[a-z]:[\\/]/i.test(t);
         let r;
-        const inApp = app && ['darwin', 'win32'].includes(process.platform) && (isUrl || isPath) ? ['-a', String(app)] : [];
+        const inApp = safeApp && ['darwin', 'win32'].includes(process.platform) && (isUrl || isPath) ? ['-a', safeApp] : [];
         if (process.platform === 'darwin') r = await run('open', isUrl || isPath ? [...inApp, isPath ? expand(t) : t] : ['-a', t]);
-        else if (process.platform === 'win32') r = await winOpen(isPath ? expand(t) : t, app && (isUrl || isPath) ? String(app) : '');
+        else if (process.platform === 'win32') r = await winOpen(isPath ? expand(t) : t, safeApp && (isUrl || isPath) ? safeApp : '');
         // Linux: links and files go to xdg-open; a plain name is an app, found by its .desktop file.
         else if (isUrl || isPath) r = await launch('xdg-open', [isPath ? expand(t) : t]);
         else r = await openLinuxApp(t);
@@ -1428,20 +1449,24 @@ A drawing stays until the user clears it or the window changes; your next drawin
         return `WhatsApp an ${sent.to} gesendet (ID: ${sent.messageId ?? 'ok'}).`;
       },
     }, {
-      name: 'place_sip_call',
-      description: `Place an outbound voice call to ${userName}'s configured phone number over their local router SIP / Telekom IP-Telefon (0 EUR third-party API fees). Only calls ownerPhone.`,
+      name: 'place_telegram_call',
+      description: `Send ${userName} a free Telegram notification with a 1-tap Live-Call button so they can jump straight into a full-duplex voice conversation with Jarvis (0 EUR fees). Only sends to the paired Telegram chat.`,
       parameters: z.object({ reason: z.string().min(1).max(200) }),
       executionMode: 'sequential',
       execute: async ({ reason }, ctx) => {
         if (!allowActions()) throw new Error(actionsOff);
-        const sip = channels.sip;
-        if (!sip) throw new Error('Router-SIP-Telefonie ist nicht aktiv.');
-        const chk = checkPhoneCall({ ownerPhone: channels.ownerPhone?.() ?? '' });
+        const tg = channels.telegram;
+        if (!tg) throw new Error('Telegram-Bot ist nicht aktiv.');
+        const chk = checkTelegramCall({
+          chatId: channels.tgChatId?.() ?? '',
+          hasToken: !!channels.tgHasToken?.(),
+          pairedUser: channels.tgPairedUser?.() ?? '',
+        });
         if (chk.level === BLOCK) throw new Error(chk.reason);
-        const ans = await ask({ placeholder: `Jarvis-Anruf über Router-SIP an ${chk.to} starten?\nAnlass: ${clip(reason, 120)}`, choices: ['Anrufen', 'Abbrechen'], returnChoice: true }, ctx?.signal);
-        if (ans !== 'Anrufen' && !isYes(ans)) throw new Error(`${userName} hat den Anruf abgebrochen.`);
-        const res = await sip.placeCall({ reason });
-        return `Ausgehender SIP-Anruf an ${res.to} gestartet (Call-ID: ${res.callId ?? 'ok'}).`;
+        const ans = await ask({ placeholder: `Live-Anruf-Einladung über Telegram an ${chk.to} senden?\nAnlass: ${clip(reason, 120)}`, choices: ['Senden', 'Abbrechen'], returnChoice: true }, ctx?.signal);
+        if (ans !== 'Senden' && !isYes(ans)) throw new Error(`${userName} hat die Einladung abgebrochen.`);
+        const res = await tg.placeCall({ reason });
+        return `Telegram-Anruf-Button an ${res.to} gesendet.`;
       },
     }] : []),
     {

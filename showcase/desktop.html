@@ -33,6 +33,16 @@
     -webkit-user-select: none; user-select: none; }
   canvas:active { cursor: grabbing; }
 </style>
+<script src="jarvis/edition-manifest.js" onerror="void 0"></script>
+<script src="jarvis/ui-edition.js"></script>
+<script>
+  if (window.JarvisEdition?.hasEdition('unibody')) {
+    const l = document.createElement('link');
+    l.rel = 'stylesheet';
+    l.href = 'jarvis/unibody.css';
+    document.head.appendChild(l);
+  }
+</script>
 </head>
 <body>
 <canvas id="stage" aria-label="Jarvis roaming the desktop"></canvas>
@@ -49,10 +59,16 @@
 <script src="jarvis/agent-cards.js"></script>
 <script src="jarvis/agent-panel.js"></script>
 <script src="jarvis/jarvis.js"></script>
-<script src="jarvis/people.js"></script>
-<script src="jarvis/10-dither.js"></script>
-<script src="jarvis/12-sidekick.js"></script>
-<script>Jarvis.bootDesktop(document.getElementById("stage")); document.fonts.load('500 13px "Martian Mono"'); document.fonts.load('500 13px "Jarvis Arabic"', 'م'); document.fonts.load('500 13px "Jarvis Arabic RTL"', 'م ');</script>
+<script>
+  (() => {
+    const ed = window.JarvisEdition;
+    const loadSync = (srcs) => srcs.forEach((s) => document.write('<script src="' + s + '" onerror="void 0"><\/script>'));
+    if (!ed || ed.hasEdition('classic')) {
+      loadSync(['jarvis/people.js', 'jarvis/10-dither.js', 'jarvis/12-sidekick.js']);
+    }
+  })();
+</script>
+<script>if (window.Jarvis?.bootDesktop && window.Jarvis?.types?.length) { Jarvis.bootDesktop(document.getElementById("stage")); } document.fonts.load('500 13px "Martian Mono"'); document.fonts.load('500 13px "Jarvis Arabic"', 'م'); document.fonts.load('500 13px "Jarvis Arabic RTL"', 'م ');</script>
 <script src="jarvis/ink3d.js"></script>
 <script src="jarvis/world.js"></script>
 <script src="jarvis/ink.js"></script>
@@ -61,6 +77,15 @@
 <script>document.fonts.load('800 16px "Doto"');</script>
 <script src="jarvis/ask-bar.js"></script>
 <script src="jarvis/notch.js"></script>
+<script>
+  (() => {
+    const ed = window.JarvisEdition;
+    if (!ed || ed.hasEdition('unibody')) {
+      ['jarvis/three.bundle.js', 'jarvis/unibody-face.js', 'jarvis/unibody-marvin-3d.js', 'jarvis/unibody-3d.js', 'jarvis/unibody-markdown.js', 'jarvis/unibody-menu.js', 'jarvis/unibody-sidekick.js']
+        .forEach((s) => document.write('<script src="' + s + '" onerror="void 0"><\/script>'));
+    }
+  })();
+</script>
 <script src="jarvis/host.js"></script>
 </body>
 </html>

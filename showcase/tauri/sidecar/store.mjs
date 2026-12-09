@@ -166,16 +166,70 @@ export function fitContext(messages, { budgetTokens, force = false, stash }) {
   if (total <= budget && !force) return out;
   const sys = out.filter((m) => m.role === 'system');
   let rest = out.filter((m) => m.role !== 'system'), trimmed = false;
+  const dropped = [];
   while (total > budget && rest.length > 2) {
     let cut = rest.findIndex((m, i) => i > 0 && m.role === 'user');
     if (cut < 0) break;
-    total -= rest.slice(0, cut).reduce((n, m) => n + approxChars(m), 0);
+    const chunk = rest.slice(0, cut);
+    total -= chunk.reduce((n, m) => n + approxChars(m), 0);
+    dropped.push(...chunk);
     rest = rest.slice(cut);
     trimmed = true;
   }
   const first = rest[0];
   const note = '[Older parts of this conversation were trimmed to save space.]\n';
-  if (trimmed && first?.role === 'user' && typeof first.content === 'string' && !first.content.startsWith(note)) rest[0] = { ...first, content: note + first.content };
+  const summarizeTrimmed = (msgs, cap) => {
+    const turns = [];
+    for (const m of msgs) {
+      if (m?.role === 'user') {
+        const rawText = typeof m.content === 'string'
+          ? m.content
+          : Array.isArray(m.content) ? m.content.filter((p) => p?.type === 'text').map((p) => p.text).join(' ') : '';
+        const cleaned = rawText
+          .replace(/^\[Older parts of this conversation were trimmed to save space\.\]\s*/i, '')
+          .replace(/^\[Vorherige gekürzte Schritte:[^\n]*\]\s*/i, '')
+          .replace(/^\[note\][\s\S]*?said:\s*/i, '')
+          .replace(/\s+/g, ' ').trim();
+        turns.push({ user: cleaned.slice(0, 65) + (cleaned.length > 65 ? '…' : ''), tools: new Set(), reply: '' });
+      } else if (m?.role === 'assistant' && turns.length) {
+        const cur = turns.at(-1);
+        const parts = Array.isArray(m.content) ? m.content : [{ type: 'text', text: m.content }];
+        for (const p of parts) {
+          if (p?.type === 'tool_call' && p.name) cur.tools.add(p.name);
+          else if (p?.type === 'text' && p.text && !cur.reply) {
+            const ans = String(p.text).replace(/\s+/g, ' ').trim();
+            if (ans) cur.reply = ans.slice(0, 45) + (ans.length > 45 ? '…' : '');
+          }
+        }
+      }
+    }
+    const items = [];
+    let used = 0;
+    for (let i = turns.length - 1; i >= 0 && items.length < 5; i--) {
+      const t = turns[i];
+      if (!t.user && !t.tools.size) continue;
+      const tail = t.tools.size ? ` -> [${[...t.tools].slice(0, 3).join(',')}]` : t.reply ? ` -> "${t.reply}"` : '';
+      const entry = `"${t.user || '…'}"${tail}`;
+      if (items.length > 0 && used + entry.length + 3 > cap) break;
+      items.unshift(entry);
+      used += entry.length + 3;
+    }
+    return items.join(' | ');
+  };
+  if (trimmed && first?.role === 'user') {
+    const cap = Math.min(520, Math.max(120, Math.floor(budget * 0.2)));
+    const detail = budget >= 800 ? summarizeTrimmed(dropped, cap) : '';
+    const banner = detail ? `${note}[Vorherige gekürzte Schritte: ${detail}]\n` : note;
+    const stripNote = (s) => (s.startsWith(note) ? s.slice(note.length).replace(/^\[Vorherige gekürzte Schritte:[^\n]*\]\n/, '') : s);
+    if (typeof first.content === 'string') {
+      rest[0] = { ...first, content: banner + stripNote(first.content) };
+    } else if (Array.isArray(first.content)) {
+      const idx = first.content.findIndex((p) => p?.type === 'text' && typeof p.text === 'string');
+      rest[0] = idx >= 0
+        ? { ...first, content: first.content.map((p, i) => (i === idx ? { ...p, text: banner + stripNote(p.text) } : p)) }
+        : { ...first, content: [{ type: 'text', text: banner.trimEnd() }, ...first.content] };
+    }
+  }
   // One long task can still be too big on its own (many tool steps after one request): shrink inside it.
   const res = [...sys, ...rest];
   return shrinkSteps(res, { from: res.findLastIndex(isRequest), budgetChars: budget, stash, force: force && !trimmed });

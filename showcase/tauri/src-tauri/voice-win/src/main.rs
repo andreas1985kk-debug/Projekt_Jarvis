@@ -879,6 +879,12 @@ impl Voice {
         };
         log(&format!("wake: heard the phrase (distance {})", scan.distance.unwrap_or(0)));
         let now = self.now();
+        if self.live_mode {
+            self.stop_wake();
+            self.wake_cooldown_until = now + WAKE_COOLDOWN;
+            emit(json!({ "type": "live_wake" }));
+            return;
+        }
         // Same mic, same buffer from where the phrase began: the rest of the sentence is already the take's start.
         let start = self.utter.take().unwrap_or(0);
         {
@@ -1359,6 +1365,22 @@ mod tests {
         v.live_capture = true; // as if the call's mic were open
         v.handle(Ev::Cmd(json!({ "cmd": "listen" })));
         assert_eq!(v.phase, Phase::Idle, "a listen during a Live call starts no classic take on the call's buffer");
+        let _ = std::fs::remove_file(wav);
+    }
+
+    #[test]
+    fn the_wake_phrase_in_live_mode_emits_live_wake() {
+        let (mut v, _jobs, wav) = voice();
+        v.handle(Ev::Cmd(json!({ "cmd": "live_mode", "on": true })));
+        v.handle(Ev::Cmd(json!({ "cmd": "wake_name", "word": "Marvin,Jarvis" })));
+        wake_cmd(&mut v, "wake", true);
+        v.tick();
+        assert_eq!(v.phase, Phase::Wake);
+        v.utter = Some(0);
+        v.wake_reading = true;
+        v.handle(Ev::Text { take: v.take, text: "Hey Marvin".into(), last: false, wake: true });
+        assert_eq!(v.phase, Phase::Idle, "live_wake clears Wake so live_capture can take the mic");
+        assert!(v.wake_cooldown_until > v.now());
         let _ = std::fs::remove_file(wav);
     }
 }

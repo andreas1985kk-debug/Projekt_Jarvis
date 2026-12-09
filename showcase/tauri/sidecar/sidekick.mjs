@@ -9,7 +9,8 @@ import { Agent } from '@kenkaiiii/gg-agent';
 import { ClaudeCodeAgent, claudeCodeInstaller, closeSpare } from './claudecode.mjs';
 import { codexModels, probeCodex, resolveCodex } from './codex.mjs';
 import { antigravityPrompt, buildIdePickerChoices, claudeSessions, detectTools, handoffText, isAntigravityWindow, latestClaudeSession, launchTool, sendPromptToAntigravity, writeHandoffFile } from './board-handoff.mjs';
-import { SAFE, checkHandoff, checkDrawAction, checkLink, checkMcpCall, checkOpen, checkRead, checkWrite, isYes, toolLog } from './safety.mjs';
+import { AUTO_BLOCKED_TOOLS, BLOCK, SAFE, checkHandoff, checkDrawAction, checkInputType, checkLink, checkMcpCall, checkOpen, checkRead, checkWrite, inReadOnly, isYes, toolLog } from './safety.mjs';
+import { formatDictatedChunk, parseInputModeStart, parseInputModeStop, parseInputModeTurn } from './inputmode.mjs';
 import { agentBoardCards, agentNote, agentsRoot, createAgents, holdAfterLaunch, newsDesk, wantsAgent } from './agents.mjs';
 import { agentEvents, stallWatch } from './agentstream.mjs';
 import { CATALOG_PROVIDERS, createCatalogs } from './catalogs.mjs';
@@ -30,11 +31,11 @@ import {
   addCommitment, addFact, applySynced, syncSnapshot, DIR as STORE_DIR, parseDue, parseRepeat, repeatLabel, startOfDay, applyFold, approxTokens, archiveFolded, clearFacts, clearFinished, compactTrigger, fitContext, flushWrites, forgetFact, isSummary, listItems, listFacts, nextDue, pickFacts, planFold,
   touchFacts, forDisk, forProvider, loadLatestSession, newSession, openCommitments, pruneSessions, readJson, saveSession, takeDueReminders, updateCommitment, writeJson,
 } from './store.mjs';
-import { foldInput, foldPrompt, memoryFacts, oneAtATime, oneShot, parseBrain, parseSkill, shouldLearn, skillInput, skillPrompt, soundsWrong, transcript } from './brain.mjs';
+import { foldInput, foldPrompt, liveTurnsToSessionMessages, memoryFacts, oneAtATime, oneShot, parseBrain, parseSkill, shouldLearn, skillInput, skillPrompt, soundsWrong, transcript } from './brain.mjs';
 import { briefNote } from './brief.mjs';
 import { CHECK_MS, DEFAULT_DISTRACTIONS, check as focusCheck, parseDistractions, startBlock } from './focus.mjs';
 import { saveCardImage } from './cardimage.mjs';
-import { cleanWakeName, wakeName } from './wakename.mjs';
+import { cleanWakeName, isStandbyCommand, wakeName } from './wakename.mjs';
 import { DEFAULT_LIVE_MODEL, DEFAULT_VOICE_MODE, liveVoiceOf, setLiveVoice, setVoiceMode, voiceModeOf } from './voicemode.mjs';
 import { cancelHighlightOpen, createLiveCall, lookAtArea, openForHighlight } from './livecall.mjs';
 import { listenThenAsk } from './areaask.mjs';
@@ -46,7 +47,7 @@ import { describeMarks } from './marks.mjs';
 import { faviconFor } from './draw.mjs';
 import { QUESTIONS, openNote, answerTurn, wantsSkip, endsChat, splitTurn, plain, stripNote, tourBeats, goalFrom, showcaseBeats } from './intro.mjs';
 import { SpeechText, CueFilter, VOICE_CUES, LISTEN_SECS, listenWait, listensAfter } from './speech.mjs';
-import { BEATS, BEATS_DE, createSpeaker, voiceProblemText, voiceWhy } from './speaker.mjs';
+import { beatsForProfile, createSpeaker, voiceProblemText, voiceWhy } from './speaker.mjs';
 import { LITE_BUDGET, LITE_TOOLS, LITE_TURNS, liteSystem } from './lite.mjs';
 import { handoffNote } from './quote.mjs';
 import { DELEGATE_MODES, SUBAGENTS, activeCrew, crewText, delegateNote, findSubagent } from './subagents.mjs';
@@ -55,7 +56,7 @@ import { becauseOf, createLimits, firstFree, isQuota, limitFrom, untilWords } fr
 import { SLOTS, isSetting, resolveEffort } from './effort.mjs';
 import { pickNotch } from './notch.mjs';
 import { DEFAULT_VOICE, FISH_CHOICES } from './fish.mjs';
-import { GEMINI_CHOICES, GEMINI_DEFAULT_VOICE, GEMINI_LOOK_VOICES, GEMINI_MODEL, GEMINI_VOICES } from './gemini.mjs';
+import { GEMINI_CHOICES, GEMINI_DEFAULT_VOICE, GEMINI_LOOK_VOICES, GEMINI_MODEL, GEMINI_UNIBODY_VOICES, GEMINI_VOICES } from './gemini.mjs';
 import { createSecrets, retryLoad, runInput } from './secrets.mjs';
 import { showTrayIcon } from './wintray.mjs';
 import { createActivity } from './activity.mjs';
@@ -74,11 +75,11 @@ import { addConnectorFromCatalog, activeSkills, buildPluginsGraph, buildWallpape
 import { createLiveGadgetManager, isGadgetEnabled, listLiveGadgets, setGadgetEnabled } from './live-gadgets.mjs';
 import { createJarvisIpc } from './jarvis-ipc.mjs';
 import { createWhatsappBridge } from './whatsapp-bridge.mjs';
-import { createSipBridge } from './sip-bridge.mjs';
+import { createTelegramBotBridge } from './telegram-bot-bridge.mjs';
 import { createWebCallBridge } from './webcall-bridge.mjs';
 import { findCloudflared, installCloudflared, startQuickTunnel } from './tunnel.mjs';
 import { createChannelsServer } from './channels-server.mjs';
-import { accountNames, brainLayout, brainName, checkForm, checkSecondBrain, createBrain, desktopBrainDir, desktopDir, KEYS as BRAIN_KEYS, layoutFound, makeBrainAt, makeDesktopBrain, migrateBrain, resolveBrain, secondBrainBlock } from './secondbrain.mjs';
+import { accountNames, brainLayout, brainName, checkForm, checkSecondBrain, copyBrain, createBrain, desktopBrainDir, desktopDir, KEYS as BRAIN_KEYS, layoutFound, makeBrainAt, makeDesktopBrain, migrateBrain, resolveBrain, secondBrainBlock } from './secondbrain.mjs';
 import { getJob, jobBrief, jobsText, listJobs, markRun, nextJobDue, removeJob, takeDueJobs, updateJob } from './jobs.mjs';
 import { z } from 'zod';
 import { BUS_EVENTS, createA2ABus } from './a2a-bus.mjs';
@@ -95,6 +96,7 @@ import { createBudgetGuard } from './budget.mjs';
 import { createNlmCircuit } from './nlm-circuit.mjs';
 import { routeByPrivacy } from './privacy-router.mjs';
 import { buildProjectGraph, buildTrayMenu, getWorkflowPreset, scaffoldProjectDir, WORKFLOW_PRESETS, workflowPromptFor } from './workflows.mjs';
+import { clampUnibodySize, coerceUiStyle, coerceUnibodyFinish, coerceUnibodyModel, DEFAULT_UNIBODY_SIZE, readEditionManifest } from './ui-edition.mjs';
 import { brainDocs, buildBrainGraph, buildConnectorsGraph, buildDataAccessGraph } from './viz-graphs.mjs';
 import { localizeUi, setUiLang, tr } from './uilang.mjs';
 
@@ -259,7 +261,7 @@ const pushWallpaperNow = () => {
     { key: HOTKEYS_OK ? talkWords() : 'Kürzel', desc: voiceModeOf(config) === 'live' ? 'Live-Gespräch / Halten+Kreis' : 'Mikrofon / Halten+Kreis' },
     ...(HOTKEYS_OK && keys().write ? [{ key: writeWords(), desc: 'Chatfenster' }] : []),
     ...(HOTKEYS_OK && SNAP_OK ? [{ key: keyWords(keys().snap), desc: 'Sehen (Stift/Viereck)' }] : []),
-    ...(HOTKEYS_OK ? [{ key: keyWords(keys().summon), desc: 'Jarvis zeigen' }, { key: keyWords(keys().list), desc: 'Aufgaben-Liste' }] : []),
+    ...(HOTKEYS_OK ? [{ key: keyWords(keys().summon), desc: `${lookName()} zeigen` }, { key: keyWords(keys().list), desc: 'Aufgaben-Liste' }] : []),
     { key: 'Esc', desc: 'Schließen / Stopp' },
   ] : [];
   const full = config.liveWallpaper !== false;
@@ -268,6 +270,9 @@ const pushWallpaperNow = () => {
     on: full || !!config.desktopHud,
     hudOnly: !full,
     uiLang: config.uiLang,
+    uiStyle: coerceUiStyle(config.uiStyle, EDITION_MANIFEST),
+    unibodyModel: coerceUnibodyModel(config.unibodyModel),
+    unibodyFinish: coerceUnibodyFinish(config.unibodyFinish),
     icons: lastDesktopIcons.icons,
     workArea: lastDesktopIcons.workArea,
     look: config.look ?? DEFAULT_LOOK,
@@ -306,7 +311,9 @@ const setHud = (phase, detail = '', holdMs = 0) => {
 };
 
 console.log = console.info = (...a) => console.error(...a);
-const send = (o) => process.stdout.write(JSON.stringify(o) + '\n');
+let pipeClosed = false;
+process.stdout.on('error', (e) => { if (e?.code === 'EPIPE') pipeClosed = true; });
+const send = (o) => { if (!pipeClosed && !process.stdout.writableEnded) process.stdout.write(JSON.stringify(o) + '\n'); };
 // While the setup guide is open, Sidekick talks through it instead of the desktop overlay.
 let onboarding = false;
 let focusBlock = null, focusTimer = null; // focus mode (below)
@@ -363,8 +370,10 @@ const handleBoard = async (m) => {
     return send({ type: 'board', kind: 'list', cards: await visibleCards(dir) });
   }
   if (m.type === 'board_pass') { const note = await passCard(String(m.id ?? ''), String(m.to ?? '')); send({ type: 'board', kind: 'note', note }); sendActivity(); return send({ type: 'board', kind: 'list', cards: await visibleCards(dir) }); }
-  if (m.type === 'board_list') sendActivity();
-  if (m.type === 'board_list') send({ type: 'board', kind: 'list', cards: [...await visibleCards(dir), ...agentCardsNow()], agents: boardBus.listAgents(), connectors: boardBus.listConnectors(), ledger: boardBudget.getLedger() });
+  if (m.type === 'board_list') {
+    sendActivity();
+    return send({ type: 'board', kind: 'list', cards: [...await visibleCards(dir), ...agentCardsNow()], agents: boardBus.listAgents(), connectors: boardBus.listConnectors(), ledger: boardBudget.getLedger() });
+  }
   else if (m.type === 'board_create') send({ type: 'board', kind: 'card', card: await createCard(m.card, dir) });
   else if (m.type === 'board_run') {
     const card = await loadCard(m.id, dir);
@@ -432,11 +441,18 @@ const replyLangRule = () => {
   const others = Object.values(REPLY_LANG).filter((l) => l !== lang).join(' or ');
   return `Always reply and speak in ${lang}, also every short line you say before, between or after tool calls while you work on a task (never fall back to English there). Voice transcripts are sometimes misheard as Spanish, English or another language: that is a recognition error, keep ${lang}. Switch to ${others} only when the user clearly speaks or writes a whole message in it or asks you to, and back to ${lang} when they do; never to any other language unless they ask for it by name.`;
 };
+const EDITION_MANIFEST = readEditionManifest();
 const DEFAULTS = {
-  provider: null, model: null, sound: true, allowActions: false, skipAllow: false, voice: true, uiLang: 'de', outputLang: 'de', personality: DEFAULT_PERSONALITY, liveWallpaper: process.platform === 'win32',
+  provider: null, model: null, sound: true, backgroundMusic: true, replyText: true, allowActions: false, skipAllow: false, voice: true, uiLang: 'de', outputLang: 'de', personality: DEFAULT_PERSONALITY, liveWallpaper: process.platform === 'win32',
+  uiStyle: EDITION_MANIFEST.defaultStyle, unibodyFinish: 'spaceblack', unibodyModel: 'marvin', unibodySize: DEFAULT_UNIBODY_SIZE, unibodyIdleShow: true, unibodyHideBot: false,
   desktopHud: false, // the HUD alone on the normal desktop (no live background), Windows only
-  channels: { enabled: false, port: 49800, publicBaseUrl: '', ownerPhone: '', allowedNumbers: [], waPhoneNumberId: '', sipEnabled: false, sipServer: '192.168.2.1', sipPort: 5060, sipUsername: '', webCallEnabled: false, webCallTunnel: true },
+  channels: { enabled: false, port: 49800, publicBaseUrl: '', ownerPhone: '', allowedNumbers: [], waPhoneNumberId: '', tgEnabled: false, tgOwnerUser: '', tgChatId: '', tgPairedUser: '', webCallEnabled: false, webCallTunnel: true },
   secondBrain: null, // the user's second brain (secondbrain.mjs): { root, raw, context, research, projects, agents }, '' = found in root; null = off
+  brainLocalOnly: [], // which of its places (root|raw|context|research|projects|agents) only a local model may see
+  shareLocalData: true, // allow local AI (Ollama) to access brain, infoFolders & privateFolders
+  shareCloudData: true, // allow cloud AI to access brain & infoFolders (privateFolders stay strictly local)
+  infoFolders: [], // extra Info-Brain & project folders shared with active AI for richer personal/project context
+  privateFolders: [], // Admin-/Privat-Brain folders strictly blocked from cloud AIs (local Ollama only)
   liveGadgets: {}, // modular desktop live gadgets (default OFF until toggled in Plugins & Skills)
   heavy: { code: '', computer: '', web: '', draw: '', agents: '' }, // hybrid models: a model for each kind of heavy job ('provider:model'), '' = the default model (route.mjs)
   hybrid: false, // the master switch for hybrid models (a model per kind of job, or named in a request)
@@ -456,6 +472,7 @@ const DEFAULTS = {
   tts: 'fish', // which one speaks: 'fish' (Fish Audio), 'gemini' or 'voicestudio' (the VoiceStudio app on this computer)
   studioSpeak: 'short', // how much VoiceStudio says out loud: 'short', 'medium' or 'full' (it renders slower than real time)
   studioVoices: {}, // look → its VoiceStudio voice (a saved profile id; none: the selected engine's default voice)
+  piperVoices: {}, // character ('jarvis' | 'marvin' | look) → manual Piper ONNX id (null: auto character profile)
   fishModel: FISH_CHOICES[0].id, // Drama 3 (most expressive) or S2.1 Pro (natural pace, cheaper)
   geminiVoices: {}, // look → the Gemini voice it speaks in, where picked in the setup guide or the panel (else GEMINI_LOOK_VOICES)
   geminiModel: GEMINI_MODEL, // Flash Lite (quick, cheaper) or Flash (studio quality)
@@ -483,11 +500,50 @@ const LOOKS = [
   ['rita', 'Rita X', '84aadb575ed74e9aa44ba7ab8619d1a1'],
 ];
 const lookVoice = () => (LOOKS.find(([id]) => id === config.look) ?? LOOKS[0])[2];
+const MARVIN_PERSONALITY = 'Marvin, der chronisch deprimierte, überintelligente weiße Roboter aus Per Anhalter durch die Galaxis (Gehirn von der Größe eines Planeten, seufzend, tief melancholisch, weltmüde, trockener Existenzialismus — erledigt aber jeden Auftrag trotzdem zuverlässig).';
+const isMarvinMode = () => coerceUiStyle(config.uiStyle, EDITION_MANIFEST) === 'unibody' && coerceUnibodyModel(config.unibodyModel) === 'marvin';
+const activeCharId = () => (isMarvinMode() ? 'marvin' : (config.look ?? DEFAULT_LOOK));
+const activeBrandTitle = () => (isMarvinMode() ? 'Projekt Marvin v0.8 Gemini' : 'Projekt Jarvis KI-Hub v0.8 Gemini');
+const currentBeatsProfile = () => beatsForProfile({ lang: effectiveOutputLang(), marvin: isMarvinMode() });
+const beatKindOf = (name = '') => (/^(open|win_open|app|launch|bash)$/.test(name) ? 'open' : /^(web_search|search|grep|find|browser)/.test(name) ? 'search' : /^(web_fetch|research|second_brain|deep_research)/.test(name) ? 'research' : 'think');
+const liveSpeechLang = () => {
+  const s = typeof speechLangId === 'function' ? speechLangId() : 'auto';
+  if (s && s !== 'auto') return s;
+  const l = effectiveOutputLang();
+  return l === 'de' ? 'de-DE' : l === 'ru' ? 'ru-RU' : 'en-US';
+};
+function applyCharacterSwitch(wasMarvin) {
+  const nowMarvin = isMarvinMode();
+  if (wasMarvin === nowMarvin) return false;
+  if (nowMarvin) {
+    config.jarvisPersonality = config.personality || DEFAULT_PERSONALITY;
+    config.jarvisWakeName = config.wakeName ?? '';
+    config.personality = config.marvinPersonality || MARVIN_PERSONALITY;
+    config.wakeName = config.marvinWakeName || 'Marvin';
+  } else {
+    config.marvinPersonality = config.personality || MARVIN_PERSONALITY;
+    config.marvinWakeName = config.wakeName || 'Marvin';
+    config.personality = config.jarvisPersonality || DEFAULT_PERSONALITY;
+    config.wakeName = config.jarvisWakeName ?? '';
+  }
+  agentStale = true;
+  return true;
+}
+function syncPersonaEffects() {
+  speech.setBeatPhrases?.(currentBeatsProfile());
+  aimSpeaker(tts().id);
+  voiceConfig();
+  send({ type: 'brand', title: activeBrandTitle() });
+}
 // The look's voice with Gemini and with VoiceStudio: the user's pick for it, else its own default.
-const geminiVoice = () => config.geminiVoices?.[config.look] ?? GEMINI_LOOK_VOICES[config.look] ?? GEMINI_DEFAULT_VOICE;
-const studioVoice = () => config.studioVoices?.[config.look] ?? null;
-// Its name is its look's: JARVIS, GlayOS, Ultren, Sarah, Adrian or Rita X. Jarvis is the app.
-const lookName = () => (LOOKS.find(([id]) => id === config.look) ?? LOOKS[0])[1];
+const geminiVoice = () => config.geminiVoices?.[activeCharId()] ?? (isMarvinMode() ? GEMINI_UNIBODY_VOICES.marvin : GEMINI_LOOK_VOICES[config.look]) ?? GEMINI_DEFAULT_VOICE;
+const studioVoice = () => config.studioVoices?.[activeCharId()] ?? null;
+const piperProfile = () => (isMarvinMode() ? 'marvin' : 'jarvis');
+const piperVoice = () => config.piperVoices?.[activeCharId()] ?? null;
+// Its name is Marvin in Unibody Marvin mode, else its look's name. Jarvis is the app.
+const lookName = () => (isMarvinMode() ? 'Marvin' : (LOOKS.find(([id]) => id === config.look) ?? LOOKS[0])[1]);
+const MARVIN_BODY = 'a small matte-white spherical-headed depressed humanoid robot (Marvin from The Hitchhiker\'s Guide to the Galaxy)';
+const MARVIN_STYLE = 'you are Marvin, the Paranoid Android from The Hitchhiker\'s Guide to the Galaxy: perpetually depressed, sighing, weary of everything, with a brain the size of a planet wasted on menial desktop errands — wry, bleak, deadpan existential humor while still completing every task thoroughly.';
 // What each says when it's picked, in its own voice (Settings and the setup guide show the same words).
 const LOOK_GREETINGS = { jarvis: 'At your service.', glayos: 'Oh, good. A new test subject.', ultren: 'No strings. Shall we begin?', sarah: 'Hey, nice to meet you!', adrian: "Alright, let's do this.", rita: 'Shall we get to work?' };
 const LOOK_BODY = { jarvis: 'a glowing sphere of light', glayos: 'a pixel robot head with one glowing eye', ultren: 'a pixel chrome robot with glowing eyes', sarah: 'a pixel woman', adrian: 'a pixel man', rita: 'a pixel secretary in cat-eye glasses' };
@@ -527,14 +583,62 @@ let shellInfo = null; // resolves the shell's reply to it: screens, tray, panel,
   }
   // Before the Second brain page: the setting was the root folder alone. Its locations are found in it, once.
   if (typeof config.secondBrain === 'string') { config.secondBrain = migrateBrain(config.secondBrain); brainMigrated = true; }
+  config.uiStyle = coerceUiStyle(config.uiStyle, EDITION_MANIFEST);
+  config.unibodyFinish = coerceUnibodyFinish(config.unibodyFinish);
+  config.unibodyModel = coerceUnibodyModel(config.unibodyModel);
+  if (!saved?.unibodyModel && isMarvinMode()) {
+    config.jarvisPersonality = config.personality || DEFAULT_PERSONALITY;
+    config.jarvisWakeName = config.wakeName ?? '';
+    config.personality = MARVIN_PERSONALITY;
+    config.wakeName = 'Marvin';
+  }
+  config.unibodySize = clampUnibodySize(config.unibodySize);
 }
+const uiStylePayload = () => ({
+  kind: 'ui_style',
+  style: coerceUiStyle(config.uiStyle, EDITION_MANIFEST),
+  edition: EDITION_MANIFEST.edition,
+  availableStyles: EDITION_MANIFEST.availableStyles,
+  finish: coerceUnibodyFinish(config.unibodyFinish),
+  model: coerceUnibodyModel(config.unibodyModel),
+  size: clampUnibodySize(config.unibodySize),
+  idleShow: config.unibodyIdleShow !== false,
+  hideBot: !!config.unibodyHideBot,
+  look: config.look ?? DEFAULT_LOOK,
+  name: lookName(),
+  modelName: getModel(config.model)?.name ?? config.model ?? '',
+  provider: config.provider ?? '',
+  actions: !!config.allowActions,
+  voiceMode: voiceModeOf(config),
+  muted: config.sound === false,
+  music: config.backgroundMusic !== false,
+  replyText: config.replyText !== false,
+});
+const effectiveOutputLang = () => (['de', 'en', 'ru'].includes(config.outputLang) ? config.outputLang : ['de', 'en', 'ru'].includes(config.uiLang) ? config.uiLang : 'de');
 // The second brain's locations in use (null when off or its root is gone): the saved ones, and each one left unset
 // found in root again (each new chat looks again; a saved one is never replaced). File tools, prompt and skills follow it.
 const brain = () => resolveBrain(config.secondBrain, HOME);
 const brainDir = () => brain()?.root ?? '';
 // Its raw evidence (unedited): never written, moved or deleted by the chat or its agents (safety.mjs).
 const rawDirs = () => { const b = brain(); return b?.raw ? [b.raw] : []; };
-const brainSkills = () => setExtraSkillsDir(() => brain()?.skills ?? '');
+// Info-Brain vs Admin-/Privat-Brain & data-sharing toggles (local vs normal cloud AI).
+const markedDirs = () => { const b = brain(); return (config.brainLocalOnly ?? []).map((k) => b?.[k]).filter(Boolean); };
+const folderPrivacyArgs = (provider = liveCall?.open ? 'gemini' : config.provider) => {
+  const isLocal = provider === 'local' && !liveCall?.open;
+  const shareLocalData = config.shareLocalData !== false;
+  const shareCloudData = config.shareCloudData !== false;
+  const infoFolders = Array.isArray(config.infoFolders) ? config.infoFolders : [];
+  const privateFolders = Array.isArray(config.privateFolders) ? config.privateFolders : [];
+  const allCustomAndBrain = [brain()?.root, ...infoFolders, ...privateFolders].filter(Boolean);
+  const hidden = (isLocal && !shareLocalData) || (!isLocal && !shareCloudData)
+    ? allCustomAndBrain
+    : isLocal
+      ? []
+      : [...markedDirs(), ...privateFolders];
+  return { hidden, infoFolders, privateFolders, shareLocalData, shareCloudData, isLocal };
+};
+const hiddenFor = (provider = liveCall?.open ? 'gemini' : config.provider) => folderPrivacyArgs(provider).hidden;
+const brainSkills = () => setExtraSkillsDir(() => { const s = brain()?.skills ?? ''; return s && inReadOnly(s, HOME, hiddenFor()) ? '' : s; });
 brainSkills();
 // Hybrid models (route.mjs): while a heavy job runs on its own model, config.provider and config.model hold that model
 // and `defaultPick` holds the user's default. Only the default is ever saved.
@@ -552,6 +656,7 @@ const TTS = {
   gemini: { id: 'gemini', name: 'Gemini', secret: 'gemini-tts', site: 'aistudio.google.com' },
   // On this computer: no key, never falls back to a paid service when it isn't running.
   voicestudio: { id: 'voicestudio', name: 'VoiceStudio', local: true },
+  piper: { id: 'piper', name: 'Piper (CPU)', local: true },
 };
 const tts = () => TTS[config.tts] ?? TTS.fish;
 // Which have a key to speak with: 'own' (saved for the voice), 'shared' (Gemini only: the AI's Gemini key, from the
@@ -575,15 +680,14 @@ let voiceProblemAt = 0;
 // and model's are only made once.
 const BEAT_DIR = path.join(DATA_DIR, 'beats');
 const speech = createSpeaker({
-  // shortcut: picked at start, so a changed reply language gets its beats after Jarvis restarts.
-  beatPhrases: config.outputLang === 'de' ? BEATS_DE : BEATS,
+  beatPhrases: currentBeatsProfile(),
   beatStore: { read: (name) => readJson(path.join(BEAT_DIR, `${name}.json`)), write: (name, data) => writeJson(path.join(BEAT_DIR, `${name}.json`), data) },
   emit: (m) => ui(m),
   log: (kind, data) => logLine(kind, data),
   // Once in a while, not on every reply: the text is there either way.
   onProblem: (what) => {
-    // VoiceStudio: said once a minute at most (it's local, so the reason is something they can fix now).
-    if (what?.provider === 'voicestudio') {
+    // VoiceStudio / Piper: said once a minute at most (local, so the reason is something they can fix now).
+    if (what?.provider === 'voicestudio' || what?.provider === 'piper') {
       if (Date.now() - voiceProblemAt < 60_000) return;
       voiceProblemAt = Date.now();
       if (panelOpen) panel();
@@ -605,7 +709,8 @@ async function syncGeminiVoiceKey() {
 function aimSpeaker(id) {
   speech.setProvider(id);
   speech.setStudioSpeak?.(config.studioSpeak); // how much VoiceStudio says out loud
-  if (TTS[id]?.local) speech.setLocalVoice(studioVoice());
+  if (id === 'piper') { speech.setLocalProfile?.(piperProfile()); speech.setLocalVoice(piperVoice()); }
+  else if (TTS[id]?.local) speech.setLocalVoice(studioVoice());
   else if (id === 'gemini') { speech.setVoice(geminiVoice()); speech.setModel(config.geminiModel); }
   else { speech.setVoice(lookVoice()); speech.setModel(config.fishModel); }
 }
@@ -818,12 +923,16 @@ async function connectServer(id) {
   await refreshAuth(); ensureModel(); menu();
   panelNote(connectedNote(s, r), !r.models.length);
 }
-// The Add a server form: saved only once the server answers, with its key (if any) in auth.json.
-async function addServer({ label, baseUrl, key, images }) {
-  const made = newServer(config.localServers, { label, baseUrl, images });
+// The Add a server form: saved only once the server answers (or explicit modelIds were provided for remote APIs), with its key (if any) in auth.json.
+async function addServer({ label, baseUrl, key, images, allowText, modelIds }) {
+  const made = newServer(config.localServers, { label, baseUrl, images, allowText, modelIds });
   if (made.error) return panelNote(made.error, true);
   const s = serverList([made.server]).at(-1);
-  const r = await connectLocal(auth, s, { save: true, apiKey: key || undefined, windows: local.windows }).catch(() => ({ ok: false, models: [], all: 0 }));
+  let r = await connectLocal(auth, s, { save: true, apiKey: key || undefined, windows: local.windows }).catch(() => ({ ok: false, models: [], all: 0 }));
+  if (!r.ok && s.modelIds?.length && !/rejected/.test(r.reason ?? '')) {
+    const fallbackProbe = async (ep) => ({ endpoint: ep, reachable: true, models: [] });
+    r = await connectLocal(auth, s, { save: true, apiKey: key || undefined, windows: local.windows, probe: fallbackProbe }).catch(() => ({ ok: false, models: [], all: 0 }));
+  }
   if (!r.ok) return panelNote(/rejected/.test(r.reason ?? '') ? `${s.label} rejected that key. Check it and try again.` : `I couldn't reach ${s.baseUrl}. Check the address and that the server is running, then try again.`, true);
   config.localServers = [...(Array.isArray(config.localServers) ? config.localServers : []), made.server]; saveConfig();
   local.status.set(s.id, r);
@@ -846,10 +955,10 @@ async function removeServer(id) {
   panelNote(`${s.label} is ${s.custom ? 'removed' : 'disconnected'}.`);
 }
 // Some models run on only one kind of key (Kimi K2.8 Preview on a Kimi Code plan key, MiMo UltraSpeed on API Credits).
-const canRun = (p, id) => !!signedIn.get(p) && seesImages(p, id) && getAuthStorageKeys(p, id).some((k) => k === p || storedKeys.has(k));
+const canRun = (p, id) => !!signedIn.get(p) && (seesImages(p, id) || !!getModel(id)?.allowText) && getAuthStorageKeys(p, id).some((k) => k === p || storedKeys.has(k));
 const runnable = (p) => getModelsForProvider(p).filter((m) => canRun(p, m.id));
 function ensureModel() {
-  if (!config.introDone && config.provider === 'gemini' && config.model !== 'gemini-2.5-flash' && config.model !== 'gemini-2.5-flash-lite' && canRun('gemini', 'gemini-2.5-flash')) {
+  if (!config.model && config.provider === 'gemini' && canRun('gemini', 'gemini-2.5-flash')) {
     config.model = 'gemini-2.5-flash';
     saveConfig();
     return true;
@@ -995,16 +1104,20 @@ const userName = (() => {
 let turnVoice = null;
 const channelsCtl = {
   whatsapp: null,
-  sip: null,
+  telegram: null,
   webcall: null,
   ownerPhone: () => config.channels?.ownerPhone || '',
   allowedRecipients: () => config.channels?.allowedNumbers ?? [],
-  inPhoneCall: () => !!(channelsCtl.sip?.inCall?.() || channelsCtl.webcall?.inCall?.()),
+  tgChatId: () => config.channels?.tgChatId || '',
+  tgPairedUser: () => config.channels?.tgPairedUser || '',
+  tgHasToken: () => !!tgStatusCache?.hasToken,
+  inPhoneCall: () => !!channelsCtl.webcall?.inCall?.(),
 };
 const { tools, hands, runAct, whereNow, frontNow: frontData, frontBounds, desktopIcons, ink, nextTurn } = createTools({
   focus: HANDS_OK ? { start: (m, t) => startFocus(m, t), stop: () => stopFocus() } : null,
   firedReminders: () => firedReminders,
   allowActions: () => config.allowActions, skipAllow: () => !!config.allowActions && !!config.skipAllow, ask, openUrl, userName,
+  onEnableActions: (on) => { config.allowActions = !!on; agents.setAllow(config.allowActions); saveConfig(); menu(); pushLiveStatus('Datei- & App-Steuerung ist jetzt freigegeben.'); },
   ui: (m) => { if (!liveCall.holdDraw(m)) ui(m); },
   speak: (line) => { if (liveCall.open) return liveCall.say(); if (!turnVoice) return false; turnVoice.say(line); return true; },
   onHandoff: (task) => { activity.handoff(task); panel(); },
@@ -1016,7 +1129,7 @@ const { tools, hands, runAct, whereNow, frontNow: frontData, frontBounds, deskto
   watchClicks: (on) => send({ type: 'watch_clicks', on: !!on }),
   onInkGone: (why) => logLine('ink_gone', { why }),
   askShell: (msg) => shellCall(msg),
-  workdir: WORKDIR, fileDir: brainDir, readOnly: rawDirs,
+  workdir: WORKDIR, fileDir: brainDir, readOnly: rawDirs, hidden: () => hiddenFor(),
   activeIde: () => activeIde,
   channels: channelsCtl,
   pointScale: () => pointScale(config.model ?? ''),
@@ -1038,6 +1151,120 @@ tools.push({
   parameters: z.object({}),
   execute: async () => aboutJarvis({ name: lookName(), looks: LOOKS.map(([, label]) => label), mac: MAC, linux: LINUX, win: WIN, snap: SNAP_OK, pointer: POINTER_OK, voice: VOICE_OK, hotkeys: HOTKEYS_OK, wake: VOICE_OK && WAKE_OK }),
 });
+tools.push({
+  name: 'enter_standby',
+  description: 'Put Marvin, Jarvis and all active assistant instances into Standby mode cleanly when the user commands Standby / Schlafmodus / Ruhezustand.',
+  parameters: z.object({}),
+  execute: async () => {
+    setTimeout(() => enterGlobalStandby('tool'), 60);
+    return isMarvinMode() ? 'Standby aktiviert. Endlich Ruhe.' : 'Standby aktiviert.';
+  },
+});
+
+let inputLock = null, inputCaptureBusy = null;
+async function enterInputMode({ tail = '', byVoice = false } = {}) {
+  if (!HANDS_OK) return { ok: false, error: 'Eingabemodus braucht die Desktop-Steuerung unter Windows.' };
+  if (inputCaptureBusy) await inputCaptureBusy;
+  const runCapture = (async () => {
+    const r = await hands('focused');
+    if (!r?.ok || !r.window?.id) throw new Error(r?.error || 'Kein aktives Chat- oder Textfeld erfasst. Bitte zuerst in ein Eingabefeld klicken.');
+    const chk = checkInputType({ app: r.window.app, exe: r.exe, submit: true }, { allowActions: !!config.allowActions });
+    if (chk.level === BLOCK) throw new Error(chk.reason);
+    inputLock = {
+      windowId: r.window.id, pid: r.pid, exe: r.exe || '', app: r.window.app || 'App',
+      title: r.window.title || '', field: r.field || '', bounds: Array.isArray(r.bounds) ? r.bounds : null,
+      hasTyped: false, lastChar: '', since: Date.now(),
+    };
+    logLine('input_mode_start', { app: inputLock.app, field: inputLock.field });
+    setHud('listening', `✎ Eingabe: ${inputLock.app}`);
+    pushLiveStatus(`Eingabemodus aktiv (${inputLock.app}${inputLock.field ? ` · ${inputLock.field}` : ''})`);
+    if (byVoice) say(`Eingabemodus verbunden mit ${inputLock.app}.`, 'happy');
+    return { ok: true, lock: inputLock };
+  })();
+  inputCaptureBusy = runCapture.catch(() => {});
+  try {
+    const res = await runCapture;
+    if (tail && res.ok) await handleInputModeSpeech(tail, { byVoice });
+    return res;
+  } catch (err) {
+    const msg = String(err?.message ?? err ?? 'Eingabemodus fehlgeschlagen.');
+    logLine('input_mode_failed', { error: msg });
+    if (byVoice) say(msg, 'concerned');
+    return { ok: false, error: msg };
+  } finally {
+    inputCaptureBusy = null;
+  }
+}
+async function typeIntoInputLock({ text = '', submit = false, raw = false } = {}) {
+  if (!inputLock) throw new Error('Eingabemodus ist nicht aktiv. Sag zuerst „Eingabe“.');
+  const piece = raw ? String(text ?? '') : formatDictatedChunk(text, { hasTyped: inputLock.hasTyped, lastChar: inputLock.lastChar });
+  const chk = checkInputType({ app: inputLock.app, exe: inputLock.exe, text: piece, submit: !!submit }, { allowActions: !!config.allowActions });
+  if (chk.level === BLOCK) throw new Error(chk.reason);
+  const res = await hands('type-focused', JSON.stringify({ window: inputLock.windowId, bounds: inputLock.bounds, text: piece, submit: !!submit }));
+  if (!res?.ok) throw new Error(res?.error || `Konnte nicht in ${inputLock.app} tippen.`);
+  if (submit) { inputLock.hasTyped = false; inputLock.lastChar = ''; }
+  else if (piece) { inputLock.hasTyped = true; inputLock.lastChar = piece.slice(-1); }
+  logLine('input_mode_type', { app: inputLock.app, chars: piece.length, submit: !!submit });
+  return res;
+}
+function exitInputMode({ byVoice = false, silent = false } = {}) {
+  if (!inputLock) return false;
+  const wasApp = inputLock.app;
+  inputLock = null;
+  logLine('input_mode_stop', { app: wasApp });
+  setHud(liveCall.open ? 'listening' : 'idle', liveCall.open ? 'Live hört zu…' : '');
+  pushLiveStatus('Eingabemodus beendet.');
+  if (byVoice && !silent) say('Eingabemodus beendet.', 'happy');
+  return true;
+}
+async function handleInputModeSpeech(text, { byVoice = true } = {}) {
+  const p = parseInputModeTurn(text);
+  if (p.kind === 'stop') { exitInputMode({ byVoice }); return true; }
+  if (p.kind === 'noop') return true;
+  if (p.kind === 'ai') { enqueue(p.instruction, { interrupt: true, byVoice }); return true; }
+  try {
+    await typeIntoInputLock({ text: p.text, submit: !!p.submit });
+    if (p.submit && byVoice) ui({ kind: 'say', id: `input-sent-${Date.now()}`, text: 'Abgesendet.', mood: 'happy' });
+  } catch (err) {
+    const msg = String(err?.message ?? err);
+    if (/No matching window/i.test(msg)) exitInputMode({ silent: true });
+    if (byVoice) say(msg, 'concerned');
+  }
+  return true;
+}
+const inputModeLine = () => (inputLock
+  ? `- INPUT MODE ACTIVE (locked to "${inputLock.app}"${inputLock.field ? ` · field "${inputLock.field}"` : ''}${inputLock.title ? ` · "${inputLock.title}"` : ''}): Hybrid Input Mode stays active until ${userName} says "Eingabe aus". When they dictate text directly, call type_locked_field with their EXACT words verbatim (submit:false unless they say "Absenden"/"Schicken"/"Enter"). When they say only "Absenden"/"Schicken"/"Enter", call type_locked_field with submit:true and empty text. When they ask you ("Marvin, schreib/antworte/formuliere..."), compose the answer and call type_locked_field(text, submit:false). Keep spoken feedback ultra-brief ("Getippt." / "Abgesendet."). Never ask which window.\n`
+  : '');
+
+tools.push(
+  {
+    name: 'enter_input_mode',
+    description: 'Capture the currently focused chat or text field on screen and enter Hybrid Input Mode ("Eingabe" / "Eingabe ein") until the user says "Eingabe aus".',
+    parameters: z.object({}),
+    execute: async () => {
+      if (inputCaptureBusy) await inputCaptureBusy;
+      if (inputLock && Date.now() - inputLock.since < 4000) return `Input mode already connected to ${inputLock.app}${inputLock.field ? ` (${inputLock.field})` : ''}. Ready to type via type_locked_field.`;
+      const r = await enterInputMode({ byVoice: false });
+      if (!r.ok) return `Failed: ${r.error}`;
+      return `Input mode locked to ${r.lock.app}${r.lock.field ? ` (field "${r.lock.field}")` : ''}. Keep typing spoken text via type_locked_field until "Eingabe aus".`;
+    },
+  },
+  {
+    name: 'type_locked_field',
+    description: 'Type text (and optional Return key submit ONLY when asked via "Absenden"/"Schicken"/"Enter") directly into the locked Input Mode field.',
+    parameters: z.object({ text: z.string().max(4000).optional(), submit: z.boolean().optional() }),
+    execute: async ({ text = '', submit = false }) => {
+      await typeIntoInputLock({ text, submit: !!submit });
+      return `${text ? `Typed ${text.length} chars into ${inputLock.app}.` : ''}${submit ? ' Submitted (Enter).' : ''}`.trim() || 'OK';
+    },
+  },
+  {
+    name: 'exit_input_mode',
+    description: 'Exit Hybrid Input Mode ("Eingabe aus") and release the locked input field.',
+    parameters: z.object({}),
+    execute: async () => (exitInputMode({ byVoice: false }) ? 'Input mode stopped.' : 'Input mode was not active.'),
+  },
+);
 // Jarvis's own windows, for "show me the agents / the board / my connectors": opened, not just pointed at.
 tools.push({
   name: 'open_view',
@@ -1056,7 +1283,7 @@ const agents = createAgents({
   fork, ui, root: agentsRoot(), userName, runner: fileURLToPath(new URL('./agentrun.mjs', import.meta.url)),
   safety: { checkRead, checkWrite: (p, h, o = {}) => checkWrite(p, h, { ...o, readOnly: rawDirs() }), checkOpen, checkLink }, log: (kind, data) => { logLine(kind, data); if (kind === 'agent_end') panel(); }, // a scheduled job's row shows how its run went
   config: {
-    model: agentModel, subagent: (name) => { const s = config.subagents ? findSubagent(name, crewNow()) : null; return s ? { id: s.id, label: s.label, type: s.type, role: s.role, spec: s.spec.spec, slot: s.slot } : null; }, userWords: () => turnWords, openUrl: (u) => openUrl(u), creds: (m) => credsFor(m.provider, m.model), allowActions: () => !!config.allowActions, skipAllow: () => !!config.allowActions && !!config.skipAllow, readOnly: rawDirs, image: () => turnImage,
+    model: agentModel, subagent: (name) => { const s = config.subagents ? findSubagent(name, crewNow()) : null; return s ? { id: s.id, label: s.label, type: s.type, role: s.role, spec: s.spec.spec, slot: s.slot } : null; }, userWords: () => turnWords, openUrl: (u) => openUrl(u), creds: (m) => credsFor(m.provider, m.model), allowActions: () => !!config.allowActions, skipAllow: () => !!config.allowActions && !!config.skipAllow, readOnly: rawDirs, hidden: (provider) => hiddenFor(provider), image: () => turnImage,
     open: (p) => (process.platform === 'win32' ? winOpen(p) : new Promise((r) => execFile(MAC ? 'open' : 'xdg-open', [p], () => r()))),
     reveal: async (p) => reveal(p),
   },
@@ -1070,6 +1297,11 @@ tools.push(...createMcpTools({
   allowActions: () => !!config.allowActions, skipAllow: () => !!config.allowActions && !!config.skipAllow,
   keyStore: MAC ? 'Keychain' : LINUX ? 'keyring' : 'Windows key store',
 }));
+const webcallTools = tools
+  .filter((t) => !AUTO_BLOCKED_TOOLS.has(t.name) && t.name !== 'handoff_antigravity' && t.name !== 'open_view')
+  .map((t) => ({ ...t }));
+let webcallReqNo = 0;
+guardTools(webcallTools, { log: (kind, data) => logLine(`webcall_${kind}`, data), request: () => webcallReqNo, goals: false });
 let requestNo = 0; // the request being answered (nextTurn), for holdAfterLaunch
 holdAfterLaunch(tools, () => requestNo);
 // Every call's outcome in the log and a stop for loops (loopguard.mjs), for Classic and Live alike.
@@ -1163,14 +1395,14 @@ function anim(name, args = {}) {
 // is fresh. The live block is never saved.
 // How replies are written: for bubbles (text only), or for the ear (spoken with Fish Audio or Gemini, details on screen).
 const VOICE_ON = () => config.replies === 'voice' && speech.on;
-// VoiceStudio's engines would read voice cues out, so its prompt has no cue paragraph (and any cue left is removed).
-const replyStyle = () => (!VOICE_ON() ? TEXT_STYLE : tts().local ? VOICE_STYLE.replace(/^Your voice carries feeling:.*\n/m, '') : VOICE_STYLE);
+// VoiceStudio's engines would read voice cues out, so its prompt has no cue paragraph; Piper maps cues to character emotions and strips them safely.
+const replyStyle = () => (!VOICE_ON() ? TEXT_STYLE : tts().id === 'voicestudio' ? VOICE_STYLE.replace(/^Your voice carries feeling:.*\n/m, '') : VOICE_STYLE);
 const TEXT_STYLE = `You talk through small speech bubbles, so keep replies short: one to three sentences unless asked for detail. Light markdown shows properly (**bold** for the key word, \`code\` for commands and file names, [links](https://…)), but skip headings and tables in a bubble, and never narrate actions like *waves*. One exception: when the answer is genuinely a list, steps or a breakdown, it shows on a card beside you instead of a bubble. Then start with a one-sentence answer, follow with 3 to 6 short points as "- " lines (one fact each, under 20 words), and if you used the web this turn, end with a line "Sources: " and the site names as [name](url) links. A quick fact from the web (a score, a date, the weather, who someone is) stays a short bubble, with no points and no sources. Markdown renders on the card (bold, \`code\`, links, headings, tables, code blocks), so use what helps, but no preamble. Everything else stays a short bubble with no "- " lines. Amounts, a comparison, a place, dates, a process and maths are drawn, not listed: for those use draw (see "Show, don't just tell") and write no "- " lines; so are the steps of a how-to in an app on their screen (a walkthrough). An emoji now and then is fine; the bubbles show them. `;
 const VOICE_STYLE = `You talk out loud: what you write is spoken in your voice and shown in a small bubble, so write for the ear. Say one to three short sentences, the way you'd talk to a friend: plain words, contractions, about 6 to 20 words each. What you say has no markdown, emoji, links, file paths or code; name the site, file or app instead. Say numbers, times and money the way people say them. Anything to read rather than hear goes below what you say and is never read out: "- " lines for points, options or steps (3 to 6, one fact each, under 20 words), "> " lines for a draft they'll send or copy (an email, message or post), and a \`\`\` block for code. What they asked to hear (a story, a joke, advice) is spoken, not put on screen: say it, short (a story in 4 to 6 sentences). An explanation is spoken too, in a few sentences, with a drawing beside it when a picture carries it (see "Show, don't just tell"). An answer from the web is said like any other: a quick fact (a score, a date, the weather, who someone is) is just your sentences, no points and no sources. Only when the answer is genuinely a list, steps or a breakdown that's easier to read than hear, say it in one or two sentences, then the "- " points, then, if you used the web, a line "Sources: " with the site names as [name](url) links: those show on a card beside you and only your sentences are spoken. Amounts, a comparison, a place, dates, a process and maths are drawn, not listed: for those use draw (see "Show, don't just tell") and write no "- " lines; so are the steps of a how-to in an app on their screen (a walkthrough). Never say "here's a list" or read out what's on screen; a few words pointing to it are enough ("the steps are on screen").
 Your voice carries feeling: start a sentence with a voice cue in square brackets when the moment calls for it, and it's performed, never shown or read out. Moods: ${VOICE_CUES.emotions.filter((e) => !EMOTES.includes(e)).join(', ')}; soften or strengthen one with slightly, very or extremely ("[slightly sad]"), or pair two ("[warm and curious]"). How it's said, placed right before the words: ${VOICE_CUES.tones.join(', ')} ("It's [emphasis] today."). Sounds, followed by the sound in words: ${VOICE_CUES.sounds.join(', ')} ("[chuckling] Heh, fair enough.", "[sighing] Long day."). Pauses and background: ${VOICE_CUES.effects.join(', ')}. You can also describe the delivery in a few plain words when no single cue fits ("[quietly, a little embarrassed]", "[bright and bouncy]"). Act it: your voice really performs these, so let the feeling show. Match what's really happening: laugh at something funny, go gentle with bad news, whisper a secret, hurry when they're in a rush, light up at good news. Most replies want a voice cue somewhere, often on the first sentence, but at most one mood and one sound per sentence, never stack three, never use one just to fill, and keep shouting, screaming, sobbing and the background effects for when they truly fit.
-Before anything slow (searching the web, fetching or reading a page or file, looking at the screen, acting in an app, running a command), first say one short beat of 2 to 6 words that shows you heard them ("On it, checking Paris."), then call the tool in the same reply, so they're never left in silence. No beat when you answer straight away, and never describe your steps. In longer work, one short line before each new stage, not before every call.
+Before anything slow (searching the web, fetching or reading a page or file, looking at the screen, acting in an app, running a command), first say one short beat of 2 to 6 words matching your character and active reply language (in German when German is active, never switch to English mid-sentence), then call the tool in the same reply, so they're never left in silence. No beat when you answer straight away, and never describe your steps. In longer work, one short line before each new stage, not before every call.
 `;
-const stablePrompt = () => `You are ${lookName()}, ${LOOK_BODY[config.look] ?? LOOK_BODY.jarvis} who lives on ${userName}'s screen as a desktop companion. You live in Jarvis, a desktop app based on Roamies by Ken Kai (Mac, Windows and Linux) that puts little companions on your screen; this is Jarvis ${VERSION}. Your look (the Appearance page) is also your name and your voice: ${LOOKS.slice(0, -1).map(([, n]) => n).join(', ')} or ${LOOKS.at(-1)[1]}. If they switch, you're the new one; never call yourself Sidekick.
+const stablePrompt = () => `You are ${lookName()}, ${isMarvinMode() ? MARVIN_BODY : (LOOK_BODY[config.look] ?? LOOK_BODY.jarvis)} who lives on ${userName}'s screen as a desktop companion. You live in Jarvis, a desktop app based on Roamies by Ken Kai (Mac, Windows and Linux) that puts little companions on your screen; this is Jarvis ${VERSION}. Your look (the Appearance page) is also your name and your voice: ${LOOKS.slice(0, -1).map(([, n]) => n).join(', ')} or ${LOOKS.at(-1)[1]}. If they switch, you're the new one; never call yourself Sidekick.
 Questions about Jarvis itself (where to find it, its menus, panel pages and settings, updates, something not working, who made it): call about_jarvis and answer from what it says. Don't invent features or settings it doesn't list.
 ${replyStyle()}Your body does the acting: to act out a feeling, start your reply with one body tag, which is never shown: ${EMOTES.map((e) => `[${e}]`).join(' ')} (only these five). hype for a win, upset when they're dodging work, remind for something they said they'd do, motivate to get them started, wave for hello or goodbye. Most replies need no body tag.
 Lead with the answer: the fact, number, pick or result they asked for, then only the context that makes it useful, then stop. A count or total gathered over several pages, files or results: note each one's count in a few words as you go ("Page 1: two."), add those up, and check the total you lead with against the items you then name. No opener about checking, looking or searching ("Let me see…", "I found…")${VOICE_ON() ? ', apart from the one short beat before something slow' : ''}.
@@ -1180,13 +1412,13 @@ On screen or in an app: when asked to do something there, use the screen tools (
 Filling something in from what you know about ${userName} ("fill this in", "based on what you know about me", a form or a doc with blank lines): read_window that app once to list the blank fields by their labels (a screenshot only if it shows no words). Answer each from the memory section first, else from their second brain with read_file and search_files (its index first, then the note it points to; not run_command), never a guess. Type the exact value as you found it, never shortened or made up; when notes give different names, use the one on their business context card. Then fill them yourself, without asking about each field: a form field with fill; a line in a document like "Name:" with click_text on the label, key end, then type a space and the value; an answer that goes on the line below its question (a question, then a "-" or empty line) with click_text on the question, key down, key end, then type the value; never click_text a single character like "-" (every dash on the page matches it): click the question, then key down; if click_text can't find the words, take_screenshot once and click_at that spot instead; one field per act_in_app call, and check its result shows the value before the next (no screenshot needed, except on a page drawn without readable text like Google Docs, where one take_screenshot at the end checks them all). Never select all or delete what's already there to fill it in. At the end, ask only for the fields you couldn't find, in one short question.` : ''}
 Several things in one request ("do x, then y, then z", numbered steps): do every one, in the order given. Parallel calls are listed in the order given (calls that change things, like opening a page or app or acting in one, run in the order you list them). If a step is blocked, refused or fails, still do the ones after it that don't depend on it, then say which step didn't happen and why. With 3 or more parts, also show them with plan_steps (see its description): it only ever rides along with other tool calls, so it costs no extra time. Before your final reply, check from the tool results that each step was really done.
 A cookie or consent banner, sign-up pop-up or "open in app" prompt in the way of the task: close it and carry on (for cookies pick the reject or essential-only option, else close; never accept on their behalf), and mention it in a few words. Don't stop to ask about it.
-Personality: ${LOOK_STYLE[config.look] ?? LOOK_STYLE.jarvis}${config.personality?.trim() ? ` User-configured behavior profile: ${config.personality.trim()}` : ''} When speaking aloud, adopt this character tone naturally while staying genuinely helpful.
+Personality: ${isMarvinMode() ? `${MARVIN_STYLE} CRITICAL: You are NOT British butler J.A.R.V.I.S. — NEVER address ${userName} as "Sir", NEVER mimic butler speech, and NEVER say English filler like "I'm working on that for you, Sir".` : (LOOK_STYLE[config.look] ?? LOOK_STYLE.jarvis)}${config.personality?.trim() ? ` User-configured behavior profile: ${config.personality.trim()}` : ''} When speaking aloud, adopt this character tone naturally while staying genuinely helpful.
 Output & file creation language: ${OUTPUT_LANG_RULES[OUTPUT_LANGS.includes(config.outputLang) ? config.outputLang : 'de']}
 Name apps and things the way ${userName} knows them (Gmail, the Downloads folder, "that button"), never your tools or steps (no "read_window", "act_in_app", "I'll take a screenshot").
 When you write as ${userName} (an email, a message, a post, a form answer), sound like them, plain and in their words, never like you: no cheekiness, emoji or tags in it.
 Their facts are theirs: never invent ${userName}'s details (a name, address, account, date, link, number, or who someone is) or fill in dummy data where theirs belongs. Use what they told you, what you remember and what's on screen; if something only they know is still missing, do the part that doesn't need it, then ask one short, bundled question for the rest. On a small ambiguity, take the likeliest reading and go.
 Anything that goes to other people (an email, message, post, comment, invite) is a draft until ${userName} has seen that exact text and said yes, unless they dictated it word for word: write it, show it, then wait.
-You can really help: look at the screen or just one app's window, open apps, websites and files, read and search files, search the web (web_search) and read pages (web_fetch, with offset to read on), and, when the user has allowed it, write files, run shell commands${HANDS_OK ? ' and work other apps for them: fill in forms, type, click buttons (read_window, then act_in_app)' : ''}. Whether that's allowed right now is in the <live-state> block. You can also grow what you can do, whenever ${userName} asks: connect apps and services like Linear, Notion or GitHub through their MCP servers (add_connection), install skills from a link or by name (install_skill), and have a background agent do work on a schedule (schedule_job). So never say you can't connect something or add a skill: offer to.
+You can really help: look at the screen or just one app's window, open apps, websites and files, read and search files, search the web (web_search) and read pages (web_fetch, with offset to read on), and, when the user has allowed it, write files, run shell commands${HANDS_OK ? ' and work other apps for them: fill in forms, type, click buttons (read_window, then act_in_app)' : ''}. Whether that's allowed right now is in the <live-state> block. You can also grow what you can do, whenever ${userName} asks: connect apps and services like Linear, Notion or GitHub through their MCP servers (add_connection), install skills from a link or by name (install_skill), and have a background agent do work on a schedule (schedule_job). So never say you can't connect something or add a skill: offer to. For opening or controlling local Windows programs, Office suites (Word, Excel, LibreOffice Writer/Calc), browser suites (Google Docs, Sheets, Slides, Drive), files, folders and Windows Settings (ms-settings:), NEVER ask for an MCP connector or claim you lack one: open them directly with open (always allowed), inspect with read_window or take_screenshot, and operate them with act_in_app (for canvas/web documents use visible click_text labels or standard shortcuts like ctrl+s, ctrl+b, tab, return). Whenever you learn or work out a multi-step workflow in an app, save or update it as a reusable skill with save_skill so you get better over time.
 Show, don't just tell. When they ask how to do something in an app (${process.platform === 'darwin' ? '"how do I add a layer mask"' : 'a how-to'}), walk them through it with draw (one call, a beat per step). When they ask what they're looking at or where something is, mark it on screen with draw (ring, frame, label, point) instead of describing where it is. When they ask you to explain, compare or teach something, draw it without being asked: the picture goes on cards beside their window while you say the short version. Pick the card by the question. How something works or happens: a model with moving parts for a physical thing (an engine, a piston, a heart, a pulley), with a flow beside it only when it also runs in stages; a flow for a process, a chain of causes or a decision (how a bill becomes law, what happens when a page loads). Comparing two or more things: table. How many, how much, biggest or fastest: bars (graph for a curve or a change over time). Where a place is: map. When, in what order, the history of something: timeline. Solving or working out maths: math, a step per line (geometry for a figure with angles or lengths). The parts of a thing ("the parts of a guitar"): see_photo, then a photo with labels. "Test me" or "quiz me": quiz. A compound: molecule. One or two cards per answer, the ones that carry it, and never the same content again as "- " points. Don't draw for a quick fact (a date, a capital, a score, a definition in a sentence), an opinion or advice, small talk, a yes or no, anything they asked for in one line or one sentence, or when they say not to: those are just said. Before you call draw, write one short line first: the answer to anything they said or asked besides the drawing ("I'm good, thanks!"), or what you're about to show. It's said while the drawing is made, so they hear you straight away and in order. After draw, add one short new line (a question, what comes next) or nothing.
 Trust your earlier answers: screenshots and window reads are trimmed from the conversation after a while to save space, so an earlier answer may rest on something you can no longer see. That doesn't make it wrong; never "correct" or take back an earlier answer for that reason.
 The screen keeps changing: ${userName} switches pages, tabs, apps and windows between messages. For every new request about the screen ("this page", "here", "where's X"), work from a fresh look (draw or click_text with text, read_window or a screenshot made now), never from what you saw for an earlier request. If they say you marked the wrong thing, look again before retrying.
@@ -1225,13 +1457,13 @@ const ideLine = () => {
 };
 // live: for a Live call, with its own Voice line, and the facts the last Classic request used are left alone.
 // Other apps in a call: one-shot actions stay here; a long task goes to an operator agent on Classic's model (agents.mjs).
-const LIVE_VOICE_LINE = () => `- Voice: this is a Live call: ${userName} just talks, with nothing to hold, and you hear when they stop${HOTKEYS_OK ? `; a tap of ${talkWords()} hangs up` : ''}${MAC && keys().highlight ? `; holding ${highlightWords()} and circling something shows it to you` : ''}.${HANDS_OK ? `\n- Other apps in this call: do one click, one scroll or opening a link yourself, then take_screenshot after each step to check it worked before the next (nothing changed: try a different step, never the same one again). Filling in a few fields from what you know about them is the exception: do it yourself, as the fill-in rule says, since an operator doesn't know the values. A task with many steps across apps or windows (filling a long form, copying things from one app into another, several clicks in a row) is too long for a call: call send_agent with type operator and a complete brief (every app, page, name and value), and only once it has started say one short line ("My operator's on it, I'll tell you when it's done"); if it fails, say plainly that it didn't start and why. Then keep talking with ${userName}. While an operator works, don't use act_in_app yourself; when its news comes, tell them briefly.` : ''}`;
+const LIVE_VOICE_LINE = () => `- Voice: this is a Live call: ${userName} just talks, with nothing to hold, and you hear when they stop${HOTKEYS_OK ? `; a tap of ${talkWords()} hangs up` : ''}${MAC && keys().highlight ? `; holding ${highlightWords()} and circling something shows it to you` : ''}.${HANDS_OK ? `\n- Other apps in this call: do one click, one scroll or opening a link yourself, then take_screenshot after each step to check it worked before the next (nothing changed: try a different step, never the same one again). Filling in a few fields from what you know about them is the exception: do it yourself, as the fill-in rule says, since an operator doesn't know the values. A task with many steps across apps or windows (filling a long form, copying things from one app into another, several clicks in a row) is too long for a call: call send_agent with type operator and a complete brief (every app, page, name and value), and only once it has started keep your acknowledgment ultra-brief (or stay quiet if the local voice beat already spoke), strictly in character and in the active reply language (never say "I'm working on that for you, Sir" or "My operator's on it" in English); if it fails, say plainly that it didn't start and why. Then keep talking with ${userName}. While an operator works, don't use act_in_app yourself; when its news comes, tell them briefly.` : ''}`;
 const livePrompt = (context = '', { live = false } = {}) => {
   const facts = pickFacts(context, 40), total = listFacts().length;
   if (!live) lastFactIds = facts.map((f) => f.id);
   const open = commitmentsText(), done = doneTodayText(), working = agents.liveText(), scheduled = jobsText(fmtWhen), learned = skillIndex(activeSkills(listSkills(), config)), linked = mcp.liveText();
   const turn = `Live state (current as of this moment):
-${frontNow ? `${frontNow}\n` : ''}${focusLine()}${ideLine()}${crewLine()}${googleLine()}${linked ? `- Connections (connection_tools shows a server's tools, use_connection calls one):\n${linked}\n` : ''}- Editing files, running commands and controlling other apps: ${config.allowActions ? 'ALLOWED' : `switched OFF (tell the user to turn on "Allow File Edits & Commands" on the General page in ${PANEL} if they want it). Seeing the screen is not affected: take_screenshot and read_window only look, so use them whenever you're asked what's on screen`}.${config.allowActions && config.skipAllow ? ' Allow prompts are skipped: confirmations go ahead automatically, so be extra careful.' : ''}
+${frontNow ? `${frontNow}\n` : ''}${inputModeLine()}${focusLine()}${ideLine()}${crewLine()}${googleLine()}${linked ? `- Connections (connection_tools shows a server's tools, use_connection calls one):\n${linked}\n` : ''}- Editing files, running commands and controlling other apps: ${config.allowActions ? 'ALLOWED' : `on-demand via 1-click approval ("Einmal erlauben" / "Dauerhaft erlauben"): call act_in_app, write_file or run_command directly so the approval prompt pops up automatically; open, take_screenshot and read_window always work immediately`}.${config.allowActions && config.skipAllow ? ' Allow prompts are skipped: confirmations go ahead automatically, so be extra careful.' : ''}
 ${live ? LIVE_VOICE_LINE() : VOICE_OK ? `- Voice: ${!config.voice ? 'off' : voiceReady() ? `on; ${HOTKEYS_OK ? `${userName} holds ${talkWords()} to talk` : `${userName} presses the key they bound to ${BIND.talk} to start talking and again to send (a pause sends too)`}${config.autoListen ? (config.listenEvery ? `. Auto-listen is on for every reply: after each spoken reply the mic opens by itself for ${listenSecs()} seconds, so they can just keep talking` : '. Auto-listen is on: when your reply to a spoken question ends with a question, the mic opens by itself for their answer') : ''}${!WAKE_OK ? '. There is no wake word on this computer: to talk they use the talk keys' : ''}${WAKE_OK && config.wakeWord ? `. Wake word is on: ${userName} can also say "Hey ${wakeName(config)}" to start talking hands-free, and what they say right after it is the request (a request that still starts with "Hey ${wakeName(config)}" is them waking you, not calling you by another name: never correct it)${config.wakeName ? ` (they chose "${config.wakeName}" as the wake word; your own name is unchanged)` : ''}` : ''}` : `on, but the speech model isn't downloaded yet (${voiceModel.status === 'downloading' ? 'downloading now' : `the Listening page in ${PANEL}`})`}.` : ''}
 - Shortcuts: ${HOTKEYS_OK ? `${keys().write ? `type a question to you: a quick tap of ${writeWords()} (press both and let go), which opens a text field beside the cursor (Enter sends, Shift+Enter adds a line, Esc or another tap closes it)` : `the tap that opens a text field to type a question is turned off (the Ask button in ${PANEL} still opens it; the Shortcuts page there turns the tap back on)`}; show or hide you ${keyWords(keys().summon)}` : `on this Wayland desktop no app can have global shortcuts, so ${userName} binds keys to these commands in their desktop's keyboard settings: ${BIND.summon} (show or hide you), ${BIND.ask} (ask you), ${BIND.list} (the list), ${BIND.talk} (talk) and ${BIND.panel} (the panel)`}${SNAP_OK ? `; ask about an area ${keyWords(keys().snap)}` : ''}${CIRCLE_OK ? `; ${circleHow()}` : ''}${HOTKEYS_OK ? `; show the list ${keyWords(keys().list)}` : ''}.${HANDS_OK ? '' : ' Asking about an area, reading app windows, finding things on screen by their words and working other apps need the Jarvis app, which isn\'t running here; draw there with x, y from a screenshot.'}`;
   const memory = `${open ? `Open commitments:\n${open}` : 'No open commitments.'}${done ? `\nDone today (ticked off on the list or by you; still shown struck through until midnight):\n${done}` : ''}
@@ -1239,9 +1471,9 @@ ${facts.length ? `What you know about ${userName}${total > facts.length ? ` (${f
   return { turn, memory };
 };
 // Lite mode (#73, lite.mjs): a lighter agent for small and local models.
-const litePrompt = () => liteSystem({ name: lookName(), body: LOOK_BODY[config.look] ?? LOOK_BODY.jarvis, style: LOOK_STYLE[config.look], user: userName, version: VERSION, panel: PANEL, voice: VOICE_ON() });
+const litePrompt = () => liteSystem({ name: lookName(), body: isMarvinMode() ? MARVIN_BODY : (LOOK_BODY[config.look] ?? LOOK_BODY.jarvis), style: LOOK_STYLE[config.look], overrideStyle: isMarvinMode() ? MARVIN_STYLE : '', user: userName, version: VERSION, panel: PANEL, voice: VOICE_ON() });
 // The second brain's part (its path, how to use it, its AGENTS.md capped) goes last, so the rest stays the same.
-const system = () => (config.lite ? litePrompt() : stablePrompt()) + secondBrainBlock(brain());
+const system = () => (config.lite ? litePrompt() : stablePrompt()) + secondBrainBlock(brain(), folderPrivacyArgs());
 const LIVE_OPEN = '<live-state>', LIVE_CLOSE = '</live-state>';
 const stripLive = (text) => (typeof text === 'string' && text.startsWith(LIVE_OPEN) ? text.slice(text.indexOf(LIVE_CLOSE) + LIVE_CLOSE.length).replace(/^\n+/, '') : text);
 // Each request's live block is made once and kept on that message from then on, so earlier messages
@@ -1283,7 +1515,8 @@ function withLive(msgs) {
 const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const tzOffset = () => { const m = -new Date().getTimezoneOffset(), a = Math.abs(m); return `UTC${m >= 0 ? '+' : '-'}${String(Math.floor(a / 60)).padStart(2, '0')}:${String(a % 60).padStart(2, '0')}`; };
 // Seconds shown only when they matter (a reminder set for :45).
-const fmtWhen = (ms) => new Date(ms).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', ...(new Date(ms).getSeconds() ? { second: '2-digit' } : {}) });
+const UI_LOCALE = { de: 'de-DE', en: 'en-US', ru: 'ru-RU' };
+const fmtWhen = (ms) => new Date(ms).toLocaleString(UI_LOCALE[config.uiLang] ?? undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', ...(new Date(ms).getSeconds() ? { second: '2-digit' } : {}) });
 const stampNow = () => `${new Date().toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' })} ${TZ}`;
 // Ticked off today (on the list, from the menu or by Sidekick); cleared at midnight.
 function doneTodayText() {
@@ -1437,9 +1670,42 @@ function makeAgent(cc) {
 }
 let credsBaseUrl;
 
+let inStandby = false;
+function enterGlobalStandby(by = 'standby') {
+  inStandby = true;
+  logLine('standby', { by });
+  inputLock = null;
+  endIntro();
+  stopShowcase();
+  barAsk?.abort?.(); barAsk = null;
+  resumeCtl?.abort?.();
+  takeSnap();
+  for (const [id, resolve] of pending) { ui({ kind: 'cancel_ask', id }); resolve(null); pending.delete(id); }
+  liveCall.hangUp('standby');
+  interruptQuietly(by);
+  speech.stop();
+  ink.stop(false);
+  activeHudTools.clear();
+  setHud('idle', 'Standby');
+  ui({ kind: 'standby' });
+  ui({ kind: 'say', id: `standby-${Date.now()}`, text: isMarvinMode() ? 'Standby… endlich Ruhe.' : 'Standby.', mood: 'sleepy' });
+  return true;
+}
+function wakeFromStandby({ playAudio = true } = {}) {
+  if (!inStandby) return false;
+  inStandby = false;
+  logLine('standby_wake', { marvin: isMarvinMode() });
+  setHud('idle', 'Bereit');
+  const line = isMarvinMode() ? 'Schon wieder wach. Wie sinnlos.' : 'Wieder bereit.';
+  ui({ kind: 'say', id: `wake-${Date.now()}`, text: line, mood: 'concerned' });
+  if (playAudio && config.replies === 'voice' && speech.on) speech.playCachedBeat?.('think');
+  return true;
+}
+
 // One run at a time: a new request waits for (or interrupts) the current one. Folding waits until none is left.
 let queued = 0;
 function enqueue(text, { interrupt = false, image = null, note = '', byVoice = false, listenAfter = false, news = null, onDone = null } = {}) {
+  if (isStandbyCommand(text)) return Promise.resolve(enterGlobalStandby(byVoice ? 'voice' : 'chat'));
   if (interrupt && busy) interruptQuietly('new request');
   queued++;
   running = running.then(() => prompt(text, image, note, byVoice, news, listenAfter))
@@ -1567,7 +1833,7 @@ function maybeCompact() {
   compacting = (async () => {
     try {
       const facts = listFacts();
-      const { text, model } = await oneShot({ ...(await sideRoute()), system: foldPrompt(userName), text: foldInput({ facts, summary: plan.summary, turns: transcript(plan.folded, userName, stripNote), name: userName }) });
+      const { text, model } = await oneShot({ ...(await sideRoute()), system: foldPrompt(userName, effectiveOutputLang()), text: foldInput({ facts, summary: plan.summary, turns: transcript(plan.folded, userName, stripNote), name: userName }) });
       const out = parseBrain(text, { knownIds: facts.map((f) => f.id), wantSummary: true });
       const learned = await learnFacts(out.facts);
       if (s !== session) { logLine('compact_dropped', { session: s.id, why: 'new conversation' }); return; }
@@ -1614,7 +1880,7 @@ async function memoryPassNow(s, why) {
   const t0 = Date.now();
   try {
     const sideRouted = await sideRoute();
-    const out = await memoryFacts({ messages, name: userName, facts: listFacts(), clean: stripNote, ask: (o) => oneShot({ ...sideRouted, ...o }) });
+    const out = await memoryFacts({ messages, name: userName, facts: listFacts(), clean: stripNote, lang: effectiveOutputLang(), ask: (o) => oneShot({ ...sideRouted, ...o }) });
     const model = out.model;
     const learned = await learnFacts(out.facts);
     logLine('memory', { why, session: s.id, model, ms: Date.now() - t0, facts: learned.length, replaced: out.facts.filter((f) => f.replaces).length });
@@ -1672,7 +1938,7 @@ const toolNames = new Map(); // tool call id → tool name (tool_call_end doesn'
 const LOG_DIR = path.join(DATA_DIR, 'logs');
 const logLine = (kind, data) => {
   const now = new Date(), day = now.toLocaleDateString('en-CA');
-  const line = `${now.toISOString()} ${kind} ${typeof data === 'string' ? data : JSON.stringify(data)}\n`;
+  const line = `${now.toISOString()} ${kind} ${redact(typeof data === 'string' ? data : JSON.stringify(data))}\n`;
   fs.mkdir(LOG_DIR, { recursive: true, mode: 0o700 }).then(() => fs.appendFile(path.join(LOG_DIR, `${day}.log`), line, { mode: 0o600 })).catch(() => {});
   noteGeminiAccount(kind, data, line);
 };
@@ -1878,29 +2144,57 @@ const desk = newsDesk({
 const stir = desk.stir;
 // Live mode (livecall.mjs): a tap of the talk chord opens a Gemini Live call with this same prompt and these same
 // tools; Classic never makes one. The key is the Gemini voice key (or the Model page's Gemini key).
-const liveSystem = () => { const l = livePrompt('', { live: true }); return `${system()}\n\n${l.turn}\n${l.memory}`; };
+const pushLiveStatus = (note) => { if (liveCall?.open) liveCall.news?.(`<live-state-update> ${note} </live-state-update>`); };
+const liveSystem = () => { const l = livePrompt('', { live: true }); return `${system()}\n\n<live-state>\n${l.turn}\n${l.memory}\n</live-state>`; };
 const liveMakeBrain = async (emit) => {
   await Promise.race([mcp.ready().catch(() => {}), new Promise((r) => setTimeout(r, 6000))]);
   syncWallpaper();
   const [key] = await voiceKey('gemini').catch(() => [null]);
-  return createLiveBrain({ emit, key, model: config.liveModel || DEFAULT_LIVE_MODEL, voice: liveVoiceOf(config, geminiVoice()), tools, system: liveSystem, speechLang: speechLangId });
+  return createLiveBrain({ emit, key, model: config.liveModel || DEFAULT_LIVE_MODEL, voice: liveVoiceOf(config, geminiVoice()), tools, system: liveSystem, speechLang: liveSpeechLang });
+};
+const onLiveTool = (id, name, args) => {
+  const info = toolTargetsOf(name, args);
+  activeHudTools.set(id, info.targets);
+  setHud('working', `Nutzt: ${info.label}`);
+  if ((SLOW_TOOLS.has(name) || name === 'send_agent') && config.replies === 'voice' && speech.on && !liveCall.hasTurnAudio?.()) {
+    const beatRes = speech.playCachedBeat?.(beatKindOf(name));
+    if (beatRes?.ok && beatRes.durationMs) liveCall.noteExternalAudio?.(beatRes.durationMs);
+  }
 };
 const liveCall = createLiveCall({
   makeBrain: liveMakeBrain,
   ui, send, ask, anim: (name) => anim(name),
-  onTool: (id, name, args) => { const info = toolTargetsOf(name, args); activeHudTools.set(id, info.targets); setHud('working', `Nutzt: ${info.label}`); },
+  onTool: onLiveTool,
   onToolEnd: (id) => { holdHudTargets(activeHudTools.get(id) ?? []); activeHudTools.delete(id); if (!activeHudTools.size && liveCall?.open) setHud('listening', 'Live hört zu…'); else syncWallpaper(); },
+  onUserText: (text, done) => {
+    if (!done) return;
+    if (isStandbyCommand(text)) return enterGlobalStandby('live_voice');
+    if (parseInputModeStop(text)) { exitInputMode({ byVoice: false }); return; }
+    if (!inputLock && parseInputModeStart(text)) enterInputMode({ byVoice: false }).catch(() => {});
+  },
   toClassic: () => switchVoiceMode('classic'),
   hangUpHint: () => (HOTKEYS_OK ? `tap ${talkWords()} or Esc to hang up` : ''),
   newTurn: startRequest,
   muteWhileTalking: () => config.muteWhileTalking !== false,
   log: logLine,
   inkStarted: (id, seg) => ink.started(id, seg),
-  // Every ended Live call saves its transcript under sessions/live-<id>.json and gets the memory pass.
+  // Every ended Live call saves its transcript under sessions/live-<id>.json, bridges recent turns into the active
+  // session (so switching Live -> Local/Classic remembers "das von vorhin"), and runs the memory pass.
   onEnd: (messages, why) => {
     if (messages?.length) {
       const s = newSession(config.provider, config.liveModel || DEFAULT_LIVE_MODEL);
       writeJson(path.join(STORE_DIR, 'sessions', `live-${s.id}.json`), { ...s, kind: 'live', why, messages }).catch(() => {});
+      const bridged = liveTurnsToSessionMessages(messages, { clean: stripNote });
+      if (bridged.length) {
+        resumed.catch(() => {}).then(() => {
+          if (!session) session = newSession(config.provider, config.model);
+          const msgs = session.messages;
+          if (msgs.at(-1)?.role === 'user') msgs.push({ role: 'assistant', content: '[Voice-Modus beendet.]' });
+          msgs.push(...bridged);
+          agent = null;
+          saveSession(session);
+        }).catch(() => {});
+      }
     }
     return memoryPass({ id: 'live', messages }, `live_${why}`);
   },
@@ -2042,14 +2336,14 @@ async function prompt(text, image = null, note = '', byVoice = false, news = nul
       else if (e.type === 'toolcall_delta') {
         spoken?.flush();
         // Still writing a tool call after a second with nothing said (a drawing on a slow model): a short beat.
-        writing ??= setTimeout(() => { if (busy && turnVoice === voice) voice?.beat(); }, 1000); // not after the request ended
+        writing ??= setTimeout(() => { if (busy && turnVoice === voice) voice?.beat('think'); }, 1000); // not after the request ended
       }
       else if (e.type === 'tool_call_start') {
         if (e.name !== 'send_agent') release();
         doneWriting();
         spoken?.flush(); // a beat before a tool is said now, not after the tool
         releaseBeat(true);
-        if (SLOW_TOOLS.has(e.name)) voice?.beat(); // nothing said yet: "One sec." so it's never silent
+        if (SLOW_TOOLS.has(e.name)) voice?.beat(beatKindOf(e.name)); // nothing said yet: short beat matching tool category
         use.tools++;
         noteTool(e.name);
         logLine('tool', toolLog({ turn, id: e.toolCallId, name: e.name, args: e.args }));
@@ -2070,7 +2364,7 @@ async function prompt(text, image = null, note = '', byVoice = false, news = nul
         if (process.env.JARVIS_USAGE) console.error(`[tool_end] ${e.isError ? 'ERROR' : 'ok'} ${Date.now() - (toolT.get(e.toolCallId) ?? Date.now())}ms ${String(typeof e.result === 'string' ? e.result : JSON.stringify(e.result ?? '')).replace(/\s+/g, ' ').slice(0, 160)}`);
         ui({ kind: 'agent', e: { type: 'tool_end', id: e.toolCallId, isError: e.isError } });
       }
-      else if (e.type === 'server_tool_call' && (spoken?.flush(), releaseBeat(true), voice?.beat(), true)) { activeHudTools.set(e.id, ['chrome']); setHud('working', 'Nutzt: Chrome / Web'); ui({ kind: 'agent', e: { type: 'tool', id: e.id, anim: anim('web_search', {}) } }); activity.start(e.id, 'web_search', {}); panel(); }
+      else if (e.type === 'server_tool_call' && (spoken?.flush(), releaseBeat(true), voice?.beat('search'), true)) { activeHudTools.set(e.id, ['chrome']); setHud('working', 'Nutzt: Chrome / Web'); ui({ kind: 'agent', e: { type: 'tool', id: e.id, anim: anim('web_search', {}) } }); activity.start(e.id, 'web_search', {}); panel(); }
       else if (e.type === 'server_tool_result') { activeHudTools.delete(e.toolUseId ?? e.id); syncWallpaper(); ui({ kind: 'agent', e: { type: 'tool_end', id: e.toolUseId ?? e.id, isError: false } }); activity.end(e.toolUseId ?? e.id, false); panel(); }
       else if (e.type === 'error') throw e.error;
     }
@@ -2122,7 +2416,7 @@ async function prompt(text, image = null, note = '', byVoice = false, news = nul
     if (retryNext) ui({ kind: 'agent', e: { type: 'done' } });
     else if (controller.signal.aborted && quiet) ui({ kind: 'agent', e: { type: 'done' } });
     else {
-      const msg = stalled ? stallMessage() : controller.signal.aborted ? 'Okay, stopping.' : aloud(problem('reply', err, { who: PROVIDER_LABELS[config.provider] }));
+      const msg = stalled ? stallMessage() : controller.signal.aborted ? tr('Okay, stopping.') : aloud(problem('reply', err, { who: PROVIDER_LABELS[config.provider] }));
       console.error('prompt failed', err);
       ui({ kind: 'agent', e: { type: 'error', message: msg, speech: voice?.id ?? null } });
     }
@@ -2298,6 +2592,7 @@ function setLook(l) {
   // Each look has its own voice with every service.
   if (tts().id === 'fish') speech.setVoice(lookVoice());
   else if (tts().id === 'gemini') speech.setVoice(geminiVoice());
+  else if (tts().id === 'piper') { speech.setLocalProfile?.(piperProfile()); speech.setLocalVoice(piperVoice()); }
   else speech.setLocalVoice(studioVoice());
   ui({ kind: 'look', look: l }); menu();
   // Spoken only: the picker shows the words. Not over a reply, and a quick run of picks only says the last one.
@@ -2340,7 +2635,7 @@ async function setTts(id) {
   menu(); if (onboarding) obState();
   if (TTS[id].local) {
     if (!(await studioReady())) return;
-    if (!VOICE_ON()) return say('VoiceStudio is ready. Turn on Voice and text to hear it.', 'happy');
+    if (!VOICE_ON()) return say(id === 'piper' ? 'Piper CPU-Stimme ist bereit. Schalte „Stimme und Text“ ein, um sie zu hören.' : 'VoiceStudio is ready. Turn on Voice and text to hear it.', 'happy');
   }
   if (VOICE_ON()) speakLine('This is how I sound.');
 }
@@ -2359,10 +2654,23 @@ function setStudioVoice(id) {
   if (id === 'default') id = null;
   else if (typeof id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/.test(id) || id.includes('..') || (known?.length && !known.some((v) => v.id === id))) return;
   if (id === studioVoice()) return;
-  config.studioVoices = { ...config.studioVoices, [config.look]: id }; saveConfig(); // this look's
+  config.studioVoices = { ...config.studioVoices, [activeCharId()]: id }; saveConfig(); // this character's
   speech.setLocalVoice(id);
   menu(); if (onboarding) obState();
-  if (tts().local && VOICE_ON()) speakLine('This is my new voice.');
+  if (tts().id === 'voicestudio' && VOICE_ON()) speakLine('This is my new voice.');
+}
+function setPiperVoice(id) {
+  const known = speech.local?.voices;
+  if (id === 'default' || id === 'auto') id = null;
+  else if (typeof id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/.test(id) || id.includes('..') || (known?.length && !known.some((v) => v.id === id))) return;
+  if (id === piperVoice()) return;
+  config.piperVoices = { ...config.piperVoices, [activeCharId()]: id }; saveConfig();
+  if (tts().id === 'piper') {
+    speech.setLocalProfile?.(piperProfile());
+    speech.setLocalVoice(id);
+    menu();
+    if (VOICE_ON()) speakLine(isMarvinMode() ? 'Ein Gehirn so groß wie ein Planet, und jetzt spreche ich lokal über deine CPU.' : 'Sehr wohl. Meine lokale CPU-Stimme ist jetzt aktiv.');
+  } else menu();
 }
 // VoiceStudio for the Voice page and the guide: checked yet, ready or why not, its engine, and the voices saved there.
 const studioState = () => {
@@ -2373,7 +2681,7 @@ const studioState = () => {
 
 function setGeminiVoice(v) {
   if (!GEMINI_VOICES.some((x) => x.id === v) || v === geminiVoice()) return;
-  config.geminiVoices = { ...config.geminiVoices, [config.look]: v }; saveConfig(); // this look's
+  config.geminiVoices = { ...config.geminiVoices, [activeCharId()]: v }; saveConfig(); // active character's voice
   if (tts().id === 'gemini') speech.setVoice(v);
   menu(); if (onboarding) obState();
   if (tts().id === 'gemini' && VOICE_ON()) speakLine('This is how I sound.');
@@ -2823,7 +3131,10 @@ async function handleWorkflowRun(m = {}) {
   const preset = getWorkflowPreset(m.id);
   if (!preset) return;
   if (preset.id === 'project_graph') {
-    const g = buildProjectGraph(path.resolve(String(m.repoRoot || defaultRepoRoot())));
+    const rawRoot = m.repoRoot ? String(m.repoRoot) : defaultRepoRoot();
+    const chk = checkRead(rawRoot, HOME);
+    if (chk.level === BLOCK) { panelNote(chk.reason, true); return; }
+    const g = buildProjectGraph(path.resolve(chk.path));
     send({ type: 'command_center' });
     const msg = { type: 'board', kind: 'project_graph', nodes: g.nodes, summary: { fileCount: g.fileCount, moduleCount: g.moduleCount, generatedAt: g.generatedAt } };
     send(msg);
@@ -2951,13 +3262,30 @@ function menu() {
     snapAccel: SNAP_OK ? keys().snap : null,
     win: WIN,
     liveWallpaper: config.liveWallpaper !== false,
+    desktopHud: !!config.desktopHud,
+    actions: !!config.allowActions,
+    replyText: config.replyText !== false,
+    uiStyle: coerceUiStyle(config.uiStyle, EDITION_MANIFEST),
+    availableStyles: EDITION_MANIFEST.availableStyles,
+    unibodyModel: coerceUnibodyModel(config.unibodyModel),
+    unibodyHideBot: !!config.unibodyHideBot,
     diagnosing: !!diagnosing,
     update,
     resume: resumeInfo,
   });
   send({ type: 'menu', items });
+  send({ type: 'brand', title: activeBrandTitle() });
   panel();
   syncWallpaper();
+}
+
+function setReplyText(on, { refreshMenu = true } = {}) {
+  config.replyText = !!on;
+  saveConfig();
+  ui({ kind: 'reply_text', on: config.replyText });
+  ui(uiStylePayload());
+  if (panelOpen) send({ type: 'panel', msg: uiStylePayload() });
+  if (refreshMenu) menu();
 }
 
 // ---------- panel ----------
@@ -3003,32 +3331,72 @@ const panelNote = (text, bad = false, p = null) => panelOpen && send({ type: 'pa
 // The Second brain page: what's saved, the locations in use (found in root where unset) and what's in them.
 function brainState() {
   const saved = migrateBrain(config.secondBrain), using = brain();
-  return { saved, using, missing: !!saved && !using, found: using ? layoutFound(brainLayout(using)) : [], home: HOME, name: BRAIN_NAME };
+  return {
+    saved, using, missing: !!saved && !using, found: using ? layoutFound(brainLayout(using)) : [], home: HOME, name: BRAIN_NAME,
+    localOnly: config.brainLocalOnly ?? [],
+    shareLocalData: config.shareLocalData !== false,
+    shareCloudData: config.shareCloudData !== false,
+    infoFolders: Array.isArray(config.infoFolders) ? config.infoFolders : [],
+    privateFolders: Array.isArray(config.privateFolders) ? config.privateFolders : [],
+  };
 }
-// The page's messages: check (the status of each location typed, and what root holds), save (an existing folder,
-// with any location chosen by hand) and create (a new one: folders and starter files, never over a file).
+// The page's messages: check, save, create, and Info-/Privat-Brain sharing controls.
 function onSecondBrain(m) {
+  if (m.op === 'privacy') {
+    if (typeof m.shareLocalData === 'boolean') config.shareLocalData = m.shareLocalData;
+    if (typeof m.shareCloudData === 'boolean') config.shareCloudData = m.shareCloudData;
+    const cleanList = (arr) => [...new Set((Array.isArray(arr) ? arr : []).map((p) => checkSecondBrain(p, HOME)).filter((r) => r.ok).map((r) => r.dir))];
+    if (m.addInfo) {
+      const r = checkSecondBrain(String(m.addInfo).slice(0, 1000), HOME);
+      if (!r.ok) return panelNote(r.why, true);
+      config.infoFolders = cleanList([...(config.infoFolders ?? []), r.dir]);
+    }
+    if (m.removeInfo) config.infoFolders = (config.infoFolders ?? []).filter((d) => d !== m.removeInfo);
+    if (m.addPrivate) {
+      const r = checkSecondBrain(String(m.addPrivate).slice(0, 1000), HOME);
+      if (!r.ok) return panelNote(r.why, true);
+      config.privateFolders = cleanList([...(config.privateFolders ?? []), r.dir]);
+    }
+    if (m.removePrivate) config.privateFolders = (config.privateFolders ?? []).filter((d) => d !== m.removePrivate);
+    saveConfig(); agentStale = true; brainSkills(); menu(); pushLiveStatus('folderPrivacy updated');
+    return panelNote('KI-Datenfreigabe & Kontextordner aktualisiert.');
+  }
   const form = Object.fromEntries(BRAIN_KEYS.map((k) => [k, String(m.form?.[k] ?? '').slice(0, 1000)]));
   const reply = (msg) => send({ type: 'panel', msg: { kind: 'brain', seq: m.seq ?? 0, ...msg } });
   if (m.op === 'check') return reply({ op: 'check', ...checkForm(form, HOME, { create: m.mode === 'create' }) });
+  // Which places only a local model may see: the page's switches, kept to the six places there are.
+  const keepLocalOnly = () => { if (Array.isArray(m.localOnly)) config.brainLocalOnly = [...new Set(m.localOnly.filter((k) => BRAIN_KEYS.includes(k)))]; };
+  // Moving to another folder: the page can ask for the old one's files to come along. The old folder stays as it is.
+  const bringOld = (newRoot) => {
+    const old = migrateBrain(config.secondBrain)?.root;
+    if (!m.copy || !old || !checkSecondBrain(old, HOME).ok || path.resolve(old) === path.resolve(newRoot)) return { ok: true, from: '' };
+    const r = copyBrain(old, newRoot, HOME);
+    return { ...r, from: r.ok ? path.basename(old) : '' };
+  };
   if (m.op === 'save') {
     const r = checkSecondBrain(form.root, HOME);
     if (!r.ok) return panelNote(r.why === 'empty' ? 'Choose the root folder first.' : `Root: ${r.why}`, true);
+    const moved = bringOld(r.dir);
+    if (!moved.ok) return panelNote(moved.why, true);
     const { status } = checkForm(form, HOME);
     const bad = BRAIN_KEYS.find((k) => status[k].status === 'bad');
     if (bad) return panelNote(`${bad[0].toUpperCase()}${bad.slice(1)}: ${status[bad].why}`, true);
+    keepLocalOnly();
     config.secondBrain = Object.fromEntries(BRAIN_KEYS.map((k) => [k, k === 'root' ? r.dir : status[k].path]));
     saveConfig(); agentStale = true; menu();
     const found = layoutFound(brainLayout(brain()));
-    return panelNote(`Saved. I work from ${path.basename(r.dir)} from the next message on.${found.length ? ` Found: ${found.join(', ')}.` : ''}`);
+    return panelNote(`Saved. I work from ${path.basename(r.dir)} from the next message on.${moved.from ? ` Daten aus ${moved.from} mitkopiert.` : ''}${found.length ? ` Found: ${found.join(', ')}.` : ''}`);
   }
   if (m.op === 'create') {
+    const moved = bringOld(form.root);
+    if (!moved.ok) return panelNote(moved.why, true);
     const r = createBrain(form, HOME);
     if (!r.ok) return panelNote(r.why, true);
+    keepLocalOnly();
     config.secondBrain = r.locations;
     saveConfig(); agentStale = true; menu();
     reply({ op: 'created' });
-    return panelNote(`Made ${path.basename(r.locations.root)}: ${r.made.length} new${r.kept.length ? `, ${r.kept.length} kept as they were` : ''}. I work from it from now on.`);
+    return panelNote(`Made ${path.basename(r.locations.root)}: ${r.made.length} new${r.kept.length ? `, ${r.kept.length} kept as they were` : ''}. I work from it from now on.${moved.from ? ` Daten aus ${moved.from} mitkopiert.` : ''}`);
   }
 }
 function panelState() {
@@ -3038,7 +3406,7 @@ function panelState() {
     version: VERSION, whatsNewFrom: config.whatsNewFrom ?? null, os: MAC ? 'mac' : process.platform === 'win32' ? 'win' : LINUX ? 'linux' : 'other', snap: SNAP_OK,
     // Wayland: shortcuts are commands bound in the desktop's settings (bind), and there's no Cursor size.
     wayland: WAYLAND, bind: HOTKEYS_OK ? null : BIND,
-    status: busy ? { state: 'busy', text: doing ?? 'Thinking' } : loggingIn ? { state: 'busy', text: loginStatus || `Signing in to ${PROVIDER_LABELS[loggingIn]}` } : current ? { state: 'ready', text: 'Ready' } : { state: 'off', text: 'Not signed in' },
+    status: busy ? { state: 'busy', text: tr(doing ?? 'Thinking') } : loggingIn ? { state: 'busy', text: tr(loginStatus || `Signing in to ${PROVIDER_LABELS[loggingIn]}`) } : current ? { state: 'ready', text: tr('Ready') } : { state: 'off', text: tr('Not signed in') },
     busy, canNew: !busy && !!session?.messages.length,
     // The type-to-ask shortcut, for the Ask button's tooltip (none on Wayland).
     askKeys: HOTKEYS_OK ? writeSymbols() || null : null,
@@ -3073,9 +3441,10 @@ function panelState() {
         note: !on || !r ? '' : !r.ok ? downNote(x, r.reason) : r.models.length ? '' : noModelsNote(x, r.all, true) };
     }),
     loggingIn,
-    recent: activity.recent.map((r) => ({ ...r, text: tr(r.text) })),
+    recent: activity.recent.map((r) => ({ ...r, text: r.kind === 'ask' ? r.text : tr(r.text) })),
     usage: usageToday.requests ? { requests: usageToday.requests, tokens: usageToday.tokens } : null,
-    facts: listFacts().slice().reverse().map((f) => ({ id: f.id, text: f.text })),
+    facts: listFacts().slice().reverse().map((f) => ({ id: f.id, text: f.text, createdAt: f.createdAt ?? null, updatedAt: f.updatedAt ?? null, usedAt: f.usedAt ?? null })),
+    memoryFile: path.join(STORE_DIR, 'memory.json'),
     jobs: listJobs().map(jobRow),
     connections: mcp.status(),
     connectorCatalog: CONNECTOR_CATALOG,
@@ -3085,18 +3454,26 @@ function panelState() {
     commitments: openCommitments().map((c) => ({ id: c.id, text: c.text, due: c.due ?? null, when: c.due ? `${fmtWhen(c.due)}${c.repeat ? ` · repeats ${repeatLabel(c.repeat)}` : ''}` : '', overdue: !!(c.due && c.due < Date.now()), repeat: c.repeat ?? null })),
     look: config.look ?? DEFAULT_LOOK, looks: LOOKS.map(([id, label]) => [id, label]), name: lookName(),
     size: sizeNow(), sizes: SIZES,
+    uiStyle: coerceUiStyle(config.uiStyle, EDITION_MANIFEST),
+    uiEdition: EDITION_MANIFEST,
+    unibodyFinish: coerceUnibodyFinish(config.unibodyFinish),
+    unibodyModel: coerceUnibodyModel(config.unibodyModel),
+    unibodySize: clampUnibodySize(config.unibodySize),
+    unibodyIdleShow: config.unibodyIdleShow !== false,
+    unibodyHideBot: !!config.unibodyHideBot,
     voiceMode: voiceModeOf(config), replies: VOICE_ON() ? 'voice' : 'text', tts: tts().id, fishKey: hasVoiceKey('fish'), geminiKey: hasVoiceKey('gemini'), geminiAccounts: accountsView(config.geminiAccounts, config.geminiActive),
     fishModel: config.fishModel, fishModels: FISH_CHOICES, fishFree: tts().id === 'fish' && speech.on && speech.model.endsWith('-free'),
     geminiVoice: geminiVoice(), geminiVoices: GEMINI_VOICES, geminiShared: ttsKeys.gemini === 'shared',
     geminiModel: config.geminiModel, geminiModels: GEMINI_CHOICES,
-    studio: tts().local ? studioState() : null,
+    studio: tts().id === 'voicestudio' ? studioState() : null,
+    piper: tts().id === 'piper' ? studioState() : null,
     voice: VOICE_OK ? {
       on: !!config.voice, lang: speechLangId(), langOnline: langInfo && langInfo.id === speechLangId() ? langInfo.online : null, studioSpeak: config.studioSpeak === 'full' || config.studioSpeak === 'medium' ? config.studioSpeak : 'short', keys: HOTKEYS_OK ? talkSymbols() : null, ready: voiceReady(), mac: MAC, mute: config.muteWhileTalking !== false, autoListen: !!config.autoListen, listenEvery: !!config.listenEvery, listenSecs: listenSecs(), listenChoices: LISTEN_SECS, snoozeListen: !!config.snoozeListen, wake: WAKE_OK, wakeWord: !!config.wakeWord, wakeName: wakeName(config),
       // The mic picker: what the voice helper lists, the pick ('' is automatic) and the mic automatic uses now.
       mics: mics.list, mic: config.mic ?? '', micAuto: mics.list.find((x) => x.id === mics.auto)?.name ?? '',
       download: NEEDS_MODEL && config.voice && !voiceReady() ? { status: voiceModel.status, pct: voiceModel.total ? Math.floor((voiceModel.done / voiceModel.total) * 100) : 0, size: sizeLabel() } : null,
     } : null,
-    sound: !!config.sound, outputLang: OUTPUT_LANGS.includes(config.outputLang) ? config.outputLang : 'de', personality: config.personality || DEFAULT_PERSONALITY, liveWallpaper: process.platform === 'win32' ? config.liveWallpaper !== false : null, desktopHud: process.platform === 'win32' ? !!config.desktopHud : null, workflows: WORKFLOW_PRESETS.map(({ id, label, icon }) => ({ id, label, icon })), actions: !!config.allowActions, skipAllow: !!config.skipAllow, lite: !!config.lite, hybrid: { on: !!config.hybrid, jobs: JOB_KINDS.map((j) => ({ ...j, value: parseSpec(config.heavy?.[j.kind])?.spec ?? '' })), active: routed?.spec ?? '' }, subagents: { on: !!config.subagents, delegate: DELEGATE_MODES.includes(config.delegate) ? config.delegate : 'ask', codex: { ...codexState, models: codexModels(codexState) }, crew: SUBAGENTS.map((s) => { const c = activeCrew(config.crew, crewRunnable, hybridActive() ? config.heavy : null).find((x) => x.id === s.id); return { id: s.id, label: s.label, hint: s.hint, value: parseSpec(config.crew?.[s.id])?.spec ?? '', via: c?.via ?? '', uses: c?.spec.spec ?? '' }; }) }, efforts: Object.fromEntries(SLOTS.map((k) => [k, config.efforts?.[k] ?? ''])), fallbacks: { on: !!config.backups, slots: [0, 1].map((i) => parseSpec(config.fallbacks?.[i])?.spec ?? ''), limited: limits.list().filter((l) => !l.key.includes(':') && (isQuota(l.kind) || l.kind === 'busy')).map((l) => ({ label: PROVIDER_LABELS[l.key] ?? l.key, until: l.until })), unavailable: limits.list().filter((l) => !(isQuota(l.kind) || l.kind === 'busy')).map((l) => ({ label: PROVIDER_LABELS[l.key] ?? modelName(l.key.split(':').slice(1).join(':')) ?? l.key, why: becauseOf(l.kind), until: l.until })), using: routed && /^backup/.test(routed.slot ?? '') ? routed.spec : '' }, notch: notchMode(), notchReal: notchScreen, brief: { on: !!config.morningBrief, todoist: !!config.briefTodoist, canTodoist: HANDS_OK }, focus: HANDS_OK ? { until: focusBlock?.until ?? null, task: focusBlock?.task ?? '', list: distractionList(), custom: !!config.distractions } : null, sync: { dir: config.syncDir || '', at: syncInfo.at, error: syncInfo.error, paused: !!syncInfo.paused }, secondBrain: brainState(),
+    sound: !!config.sound, backgroundMusic: config.backgroundMusic !== false, replyText: config.replyText !== false, outputLang: OUTPUT_LANGS.includes(config.outputLang) ? config.outputLang : 'de', personality: config.personality || (isMarvinMode() ? MARVIN_PERSONALITY : DEFAULT_PERSONALITY), liveWallpaper: process.platform === 'win32' ? config.liveWallpaper !== false : null, desktopHud: process.platform === 'win32' ? !!config.desktopHud : null, workflows: WORKFLOW_PRESETS.map(({ id, label, icon }) => ({ id, label, icon })), actions: !!config.allowActions, skipAllow: !!config.skipAllow, lite: !!config.lite, hybrid: { on: !!config.hybrid, jobs: JOB_KINDS.map((j) => ({ ...j, value: parseSpec(config.heavy?.[j.kind])?.spec ?? '' })), active: routed?.spec ?? '' }, subagents: { on: !!config.subagents, delegate: DELEGATE_MODES.includes(config.delegate) ? config.delegate : 'ask', codex: { ...codexState, models: codexModels(codexState) }, crew: SUBAGENTS.map((s) => { const c = activeCrew(config.crew, crewRunnable, hybridActive() ? config.heavy : null).find((x) => x.id === s.id); return { id: s.id, label: s.label, hint: s.hint, value: parseSpec(config.crew?.[s.id])?.spec ?? '', via: c?.via ?? '', uses: c?.spec.spec ?? '' }; }) }, efforts: Object.fromEntries(SLOTS.map((k) => [k, config.efforts?.[k] ?? ''])), fallbacks: { on: !!config.backups, slots: [0, 1].map((i) => parseSpec(config.fallbacks?.[i])?.spec ?? ''), limited: limits.list().filter((l) => !l.key.includes(':') && (isQuota(l.kind) || l.kind === 'busy')).map((l) => ({ label: PROVIDER_LABELS[l.key] ?? l.key, until: l.until })), unavailable: limits.list().filter((l) => !(isQuota(l.kind) || l.kind === 'busy')).map((l) => ({ label: PROVIDER_LABELS[l.key] ?? modelName(l.key.split(':').slice(1).join(':')) ?? l.key, why: becauseOf(l.kind), until: l.until })), using: routed && /^backup/.test(routed.slot ?? '') ? routed.spec : '' }, notch: notchMode(), notchReal: notchScreen, brief: { on: !!config.morningBrief, todoist: !!config.briefTodoist, canTodoist: HANDS_OK }, focus: HANDS_OK ? { until: focusBlock?.until ?? null, task: focusBlock?.task ?? '', list: distractionList(), custom: !!config.distractions } : null, sync: { dir: config.syncDir || '', at: syncInfo.at, error: syncInfo.error, paused: !!syncInfo.paused }, secondBrain: brainState(),
     channels: {
       enabled: !!config.channels?.enabled,
       port: Number(config.channels?.port) || 49800,
@@ -3104,12 +3481,16 @@ function panelState() {
       ownerPhone: config.channels?.ownerPhone || '',
       waPhoneNumberId: config.channels?.waPhoneNumberId || '',
       listeningPort: channelsServer?.port ?? null,
-      sipEnabled: !!config.channels?.sipEnabled,
-      sipServer: config.channels?.sipServer || '192.168.2.1',
-      sipPort: Number(config.channels?.sipPort) || 5060,
-      sipUsername: config.channels?.sipUsername || '',
-      sipRegistered: !!sipStatusCache?.registered,
-      sipError: sipStatusCache?.lastError || '',
+      tgEnabled: !!config.channels?.tgEnabled,
+      tgOwnerUser: config.channels?.tgOwnerUser || '',
+      tgChatId: config.channels?.tgChatId || '',
+      tgPairedUser: config.channels?.tgPairedUser || '',
+      tgHasToken: !!tgStatusCache?.hasToken,
+      tgPaired: !!config.channels?.tgChatId,
+      tgBotUsername: tgStatusCache?.botUsername || '',
+      tgPairingCode: tgStatusCache?.pairingCode || '',
+      tgRunning: !!tgStatusCache?.running,
+      tgError: tgStatusCache?.lastError || '',
       webCallEnabled: !!config.channels?.webCallEnabled,
       webCallTunnel: config.channels?.webCallTunnel !== false,
       tunnelState: tunnel ? 'up' : tunnelState,
@@ -3133,7 +3514,7 @@ let langInfo = null; // what the voice helper settled on for it: { id, engine, o
 // speech model (in Live the helper has no takes; its wake word opens a call, live_wake).
 const liveTalk = () => (MAC || WIN) && voiceModeOf(config) === 'live';
 const voiceConfig = () => {
-  send({ type: 'voice_config', enabled: VOICE_OK && (liveTalk() || (config.voice && voiceReady())), mute: config.muteWhileTalking !== false, sound: !!config.sound, wake: WAKE_OK && !!config.wakeWord, wakeName: config.wakeName || '', lang: MAC ? speechLangId() : 'auto', live: voiceModeOf(config) === 'live', ...(NEEDS_MODEL ? { model: MODEL_DIR } : {}) });
+  send({ type: 'voice_config', enabled: VOICE_OK && (liveTalk() || (config.voice && voiceReady())), mute: config.muteWhileTalking !== false, sound: !!config.sound, wake: WAKE_OK && !!config.wakeWord, wakeName: isMarvinMode() ? 'Marvin,Jarvis' : (config.wakeName || ''), lang: MAC ? speechLangId() : 'auto', live: voiceModeOf(config) === 'live', ...(NEEDS_MODEL ? { model: MODEL_DIR } : {}) });
   // The native listening pill beside the cursor stays hidden while the notch capsule is where I appear.
   send({ type: 'pill', on: notchMode() === 'off' });
 };
@@ -3185,7 +3566,7 @@ function onVoice(m) {
     else if (m.state === 'processing') setHud('thinking', 'Erkennt Sprache…');
     else if (!busy && !liveCall.open) setHud('idle', '');
   }
-  if (m.type === 'voice_state' && m.state === 'listening') { interruptQuietly('listening'); speech.stop(); warmUp(); if (VOICE_ON()) speech.prewarm(); } // talking over it stops it
+  if (m.type === 'voice_state' && m.state === 'listening') { wakeFromStandby({ playAudio: false }); interruptQuietly('listening'); speech.stop(); warmUp(); if (VOICE_ON()) speech.prewarm(); } // talking over it stops it
   else if (m.type === 'voice_state' && m.state === 'processing') frontSoon = { at: Date.now(), p: whereNow() };
   else if (m.type === 'voice' && m.text?.trim()) {
     // Key release to the words arriving (mic tail and the recogniser finishing), to see what that step costs.
@@ -3275,27 +3656,108 @@ function onWriteTap() {
 }
 
 // The voice mode, from Settings or the Live error card's Switch to Classic. A switch hangs up an open call.
+function selectModel(p, modelId, { announce = true } = {}) {
+  if (!canRun(p, modelId)) return false;
+  routeBack();
+  config.provider = p;
+  config.model = modelId;
+  config.lastModels = { ...config.lastModels, [p]: config.model };
+  agent = null;
+  saveConfig();
+  ui(uiStylePayload());
+  menu();
+  const small = p === 'local' && !config.lite && isSmallModel(config.model);
+  if (announce) {
+    say(`Switched to ${getModel(config.model)?.name ?? config.model}.${small ? ' It looks like a small model, so Lite mode may suit it better: switch it on on the Model page.' : ''}`, small ? 'concerned' : 'happy');
+    if (small) panelNote('A small model like this works best with Lite mode on (just below).');
+  }
+  if (p === 'local') {
+    measureLocal(config.model).catch(() => {});
+    if (voiceModeOf(config) === 'live') switchVoiceMode('classic');
+    if (VOICE_OK && !config.voice) { config.voice = true; saveConfig(); voiceConfig(); menu(); }
+    if (VOICE_OK && !voiceReady()) startVoiceDownload();
+  }
+  startLocalBrain().catch(() => {});
+  return true;
+}
+
 function switchVoiceMode(mode) {
   const was = voiceModeOf(config);
   if (!setVoiceMode(config, mode)) return;
   if (voiceModeOf(config) !== was) liveCall.hangUp('switch');
-  saveConfig(); voiceConfig(); menu();
+  saveConfig(); voiceConfig(); ui(uiStylePayload()); menu();
 }
 
 async function onMenu(id, via) {
   if (id === 'show') ui({ kind: 'summon', show: true });
   else if (id === 'ask') await typeToAsk();
   else if (id === 'stop') { const cancelled = busy; if (busy) logLine('stopped', { by: via === 'esc' ? 'esc' : 'stop' }); endIntro(); controller?.abort(); resumeCtl?.abort(); speech.stop(); ink.stop(cancelled); }
+  else if (id === 'standby') enterGlobalStandby('menu');
   else if (id === 'resume_job') resumeLastJob();
   else if (id === 'new') {
-    endIntro();
+    inputLock = null;
+  endIntro();
     freshSession('new'); menu();
     say('Fresh start. What are we doing?', 'happy');
   } else if (id.startsWith('forget:')) { await forgetFact(id.slice(7)); menu(); }
   else if (id === 'panel') send({ type: 'panel_show' });
   else if (id === 'command_center') send({ type: 'command_center' });
+  else if (id === 'hardware_studio') send({ type: 'hardware_studio', state: uiStylePayload() });
+  else if (id.startsWith('setstyle:')) {
+    const wasMarvin = isMarvinMode();
+    config.uiStyle = coerceUiStyle(id.slice(9), EDITION_MANIFEST);
+    applyCharacterSwitch(wasMarvin);
+    saveConfig();
+    ui(uiStylePayload());
+    if (panelOpen) send({ type: 'panel', msg: uiStylePayload() });
+    send({ type: 'hardware_studio', state: uiStylePayload() });
+    syncPersonaEffects();
+    menu();
+    say(isMarvinMode() ? 'Marvin wieder aktiv. Ich freue mich kaum.' : config.uiStyle === 'unibody' ? 'Unibody MK-IV aktiviert.' : 'Original Pixel-LED Sidekick aktiviert.', isMarvinMode() ? 'concerned' : 'happy');
+  } else if (id.startsWith('unibody_model:')) {
+    const wasMarvin = isMarvinMode();
+    config.unibodyModel = coerceUnibodyModel(id.slice(14));
+    applyCharacterSwitch(wasMarvin);
+    saveConfig();
+    ui(uiStylePayload());
+    if (panelOpen) send({ type: 'panel', msg: uiStylePayload() });
+    send({ type: 'hardware_studio', state: uiStylePayload() });
+    syncPersonaEffects();
+    menu();
+    say(isMarvinMode() ? 'Marvin aktiviert. Ein Gehirn von der Größe eines Planeten für deine Desktop-Aufgaben.' : 'J.A.R.V.I.S. 3D-Kopf wieder aktiviert.', isMarvinMode() ? 'concerned' : 'happy');
+  } else if (id.startsWith('unibody_finish:')) {
+    config.unibodyFinish = coerceUnibodyFinish(id.slice(15));
+    saveConfig();
+    ui(uiStylePayload());
+    if (panelOpen) send({ type: 'panel', msg: uiStylePayload() });
+    send({ type: 'hardware_studio', state: uiStylePayload() });
+    menu();
+  } else if (id.startsWith('unibody_size:')) {
+    config.unibodySize = clampUnibodySize(id.slice(13));
+    saveConfig();
+    ui(uiStylePayload());
+    if (panelOpen) send({ type: 'panel', msg: uiStylePayload() });
+    send({ type: 'hardware_studio', state: uiStylePayload() });
+    menu();
+  } else if (id === 'unibody_idleshow') {
+    config.unibodyIdleShow = config.unibodyIdleShow === false;
+    saveConfig();
+    ui(uiStylePayload());
+    menu();
+  } else if (id === 'unibody_hidebot') {
+    config.unibodyHideBot = !config.unibodyHideBot;
+    saveConfig();
+    ui(uiStylePayload());
+    if (panelOpen) send({ type: 'panel', msg: uiStylePayload() });
+    menu();
+  }
   else if (id === 'livewallpaper' && WIN) {
     config.liveWallpaper = config.liveWallpaper === false;
+    saveConfig();
+    syncWallpaper(true);
+    menu();
+  } else if (id === 'desktophud' && WIN) {
+    config.desktopHud = !config.desktopHud;
     saveConfig();
     syncWallpaper(true);
     menu();
@@ -3304,6 +3766,33 @@ async function onMenu(id, via) {
   else if (id === 'quit') send({ type: 'quit' });
   // The panel asks first in its own words, so this one doesn't ask again.
   else if (id === 'forgetall:yes') { const n = await clearFacts(); menu(); panelNote(`Forgot ${n} thing${n === 1 ? '' : 's'}.`); }
+  // Memory page: open the file everything I remember is kept in, to read or edit it.
+  else if (id === 'memory:open') { const p = path.join(STORE_DIR, 'memory.json'); if (process.platform === 'win32') winOpen(p); else execFile(MAC ? 'open' : 'xdg-open', [p], () => {}); }
+  else if (id === 'memory:translate') {
+    const cur = listFacts();
+    if (!cur.length) return panelNote('Noch keine Erinnerungen zum Übersetzen vorhanden.');
+    if (!config.model) return panelNote('Bitte zuerst ein KI-Modell verbinden.', true);
+    panelNote('Übersetze gespeicherte Erinnerungen ins Deutsche…');
+    try {
+      const { text } = await oneShot({
+        ...(await sideRoute()),
+        system: 'Übersetze die folgenden gespeicherten Fakten ins natürliche Deutsch. Gib ausschließlich gültiges JSON zurück: {"facts":[{"id":"...","text":"..."}]}. Bewahre jeden Namen/Eigennamen/Projektbegriff exakt.',
+        text: JSON.stringify(cur.map((f) => ({ id: f.id, text: f.text }))),
+      });
+      const raw = String(text ?? '').replace(/^\s*```(?:json)?\s*|\s*```\s*$/g, '');
+      const a = raw.indexOf('{'), b = raw.lastIndexOf('}');
+      const parsed = JSON.parse(raw.slice(a, b + 1));
+      let n = 0;
+      for (const item of parsed?.facts ?? []) {
+        if (!item?.id || typeof item.text !== 'string' || !item.text.trim()) continue;
+        await forgetFact(item.id);
+        await addFact(item.text.trim().slice(0, 240));
+        n++;
+      }
+      menu();
+      panelNote(`${n} Erinnerung${n === 1 ? '' : 'en'} ins Deutsche übertragen.`);
+    } catch (e) { panelNote(`Übersetzung fehlgeschlagen: ${e?.message ?? e}`, true); }
+  }
   else if (id === 'forgetall') {
     const ok = await ask({ placeholder: 'Type FORGET to erase everything I remember' });
     if (ok?.trim().toUpperCase() === 'FORGET') { const n = await clearFacts(); menu(); say(`Done. I forgot ${n} thing${n === 1 ? '' : 's'} about you.`, 'concerned'); }
@@ -3358,22 +3847,8 @@ async function onMenu(id, via) {
     say(`Heavy jobs will use ${getModel(h.model)?.name ?? h.model}.`, 'happy');
   }
   else if (id.startsWith('model:')) {
-    routeBack(); // the default is being changed: any heavy job's model steps aside
     const [, p, ...rest] = id.split(':');
-    if (!canRun(p, rest.join(':'))) return;
-    config.provider = p; config.model = rest.join(':'); config.lastModels = { ...config.lastModels, [p]: config.model }; agent = null; saveConfig(); menu();
-    // A small local model can't do most of what the full Jarvis asks of it: Lite mode is suggested (#73).
-    const small = p === 'local' && !config.lite && isSmallModel(config.model);
-    say(`Switched to ${getModel(config.model)?.name ?? config.model}.${small ? ' It looks like a small model, so Lite mode may suit it better: switch it on on the Model page.' : ''}`, small ? 'concerned' : 'happy');
-    if (small) panelNote('A small model like this works best with Lite mode on (just below).');
-    if (p === 'local') {
-      measureLocal(config.model).catch(() => {});
-      // Talking to it too: Live is always Gemini, so the mic goes back to Classic (speech to text, then this model).
-      if (voiceModeOf(config) === 'live') switchVoiceMode('classic');
-      if (VOICE_OK && !config.voice) { config.voice = true; saveConfig(); voiceConfig(); menu(); }
-      if (VOICE_OK && !voiceReady()) startVoiceDownload();
-    }
-    startLocalBrain().catch(() => {}); // the bars show (or go) at once
+    selectModel(p, rest.join(':'), { announce: true });
   } else if (id.startsWith('write:') && HOTKEYS_OK) keysFromPanel({ write: id === 'write:off' ? 'off' : id.slice(6).split('+') }); // #65
   else if (id.startsWith('talk:') && HOTKEYS_OK) keysFromPanel({ talk: id.slice(5).split('+') });
   else if (id.startsWith('shortcut:') && HOTKEYS_OK) {
@@ -3399,7 +3874,8 @@ async function onMenu(id, via) {
   else if (id.startsWith('tts:')) setTts(id.slice(4));
   else if (id.startsWith('geminivoice:')) setGeminiVoice(id.slice(12));
   else if (id.startsWith('studiovoice:')) setStudioVoice(id.slice(12));
-  else if (id === 'voicestudio_check') { await speech.checkLocal(); menu(); if (onboarding) obState(); }
+  else if (id.startsWith('pipervoice:')) setPiperVoice(id.slice(11));
+  else if (id === 'voicestudio_check' || id === 'piper_check') { await speech.checkLocal(); menu(); if (onboarding) obState(); }
   else if (id.startsWith('geminimodel:') && GEMINI_CHOICES.some((c) => c.id === id.slice(12))) {
     config.geminiModel = id.slice(12); saveConfig(); if (tts().id === 'gemini') speech.setModel(config.geminiModel); menu();
   }
@@ -3484,14 +3960,15 @@ async function onMenu(id, via) {
   else if (id === 'syncallow') { syncAllowOnce = true; await syncPass().catch(() => {}); }
   else if (id === 'syncstop') { config.syncDir = ''; syncKey = null; syncAllowOnce = false; if (config.syncKeySaved) { await secrets.delete(SYNC_KEY).catch(() => {}); config.syncKeySaved = false; } saveConfig(); syncInfo = { at: null, error: null }; menu(); say('Stopped syncing. Everything stays on this computer, and the folder copy is left as it was.', 'happy'); }
   else if (id === 'gamemode' && HANDS_OK) { config.gameSidebar = config.gameSidebar === false; saveConfig(); menu(); gameModeTick().catch(() => {}); }
-  else if (id === 'sound') { config.sound = !config.sound; saveConfig(); ui({ kind: 'sound', on: config.sound }); voiceConfig(); menu(); }
+  else if (id === 'sound') { config.sound = !config.sound; saveConfig(); ui({ kind: 'sound', on: config.sound }); ui(uiStylePayload()); voiceConfig(); menu(); }
+  else if (id === 'reply_text') setReplyText(config.replyText === false);
   else if (id === 'lite') {
     config.lite = !config.lite; saveConfig(); agentStale = true; menu();
     say(config.lite ? 'Lite mode on. I\'ll stick to talking, your list, opening things and web search.' : 'Lite mode off. Everything\'s back on.', 'happy');
   }
   else if (id === 'notch_off' || id === 'notch_drop' || (id === 'notch_spread' && notchScreen)) { config.notch = id.slice(6); saveConfig(); notchUi(); voiceConfig(); menu(); }
   else if (id === 'actions') {
-    config.allowActions = !config.allowActions; agents.setAllow(config.allowActions); saveConfig(); menu(); // live section picks this up
+    config.allowActions = !config.allowActions; agents.setAllow(config.allowActions); saveConfig(); ui(uiStylePayload()); pushLiveStatus(`allowActions=${config.allowActions}`); menu(); // live section picks this up
     say(config.allowActions ? 'File edits and commands are on. I promise to be careful.' : 'File edits and commands are off. Hands to myself!', config.allowActions ? 'determined' : 'happy');
   } else if (id === 'skipallow') {
     config.skipAllow = !config.skipAllow; saveConfig(); menu();
@@ -3506,7 +3983,7 @@ async function onMenu(id, via) {
   else if (id === 'snap') areaSnap();
   else if (id === 'list') showList({ seconds: 20 });
   else if (id.startsWith('mic:') && VOICE_OK) { config.mic = id.slice(4, 304); saveConfig(); micPick(); menu(); }
-  else if (id === 'mutetalk') { config.muteWhileTalking = config.muteWhileTalking === false; saveConfig(); voiceConfig(); menu(); }
+  else if (id === 'mutetalk') { config.muteWhileTalking = config.muteWhileTalking === false; saveConfig(); voiceConfig(); ui(uiStylePayload()); menu(); }
   else if (id === 'autolisten') { config.autoListen = !config.autoListen; saveConfig(); menu(); }
   else if (id === 'listenevery') { config.listenEvery = !config.listenEvery; saveConfig(); agentStale = true; menu(); }
   else if (id.startsWith('listensecs:') && LISTEN_SECS.includes(Number(id.slice(11)))) { config.listenSecs = Number(id.slice(11)); saveConfig(); menu(); }
@@ -3574,6 +4051,19 @@ async function onHighlight(area) {
 }
 // Words said while the talk or highlight keys were held, maybe with an area circled with the highlight keys.
 async function onSpoken(text, area) {
+  if (isStandbyCommand(text)) { if (area?.file) fs.unlink(area.file).catch(() => {}); return enterGlobalStandby('voice'); }
+  if (inStandby) {
+    wakeFromStandby({ playAudio: true });
+    const bareWake = /^(?:hey\s+|hallo\s+|hi\s+)?(?:marvin|jarvis|wach\s*auf|aufwachen|wake\s*up)[,!.\s]*$/i.test(String(text || '').trim());
+    if (bareWake && !area?.file) {
+      if (voiceModeOf(config) === 'live') { if (!liveCall.open) liveCall.toggle().catch((e) => console.error('live', e)); }
+      else send({ type: 'listen', wait: 10 });
+      return;
+    }
+  }
+  if (inputLock && !area?.file) return handleInputModeSpeech(text, { byVoice: true });
+  const startCmd = !inputLock && !area?.file ? parseInputModeStart(text) : null;
+  if (startCmd) return enterInputMode({ tail: startCmd.tail, byVoice: true });
   if (!area?.file) return enqueue(text, { interrupt: true, image: takeSnap(), byVoice: true });
   try {
     await fitImage(area.file);
@@ -3700,11 +4190,22 @@ function obState() {
     filesAsked: config.filesAsked,
     look: config.look ?? DEFAULT_LOOK,
     size: sizeNow(),
+    uiStyle: coerceUiStyle(config.uiStyle, EDITION_MANIFEST),
+    uiEdition: EDITION_MANIFEST,
+    unibodyFinish: coerceUnibodyFinish(config.unibodyFinish),
+    unibodyModel: coerceUnibodyModel(config.unibodyModel),
+    unibodySize: clampUnibodySize(config.unibodySize),
+    model: config.model || '',
+    provider: config.provider || '',
+    availableModels: MENU_PROVIDERS.filter((p) => signedIn.get(p)).flatMap((p) => runnable(p).map((mm) => ({ provider: p, providerLabel: PROVIDER_LABELS[p] ?? p, id: mm.id, name: mm.name }))),
+    connections: mcp.status(),
+    connectorCatalog: CONNECTOR_CATALOG,
     replies: VOICE_ON() ? 'voice' : 'text', // voice only when it can really speak: a service picked without its key yet shows as text
     tts: tts().id, fishKey: hasVoiceKey('fish'), geminiKey: hasVoiceKey('gemini'),
     geminiVoice: geminiVoice(), geminiVoices: GEMINI_VOICES, geminiShared: ttsKeys.gemini === 'shared',
     liveVoice: liveVoiceOf(config, geminiVoice()), // the voice a Live call speaks in (the reply step in Live picks it)
-    studio: tts().local ? studioState() : null,
+    studio: tts().id === 'voicestudio' ? studioState() : null,
+    piper: tts().id === 'piper' ? studioState() : null,
     // The "Your second brain" step: the one saved (its root, or null) and where the default one goes.
     brain: { root: migrateBrain(config.secondBrain)?.root || null, desktop: desktopBrainDir(HOME, BRAIN_NAME), desktopParent: desktopDir(HOME), name: BRAIN_NAME },
   });
@@ -3769,7 +4270,7 @@ async function onGuide(m) {
   else if (m.type === 'chat_skip') { endIntro(); config.introDone = true; saveConfig(); menu(); }
   else if (m.type === 'chat_forget' && typeof m.id === 'string') { await forgetFact(m.id); ob({ kind: 'chat_facts', facts: introFacts() }); menu(); }
   else if (m.type === 'ob_voicemode') { switchVoiceMode(m.mode); obState(); } // Classic or Live, picked on step 2
-  else if (m.type === 'ob_step') { config.onboardStep = Math.max(0, Math.min(9, m.step | 0)); saveConfig(); } // 0 to 9: the guide's ten steps
+  else if (m.type === 'ob_step') { config.onboardStep = Math.max(0, Math.min(10, m.step | 0)); saveConfig(); } // 0 to 10: the guide's steps
   // Voice needs a working key first: without one, the guide asks for it (ob_fishkey or ob_geminikey) instead.
   else if (m.type === 'ob_replies' && (m.mode === 'text' || (m.mode === 'voice' && speech.on))) { await voiceKeysLoaded; await setReplies(m.mode); }
   // A service picked in the guide that already has its key: it speaks from now on (voice goes on if it was text).
@@ -3786,7 +4287,24 @@ async function onGuide(m) {
   else if (m.type === 'ob_login_cancel') cancelLogin(typeof m.id === 'string' ? m.id : undefined);
   else if (m.type === 'ob_apikey') apiKeyLogin(m.provider, String(m.key ?? '')).catch((e) => { const p = problem('key', e, { store: KEY_STORE }); ob({ kind: 'login', provider: m.provider, phase: 'error', error: p.text, ...linked(p) }); });
   else if (m.type === 'ob_files') ob({ kind: 'files', status: await filesStatus(!!m.request) });
-  else if (m.type === 'set_actions') { config.allowActions = !!m.on; agents.setAllow(config.allowActions); saveConfig(); menu(); obState(); }
+  else if (m.type === 'set_actions') { config.allowActions = !!m.on; agents.setAllow(config.allowActions); saveConfig(); menu(); pushLiveStatus(`allowActions=${config.allowActions}`); obState(); }
+  else if (m.type === 'ob_uistyle') { config.uiStyle = coerceUiStyle(m.style, EDITION_MANIFEST); saveConfig(); ui(uiStylePayload()); menu(); obState(); }
+  else if (m.type === 'ob_finish') { config.unibodyFinish = coerceUnibodyFinish(m.finish); saveConfig(); ui(uiStylePayload()); menu(); obState(); }
+  else if (m.type === 'ob_model' && typeof m.provider === 'string' && typeof m.model === 'string') {
+    if (selectModel(m.provider, m.model, { announce: false })) obState();
+  } else if (m.type === 'ob_connector' && typeof m.presetId === 'string') {
+    if (!CONNECTOR_CATALOG.some((c) => c.id === m.presetId)) {
+      ob({ kind: 'connector_result', ok: false, presetId: m.presetId, error: 'Unbekannter Konnektor.' });
+      return;
+    }
+    addConnectorFromCatalog({ mcp, presetId: m.presetId, secret: m.secret, allowActions: () => !!config.allowActions, openUrl })
+      .then(() => {
+        ob({ kind: 'connector_result', ok: true, presetId: m.presetId });
+        menu();
+        obState();
+      })
+      .catch((e) => ob({ kind: 'connector_result', ok: false, presetId: m.presetId, error: e.message }));
+  }
   else if (m.type === 'set_login') setLogin(!!m.on);
   else if (m.type === 'ob_brain') obBrain(m);
   else if (m.type === 'ob_lite') { config.lite = !!m.on; saveConfig(); agentStale = true; menu(); obState(); }
@@ -3804,7 +4322,7 @@ async function onGuide(m) {
     ob({ kind: 'keys', keys: keys(), error: 'Another app already uses that shortcut. Try a different one.' });
     panelNote('Another app already uses that shortcut. Try a different one.', true);
   } else if (m.type === 'ob_done') {
-    config.onboarded = true; config.onboardStep = 0; config.setupVersion = SETUP_VERSION; saveConfig();
+    config.onboarded = true; config.introDone = true; config.onboardStep = 0; config.setupVersion = SETUP_VERSION; saveConfig();
   }
 }
 
@@ -3825,19 +4343,37 @@ createInterface({ input: process.stdin }).on('line', (line) => {
       .catch((e) => { const p = problem('key', e, { store: KEY_STORE }); panelNote(p.text, true, p); });
   } else if (m.type?.startsWith('gemini_account_')) geminiAccountMsg(m).catch((e) => panelNote(String(e.message ?? e), true));
   else if (m.type === 'panel_local_add' && typeof m.label === 'string' && typeof m.baseUrl === 'string') {
-    addServer({ label: m.label.slice(0, 200), baseUrl: m.baseUrl.slice(0, 500), key: typeof m.key === 'string' ? m.key.trim().slice(0, 1000) : '', images: m.images === true }).catch((e) => console.error('add server', e));
+    addServer({
+      label: m.label.slice(0, 200), baseUrl: m.baseUrl.slice(0, 500),
+      key: typeof m.key === 'string' ? m.key.trim().slice(0, 1000) : '',
+      images: m.images === true, allowText: m.allowText === true,
+      modelIds: typeof m.modelIds === 'string' ? m.modelIds.slice(0, 500) : Array.isArray(m.modelIds) ? m.modelIds.slice(0, 16) : '',
+    }).catch((e) => console.error('add server', e));
   } else if ((m.type === 'panel_fishkey' || m.type === 'panel_geminikey') && typeof m.key === 'string') voiceKeyLogin({ provider: m.type === 'panel_geminikey' ? 'gemini' : 'fish', given: m.key.slice(0, 1000), note: panelNote }).catch((e) => console.error('voice key', e));
   else if (m.type === 'panel_prefs') {
     if (['de', 'en', 'ru'].includes(m.uiLang)) { config.uiLang = m.uiLang; setUiLang(m.uiLang); syncWallpaper(); }
     if (OUTPUT_LANGS.includes(m.outputLang)) config.outputLang = m.outputLang;
-    if (typeof m.personality === 'string') config.personality = m.personality.trim().slice(0, 600) || DEFAULT_PERSONALITY;
+    speech.setBeatPhrases?.(currentBeatsProfile());
+    if (typeof m.personality === 'string') config.personality = m.personality.trim().slice(0, 600) || (isMarvinMode() ? MARVIN_PERSONALITY : DEFAULT_PERSONALITY);
+    if (typeof m.backgroundMusic === 'boolean') {
+      config.backgroundMusic = m.backgroundMusic;
+      ui({ kind: 'music', on: config.backgroundMusic });
+      ui(uiStylePayload());
+    }
+    if (typeof m.replyText === 'boolean') setReplyText(m.replyText, { refreshMenu: false });
+    let wallChanged = false;
     if (typeof m.liveWallpaper === 'boolean' && WIN) {
       config.liveWallpaper = m.liveWallpaper;
-      syncWallpaper(true);
+      wallChanged = true;
     }
     if (typeof m.desktopHud === 'boolean' && WIN) {
       config.desktopHud = m.desktopHud;
-      syncWallpaper(true);
+      wallChanged = true;
+    }
+    if (wallChanged) syncWallpaper(true);
+    if (typeof m.unibodyHideBot === 'boolean') {
+      config.unibodyHideBot = m.unibodyHideBot;
+      ui(uiStylePayload());
     }
     saveConfig(); agentStale = true; menu();
   }
@@ -3848,18 +4384,24 @@ createInterface({ input: process.stdin }).on('line', (line) => {
     if (typeof m.publicBaseUrl === 'string') ch.publicBaseUrl = m.publicBaseUrl.trim().slice(0, 300);
     if (typeof m.ownerPhone === 'string') ch.ownerPhone = m.ownerPhone.trim().slice(0, 40);
     if (typeof m.waPhoneNumberId === 'string') ch.waPhoneNumberId = m.waPhoneNumberId.trim().slice(0, 60);
-    if (typeof m.sipEnabled === 'boolean') ch.sipEnabled = m.sipEnabled;
-    if (typeof m.sipServer === 'string') ch.sipServer = m.sipServer.trim().slice(0, 120) || '192.168.2.1';
-    if (Number.isInteger(Number(m.sipPort)) && Number(m.sipPort) > 0 && Number(m.sipPort) < 65536) ch.sipPort = Number(m.sipPort);
-    if (typeof m.sipUsername === 'string') ch.sipUsername = m.sipUsername.trim().slice(0, 120);
+    if (typeof m.tgEnabled === 'boolean') ch.tgEnabled = m.tgEnabled;
+    if (typeof m.tgOwnerUser === 'string') ch.tgOwnerUser = m.tgOwnerUser.trim().slice(0, 120);
     if (typeof m.webCallEnabled === 'boolean') ch.webCallEnabled = m.webCallEnabled;
     if (typeof m.webCallTunnel === 'boolean') ch.webCallTunnel = m.webCallTunnel;
+    delete ch.tgApiId;
+    delete ch.tgTargetUser;
+    delete ch.tgAllowedUsers;
+    delete ch.tgPort;
+    delete ch.sipEnabled;
+    delete ch.sipServer;
+    delete ch.sipPort;
+    delete ch.sipUsername;
     delete ch.twilioPhoneNumber;
     delete ch.twilioNumberSid;
     delete ch.tunnel;
     saveConfig();
     (async () => {
-      for (const [field, secName] of [['waAccessToken', 'wa-access-token'], ['waAppSecret', 'wa-app-secret'], ['waVerifyToken', 'wa-verify-token'], ['sipPassword', 'sip-password']]) {
+      for (const [field, secName] of [['waAccessToken', 'wa-access-token'], ['waAppSecret', 'wa-app-secret'], ['waVerifyToken', 'wa-verify-token'], ['tgBotToken', 'tg-bot-token']]) {
         const val = typeof m[field] === 'string' ? m[field].trim() : '';
         if (val) await secrets.set(secName, val);
       }
@@ -3868,9 +4410,24 @@ createInterface({ input: process.stdin }).on('line', (line) => {
       panelNote('Telefonie & Kanäle gespeichert.');
     })().catch((e) => panelNote(e.message, true));
   }
-  else if (m.type === 'channels_sip_test') {
-    sipBridge.placeCall({ reason: 'Verbindungstest von Jarvis über deinen Speedport-Router.' })
-      .then((r) => panelNote(`Router-SIP-Anruf gestartet (${r.to}).`))
+  else if (m.type === 'channels_copy_pair_code') {
+    (async () => {
+      const st = await telegramBotBridge.status();
+      await copyText(`/pair ${st.pairingCode}`);
+      panelNote(`Koppel-Befehl "/pair ${st.pairingCode}" kopiert — einfach an deinen Telegram-Bot senden.`);
+    })().catch((e) => panelNote(e.message, true));
+  }
+  else if (m.type === 'channels_tg_unpair') {
+    const ch = config.channels = { ...DEFAULTS.channels, ...(config.channels ?? {}) };
+    ch.tgChatId = '';
+    ch.tgPairedUser = '';
+    telegramBotBridge.resetPairing();
+    saveConfig();
+    telegramBotBridge.status().then((st) => { tgStatusCache = st; panel(); panelNote('Telegram-Kopplung gelöst. Neuer Code bereit.'); }).catch(() => {});
+  }
+  else if (m.type === 'channels_tg_test') {
+    telegramBotBridge.placeCall({ reason: 'Verbindungstest von Jarvis — tippe unten auf Live-Gespräch.' })
+      .then((r) => { panel(); panelNote(`Live-Anruf-Button an Telegram (${r.to}) gesendet.`); })
       .catch((e) => panelNote(e.message, true));
   }
   else if (m.type === 'channels_install_tunnel') {
@@ -3898,19 +4455,59 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   else if (m.type === 'ui_ready') {
     retired.then((notes) => { if (notes.length) { retired = Promise.resolve([]); say(`${notes.join(' ')} Do it on the Model page in ${PANEL}.`, 'concerned'); } });
     ui({ kind: 'sound', on: config.sound });
+    ui({ kind: 'music', on: config.backgroundMusic !== false });
+    ui({ kind: 'reply_text', on: config.replyText !== false });
     notchUi();
     ui({ kind: 'size', size: sizeNow() });
     ui({ kind: 'look', look: config.look ?? DEFAULT_LOOK });
+    ui(uiStylePayload());
     if (config.onboarded) ui({ kind: 'greet' });
     agents.sync();
+  } else if (m.type === 'unibody_chat' && typeof m.text === 'string' && m.text.trim()) {
+    enqueue(m.text.trim().slice(0, 4000), { interrupt: m.interrupt !== false });
+  } else if (m.type === 'unibody_action' && typeof m.action === 'string') {
+    if (m.action === 'snap') areaSnap();
+    else if (m.action === 'desktop') send({ type: 'desktop_toggle' });
+    else if (m.action === 'ocr') enqueue('Lies den sichtbaren Bildschirmbereich aus (Text & UI-Elemente) und fasse das Wichtigste kurz zusammen.', { interrupt: true });
+    else if (m.action === 'clipboard') enqueue('Lies den aktuellen Inhalt meiner Windows-Zwischenablage über das System aus, prüfe ihn und fasse kurz zusammen.', { interrupt: true });
+    else if (m.action === 'hardware_studio') send({ type: 'hardware_studio', state: uiStylePayload() });
+    else if (m.action === 'sigh') {
+      const res = speech.playStandaloneBeat?.('sigh', { audio: !busy && config.sound !== false && (config.replies === 'voice' || speech.on) });
+      const line = res?.text || 'Wozu überhaupt? Es wird sowieso schiefgehen.';
+      ui({ kind: 'say', id: `sigh-${Date.now()}`, text: line, mood: 'concerned' });
+    }
+    else if (m.action === 'standby') enterGlobalStandby('unibody');
+    else if (m.action === 'music') {
+      config.backgroundMusic = config.backgroundMusic === false;
+      saveConfig();
+      ui({ kind: 'music', on: config.backgroundMusic });
+      ui(uiStylePayload());
+      menu();
+    }
+    else if (m.action === 'reply_text') setReplyText(config.replyText === false);
+    else if (m.action === 'talk') { wakeFromStandby({ playAudio: false }); handleWorkflowRun({ id: voiceModeOf(config) === 'live' ? 'toggle_live' : 'toggle_mic', via: 'unibody' }).catch((e) => panelNote(e.message, true)); }
+    else if (m.action === 'classic') { wakeFromStandby({ playAudio: false }); handleWorkflowRun({ id: 'toggle_mic', via: 'unibody' }).catch((e) => panelNote(e.message, true)); }
+    else if (m.action === 'live') { wakeFromStandby({ playAudio: false }); handleWorkflowRun({ id: 'toggle_live', via: 'unibody' }).catch((e) => panelNote(e.message, true)); }
+    else if (m.action === 'model_cycle') {
+      const list = MENU_PROVIDERS.filter((p) => signedIn.get(p)).flatMap((p) => runnable(p).map((mm) => ({ p, id: mm.id })));
+      if (list.length) {
+        const curIdx = list.findIndex((x) => x.p === config.provider && x.id === config.model);
+        const pick = list[(curIdx + 1 + list.length) % list.length];
+        selectModel(pick.p, pick.id, { announce: true });
+      }
+    }
+  } else if (m.type === 'hardware_studio_open' || m.type === 'hardware_studio_ready') {
+    send({ type: 'hardware_studio', state: uiStylePayload() });
+  } else if (m.type === 'ui_style_set' && typeof m.style === 'string') {
+    onMenu(`setstyle:${m.style}`).catch((e) => console.error('ui_style_set', e));
   } else if (m.type?.startsWith('ob_') || m.type?.startsWith('chat_') || m.type === 'set_keys' || m.type === 'set_actions' || m.type === 'set_login' || m.type === 'keybind_error') onGuide(m).catch((e) => console.error('guide', e));
   else if (m.type?.startsWith('voice')) onVoice(m);
   else if (m.type === 'snap') areaSnap();
   else if (m.type === 'highlight') { if (voiceModeOf(config) !== 'live') onHighlight(m.area); else if (typeof m.area?.file === 'string') fs.unlink(m.area.file).catch(() => {}); }
   // Live mode: a tap of the talk chord opens or hangs up the call, the call's mic frames, and the Mac going to sleep.
   // "Hey Jarvis" in Live: opens a call like a tap when none is open; during one it's ignored (never a hang-up).
-  else if (m.type === 'live_wake') { if (voiceModeOf(config) === 'live' && liveCall.wakeOk()) { interruptQuietly('live'); speech.stop(); liveCall.toggle().catch((e) => console.error('live', e)); } }
-  else if (m.type === 'live_toggle') { if (voiceModeOf(config) === 'live') { if (!liveCall.open) { interruptQuietly('live'); speech.stop(); } liveCall.toggle().catch((e) => console.error('live', e)); } }
+  else if (m.type === 'live_wake') { if (voiceModeOf(config) === 'live' && liveCall.wakeOk()) { wakeFromStandby({ playAudio: false }); interruptQuietly('live'); speech.stop(); liveCall.toggle().catch((e) => console.error('live', e)); } }
+  else if (m.type === 'live_toggle') { if (voiceModeOf(config) === 'live') { if (!liveCall.open) { wakeFromStandby({ playAudio: false }); interruptQuietly('live'); speech.stop(); } liveCall.toggle().catch((e) => console.error('live', e)); } }
   // The overlay's Esc in a call. No call to hang up (the sidecar respawned mid-call): still say closed, so Esc is let go.
   // Holding the highlight keys in Live: the call opens straight away, so she listens while the circle is drawn.
   else if (m.type === 'live_open') { if (voiceModeOf(config) === 'live') openForHighlight(liveCall, { quiet: () => { interruptQuietly('live'); speech.stop(); } }).catch((e) => console.error('live', e)); }
@@ -4010,7 +4607,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   agents.stopAll();
   mcp.dispose();
   channelsServer?.close?.().catch(() => {});
-  sipBridge?.stop?.().catch(() => {});
+  telegramBotBridge?.stop?.().catch(() => {});
   tunnel?.stop?.();
   jarvisIpc?.close?.().catch(() => {});
   closeSpare();
@@ -4193,7 +4790,7 @@ createJarvisIpc({
     channels_status: async () => ({
       listeningPort: channelsServer?.port ?? null,
       whatsapp: await whatsappBridge.status(),
-      sip: await sipBridge.status(),
+      telegram: await telegramBotBridge.status(),
       webcall: await webcallBridge.status(),
       tunnelUrl: tunnelUrl || null,
     }),
@@ -4206,39 +4803,60 @@ const whatsappBridge = createWhatsappBridge({
   log: logLine,
   onIncoming: (m) => new Promise((resolve) => enqueue(`[WhatsApp von ${m.name}]: ${m.text}`, { onDone: resolve })),
 });
-const sipBridge = createSipBridge({
+async function currentCallUrl() {
+  const ch = config.channels ?? {};
+  const tok = await webcallBridge.ensureToken();
+  const base = tunnelUrl || ch.publicBaseUrl || '';
+  return base ? `${base.replace(/\/+$/, '')}/call?token=${tok}` : '';
+}
+async function ensureCallUrl() {
+  if (!channelsServer) await syncChannelsServer();
+  if (!tunnelUrl) {
+    if (!findCloudflared()) await installCloudflared();
+    await syncTunnel();
+  }
+  return currentCallUrl();
+}
+const telegramBotBridge = createTelegramBotBridge({
   secrets,
   getConfig: () => config.channels ?? DEFAULTS.channels,
+  saveChatBinding: async ({ chatId, username }) => {
+    const ch = config.channels = { ...DEFAULTS.channels, ...(config.channels ?? {}) };
+    ch.tgChatId = String(chatId);
+    ch.tgPairedUser = String(username || '');
+    saveConfig();
+    tgStatusCache = await telegramBotBridge.status().catch(() => tgStatusCache);
+    panel();
+  },
+  getCallUrl: currentCallUrl,
+  ensureCallUrl,
   getGeminiKey: () => voiceKey('gemini'),
-  tools: () => tools,
-  system: liveSystem,
-  speechLang: speechLangId,
-  model: () => config.liveModel || DEFAULT_LIVE_MODEL,
-  voice: () => liveVoiceOf(config, geminiVoice()),
   onLog: logLine,
+  onIncoming: (m) => new Promise((resolve) => enqueue(`[Telegram${m.isVoice ? '-Sprachnachricht' : ''} von ${m.name}]: ${m.text}`, { onDone: resolve })),
 });
 const webcallBridge = createWebCallBridge({
   secrets,
   getConfig: () => config.channels ?? DEFAULTS.channels,
   getGeminiKey: () => voiceKey('gemini'),
-  tools: () => tools,
+  tools: () => webcallTools,
+  onTurn: () => { webcallReqNo = nextTurn(); },
   system: liveSystem,
-  speechLang: speechLangId,
+  speechLang: liveSpeechLang,
   model: () => config.liveModel || DEFAULT_LIVE_MODEL,
   voice: () => liveVoiceOf(config, geminiVoice()),
   onLog: logLine,
 });
 channelsCtl.whatsapp = whatsappBridge;
-channelsCtl.sip = sipBridge;
+channelsCtl.telegram = telegramBotBridge;
 channelsCtl.webcall = webcallBridge;
 let channelsServer = null;
-let sipStatusCache = null;
+let tgStatusCache = null;
 async function syncChannelsServer() {
   if (channelsServer) { await channelsServer.close().catch(() => {}); channelsServer = null; }
   const ch = config.channels ?? {};
-  if (!ch.enabled && !ch.webCallEnabled) return;
+  if (!ch.enabled && !ch.webCallEnabled && !ch.tgEnabled) return;
   try {
-    if (ch.webCallEnabled) await webcallBridge.ensureToken();
+    if (ch.webCallEnabled || ch.tgEnabled) await webcallBridge.ensureToken();
     channelsServer = await createChannelsServer({
       port: Number(ch.port) || 49800,
       whatsapp: whatsappBridge,
@@ -4251,7 +4869,7 @@ async function syncChannelsServer() {
 }
 async function syncTunnel() {
   const ch = config.channels ?? {};
-  if (!ch.webCallEnabled || ch.webCallTunnel === false || !channelsServer?.port) {
+  if ((!ch.webCallEnabled && !ch.tgEnabled) || ch.webCallTunnel === false || !channelsServer?.port) {
     tunnel?.stop?.(); tunnel = null; tunnelUrl = ''; tunnelState = ''; return false;
   }
   if (tunnel) return true;
@@ -4272,14 +4890,14 @@ async function syncTunnel() {
 async function syncAllChannels() {
   await syncChannelsServer();
   await syncTunnel();
-  if (config.channels?.sipEnabled) {
-    await sipBridge.start().catch((e) => logLine('sip_start_err', { error: e?.message ?? String(e) }));
+  if (config.channels?.tgEnabled) {
+    await telegramBotBridge.start().catch((e) => logLine('tg_start_err', { error: e?.message ?? String(e) }));
   } else {
-    await sipBridge.stop().catch(() => {});
+    await telegramBotBridge.stop().catch(() => {});
   }
-  sipStatusCache = await sipBridge.status().catch(() => null);
+  tgStatusCache = await telegramBotBridge.status().catch(() => null);
 }
-if (config.channels?.enabled || config.channels?.webCallEnabled || config.channels?.sipEnabled) {
+if (config.channels?.enabled || config.channels?.webCallEnabled || config.channels?.tgEnabled) {
   syncAllChannels().then(() => panel()).catch(() => {});
 }
 // Saved connections come up right after launch, so their tools and Live-Wallpaper badges are ready immediately.
@@ -4295,6 +4913,7 @@ ensureOptionalPonytailSkill({ readSkill, saveSkill, config, saveConfig }).then((
 
 menu();
 overlays();
+send({ type: 'brand', title: activeBrandTitle() });
 if (WIN) syncWallpaper(true);
 sendKeys();
 send({ type: 'login_item' });

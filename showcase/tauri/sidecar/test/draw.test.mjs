@@ -443,4 +443,28 @@ console.log('shape radius tests: passed');
   assert.deepEqual(checkDraw(a), [], 'and nothing else is wrong with it');
   const b = DrawArgs.parse({ say: 'WWII timeline', beats: [{ marks: [{ kind: 'point', at: { text: 'Start' } }] }, { say: 'The end.', marks: [] }] });
   assert.deepEqual(b.beats.map((x) => x.say), ['WWII timeline', 'The end.'], "the call's line goes on its first beat");
+
+  // Regression from live-20261208-015445: infer missing kind/beats from rows+columns/heading, and refuse 0-mark draws.
+  const oneColCard = DrawArgs.parse({
+    heading: 'Bundesliga Ergebnisse - 12. Spieltag',
+    rows: [['FC Bayern 1:0 Paderborn'], ['Leverkusen 3:1 Gladbach']],
+    beats: [{ say: 'Hier sind die Ergebnisse.', marks: [] }],
+    card_size: 'large',
+  });
+  assert.equal(oneColCard.beats[0].marks[0].kind, 'card');
+  assert.equal(oneColCard.beats[0].marks[0].items.length, 2);
+  assert.deepEqual(checkDraw(oneColCard), []);
+
+  const topLevelTable = DrawArgs.parse({
+    heading: 'Bundesliga Ergebnisse - 12. Spieltag',
+    columns: ['Heim', 'Gast', 'Ergebnis'],
+    rows: [['Bayern', 'Paderborn', '1:0'], ['Leverkusen', 'Gladbach', '3:1']],
+    card_size: 'large',
+  });
+  assert.equal(topLevelTable.beats[0].marks[0].kind, 'table');
+  assert.equal(topLevelTable.beats[0].marks[0].title, 'Bundesliga Ergebnisse - 12. Spieltag');
+  assert.deepEqual(checkDraw(topLevelTable), []);
+
+  const noopDraw = DrawArgs.parse({ target: 'screen', beats: [{ say: 'Sind dargestellt.', marks: [] }] });
+  assert.match(checkDraw(noopDraw)[0] || '', /at least one visual mark/i, 'draw refuses 0 total marks instead of pretending Done');
 }

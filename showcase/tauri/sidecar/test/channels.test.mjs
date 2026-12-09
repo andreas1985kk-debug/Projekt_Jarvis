@@ -1,13 +1,12 @@
-// WhatsApp Cloud API, Speedport SIP (PCMA/PCMU + Digest), Browser-Live-Call & Tunnel tests.
+// WhatsApp Cloud API, Telegram Bot (@BotFather + Live-Anruf-Button), Browser-Live-Call & Tunnel tests.
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import WebSocket from 'ws';
 import { createWhatsappBridge, extractWhatsappMessages, verifyWhatsappChallenge, verifyWhatsappSignature } from '../whatsapp-bridge.mjs';
 import {
-  alawToPcm16, AUTO_BLOCKED_TOOLS, buildDigestAuth, buildSdp, createSipBridge,
-  downsample24kTo8k, mulawToPcm16, parseAuthChallenge, parseSdp, parseSipMessage,
-  pcm16ToAlaw, pcm16ToMulaw, samePhone, upsample8kTo16k,
-} from '../sip-bridge.mjs';
+  buildCallReplyMarkup, createTelegramBotBridge, parseTelegramPairing, splitTelegramText,
+} from '../telegram-bot-bridge.mjs';
+import { AUTO_BLOCKED_TOOLS } from '../safety.mjs';
 import { createWebCallBridge } from '../webcall-bridge.mjs';
 import { createChannelsServer } from '../channels-server.mjs';
 import { findCloudflared } from '../tunnel.mjs';
@@ -21,48 +20,76 @@ function makeSecrets(map = {}) {
   };
 }
 
-// 1. G.711 A-law (PCMA, Telekom/Speedport) & mu-law (PCMU) codecs + SIP helpers
+// 1. Telegram Bot helpers, pairing guard, voice transcription & Live-Call button
 {
-  const orig = new Int16Array([0, 400, -400, 3200, -3200, 12000, -12000]);
-  for (const [enc, dec, label] of [[pcm16ToAlaw, alawToPcm16, 'A-law'], [pcm16ToMulaw, mulawToPcm16, 'mu-law']]) {
-    const encoded = enc(orig);
-    assert.equal(encoded.length, orig.length);
-    const decoded = dec(encoded);
-    for (let i = 0; i < orig.length; i++) {
-      assert.ok(Math.abs(decoded[i] - orig[i]) < Math.max(120, Math.abs(orig[i]) * 0.08), `${label} sample ${i} delta too large`);
-    }
-  }
-  assert.deepEqual([...upsample8kTo16k(new Int16Array([100, 300, 500]))], [100, 200, 300, 400, 500, 500]);
-  assert.deepEqual([...downsample24kTo8k(new Int16Array([100, 200, 300, 400, 500, 600]))], [200, 500]);
-
-  assert.equal(samePhone('0170 1234567', '+491701234567'), true);
-  assert.equal(samePhone('sip:01701234567@192.168.2.1', '+491701234567'), true);
-  assert.equal(samePhone('+491709999999', '+491701234567'), false);
-
-  const ch = parseAuthChallenge('Digest realm="speedport.ip", nonce="abc123", qop="auth"');
-  assert.equal(ch.realm, 'speedport.ip');
-  assert.equal(ch.nonce, 'abc123');
-  const authHdr = buildDigestAuth({ username: '620', password: 'secret', realm: ch.realm, method: 'REGISTER', uri: 'sip:192.168.2.1:5060', nonce: ch.nonce, qop: ch.qop, cnonce: '00112233' });
-  assert.match(authHdr, /^Digest username="620", realm="speedport\.ip"/);
-  assert.match(authHdr, /algorithm=MD5/, 'MD5 when the server names nothing (RFC 3261)');
-  { // SHA-256 when offered (RFC 8760): response = H(H(user:realm:pw):nonce:nc:cnonce:auth:H(method:uri))
-    const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
-    const hdr = buildDigestAuth({ username: '620', password: 'secret', realm: 'r', method: 'REGISTER', uri: 'sip:x', nonce: 'n', qop: 'auth', cnonce: 'c', algorithm: 'SHA-256' });
-    assert.match(hdr, /algorithm=SHA-256/);
-    assert.ok(hdr.includes(`response="${sha(`${sha('620:r:secret')}:n:00000001:c:auth:${sha('REGISTER:sip:x')}`)}"`), 'SHA-256 digest response');
-  }
-
-  const parsedSip = parseSipMessage('SIP/2.0 200 OK\r\nCall-ID: c1\r\nCSeq: 1 REGISTER\r\n\r\n');
-  assert.equal(parsedSip.status, 200);
-  const sdp = parseSdp(buildSdp({ localIp: '192.168.2.50', rtpPort: 40000, codec: 8 }));
-  assert.equal(sdp.ip, '192.168.2.50');
-  assert.equal(sdp.port, 40000);
-  assert.equal(sdp.codec, 8);
+  assert.equal(parseTelegramPairing('/pair 482913'), '482913');
+  assert.equal(parseTelegramPairing('/pair@jarvis_bot 123456'), '123456');
+  assert.equal(parseTelegramPairing('hello'), null);
+  assert.equal(splitTelegramText('a'.repeat(4500), 2000).length, 3);
+  assert.equal(buildCallReplyMarkup('http://127.0.0.1:49800/call'), undefined);
+  const markup = buildCallReplyMarkup('https://demo.trycloudflare.com/call?token=abc');
+  assert.equal(markup.inline_keyboard[0][0].url, 'https://demo.trycloudflare.com/call?token=abc');
+  assert.equal(markup.inline_keyboard[0][1].web_app.url, 'https://demo.trycloudflare.com/call?token=abc');
   assert.ok(AUTO_BLOCKED_TOOLS.has('draw'));
 
-  // SIP bridge refuses calls outside ownerPhone without dialing
-  const sip = createSipBridge({ secrets: makeSecrets({ 'sip-password': 'pw' }), getConfig: () => ({ sipEnabled: true, sipServer: '192.168.2.1', sipUsername: '620', ownerPhone: '+491701112233' }) });
-  await assert.rejects(() => sip.placeCall({ to: '+491709999999', reason: 'Hack' }), /ausschließlich/);
+  const cfg = { tgEnabled: true, tgOwnerUser: '', tgChatId: '', tgPairedUser: '' };
+  const tgCalls = [];
+  const incomingBot = [];
+  const tgBot = createTelegramBotBridge({
+    secrets: makeSecrets({ 'tg-bot-token': '123456:TEST_TOKEN' }),
+    getConfig: () => cfg,
+    saveChatBinding: async ({ chatId, username }) => { cfg.tgChatId = chatId; cfg.tgPairedUser = username; },
+    getCallUrl: async () => 'https://demo.trycloudflare.com/call?token=abc',
+    ensureCallUrl: async () => 'https://demo.trycloudflare.com/call?token=abc',
+    getGeminiKey: async () => ['gemini-key-1'],
+    onIncoming: async (m) => { incomingBot.push(m); return `Antwort auf: ${m.text}`; },
+    fetchImpl: async (url, opts = {}) => {
+      if (url.includes('/file/bot')) return { ok: true, arrayBuffer: async () => Buffer.from('OGG_AUDIO_BYTES') };
+      if (url.includes('generativelanguage.googleapis.com')) {
+        return { ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: 'Wie spät ist es?' }] } }] }) };
+      }
+      const method = url.split('/').pop();
+      const body = opts.body ? JSON.parse(opts.body) : {};
+      tgCalls.push({ method, body });
+      if (method === 'getFile') return { ok: true, json: async () => ({ ok: true, result: { file_path: 'voice/file_1.oga', file_size: 1200 } }) };
+      return { ok: true, json: async () => ({ ok: true, result: { message_id: 1 } }) };
+    },
+  });
+
+  const st0 = await tgBot.status();
+  assert.equal(st0.paired, false);
+  assert.match(st0.pairingCode, /^\d{6}$/);
+
+  // Stranger cannot pair or reach Jarvis
+  await tgBot.processUpdate({ message: { chat: { id: 999 }, from: { username: 'stranger' }, text: '/start' } });
+  assert.equal(cfg.tgChatId, '');
+  assert.equal(incomingBot.length, 0);
+
+  // Owner pairs using the 6-digit pairing code
+  await tgBot.processUpdate({ message: { chat: { id: 4242 }, from: { username: 'andreas', first_name: 'Andreas' }, text: `/pair ${st0.pairingCode}` } });
+  assert.equal(cfg.tgChatId, '4242');
+  assert.equal(cfg.tgPairedUser, '@andreas');
+  assert.equal(tgCalls.at(-1).method, 'sendMessage');
+  assert.ok(tgCalls.at(-1).body.reply_markup.inline_keyboard[0][0].url.startsWith('https://'));
+
+  // Other chat_id stays blocked after pairing
+  await tgBot.processUpdate({ message: { chat: { id: 999 }, from: { username: 'evil' }, text: 'Mach was' } });
+  assert.equal(incomingBot.length, 0);
+
+  // Paired user sends text -> onIncoming -> sendMessage
+  await tgBot.processUpdate({ message: { chat: { id: 4242 }, from: { username: 'andreas', first_name: 'Andreas' }, text: 'Status?' } });
+  assert.equal(incomingBot.at(-1).text, 'Status?');
+  assert.equal(tgCalls.at(-1).body.text, 'Antwort auf: Status?');
+
+  // Paired user sends voice note -> transcribed via Gemini -> onIncoming(isVoice: true)
+  await tgBot.processUpdate({ message: { chat: { id: 4242 }, from: { username: 'andreas', first_name: 'Andreas' }, voice: { file_id: 'vf-1' } } });
+  assert.equal(incomingBot.at(-1).isVoice, true);
+  assert.equal(incomingBot.at(-1).text, 'Wie spät ist es?');
+
+  // Paired user triggers /anruf -> receives inline Live-Call button
+  await tgBot.processUpdate({ message: { chat: { id: 4242 }, from: { username: 'andreas' }, text: '/anruf Meeting' } });
+  assert.match(tgCalls.at(-1).body.text, /möchte live mit dir sprechen/);
+  assert.ok(tgCalls.at(-1).body.reply_markup.inline_keyboard[0][0].url.includes('/call?token='));
   assert.equal(findCloudflared({ env: { LOCALAPPDATA: 'C:\\nope' }, exists: () => false }), null);
 }
 
@@ -108,7 +135,7 @@ function makeSecrets(map = {}) {
     ask: async () => 'Senden',
     openUrl: () => {},
     userName: 'Alex',
-    channels: { whatsapp: wa, sip: {}, ownerPhone: () => '+491701112233', allowedRecipients: () => [], inPhoneCall: () => false },
+    channels: { whatsapp: wa, telegram: {}, tgChatId: () => '4242', tgHasToken: () => true, tgPairedUser: () => '@alex', ownerPhone: () => '+491701112233', allowedRecipients: () => [], inPhoneCall: () => false },
   });
   const sendWa = tools.find((t) => t.name === 'send_whatsapp');
   await sendWa.execute({ to: '0049 170 5556677', message: 'Bin unterwegs!' });

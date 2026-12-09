@@ -1,6 +1,6 @@
 // Side calls: which model folds and learns, the retry, the transcript they read, and what's kept of their reply.
 import assert from 'node:assert/strict';
-import { foldInput, foldPrompt, memoryInput, memoryPrompt, oneShot, parseBrain, sideThinking, summaryModelFor, transcript } from '../brain.mjs';
+import { foldInput, foldPrompt, liveTurnsToSessionMessages, memoryInput, memoryPrompt, oneShot, parseBrain, sideThinking, summaryModelFor, transcript } from '../brain.mjs';
 
 // The summary model is gg-core's cheaper pick, unless the current model is cheaper still.
 assert.equal(summaryModelFor('anthropic', 'claude-opus-5-5'), 'claude-sonnet-5-5', 'Opus folds on Sonnet');
@@ -12,6 +12,26 @@ assert.equal(sideThinking('gemini', 'gemini-3.8-flash', 'low'), 'low', 'capped a
 assert.equal(sideThinking('anthropic', 'claude-sonnet-5-5', 'high'), 'low', 'the lowest level when the chat thinks harder');
 assert.equal(sideThinking('anthropic', 'claude-sonnet-5-5', null), undefined, 'thinking off in the chat: off here too');
 assert.equal(sideThinking('huggingface', 'deepseek-ai/DeepSeek-V4.1-Flash', 'low'), undefined, 'a model that cannot think gets none');
+assert.equal(sideThinking('local', 'huihui_ai/qwen3.5-abliterated:9b', 'high'), undefined, 'local side calls disable thinking so memory/fold never hit 120s empty reply');
+
+// Live-call transcripts bridge cleanly into alternating session turns (no orphan tool_call/tool_result ids).
+{
+  const live = [
+    { role: 'assistant', content: [{ type: 'text', text: 'Hallo!' }] },
+    { role: 'user', content: '[note] info\n\nsaid: Öffne bitte Downloads und räume auf' },
+    { role: 'assistant', content: [{ type: 'tool_call', name: 'open_path', args: { path: 'C:/Downloads' } }] },
+    { role: 'tool', content: [{ content: 'opened ok' }] },
+    { role: 'assistant', content: [{ type: 'text', text: 'Erledigt.' }] },
+  ];
+  const bridged = liveTurnsToSessionMessages(live, { clean: (x) => x.replace(/^\[note\][\s\S]*?said: /, '') });
+  assert.equal(bridged.length, 2, 'leading assistant greeting skipped, roles coalesced cleanly');
+  assert.equal(bridged[0].role, 'user');
+  assert.match(bridged[0].content, /^\[Vorher im Voice-Modus\] Öffne bitte Downloads/);
+  assert.equal(bridged[1].role, 'assistant');
+  assert.match(bridged[1].content, /\[Aktion: open_path .*"C:\/Downloads"/);
+  assert.match(bridged[1].content, /\[Ergebnis: opened ok\]/);
+  assert.match(bridged[1].content, /Erledigt\./);
+}
 
 // Summary model first; if that fails, once more on the current model.
 {

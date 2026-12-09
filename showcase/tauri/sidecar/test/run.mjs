@@ -66,8 +66,9 @@ const uiRoot = path.resolve(sidecarRoot, '../../jarvis');
 const modAudit = auditModuleSizes([
   'repo-map.mjs', 'worktree.mjs', 'context-monitor.mjs', 'handoff-packer.mjs', 'a2a-bus.mjs', 'kanban.mjs',
   'nlm-circuit.mjs', 'privacy-router.mjs', 'privacy-screen.mjs', 'budget.mjs', 'workflows.mjs', 'viz-graphs.mjs',
+  'ui-edition.mjs', 'piper.mjs',
 ].map((f) => path.join(sidecarRoot, f)).concat([
-  'command-graph.js', 'command-kanban.js', 'command-media.js', 'wallpaper-layout.js',
+  'command-graph.js', 'command-kanban.js', 'command-media.js', 'wallpaper-layout.js', 'unibody-sidekick.js', 'unibody-marvin-3d.js', 'ui-edition.js',
 ].map((f) => path.join(uiRoot, f))));
 for (const w of modAudit.warnings) console.warn(`[modularity] ${w.file}: ${w.coreLines} core lines (>180 target)`);
 console.log(`modularity audit: ${modAudit.results.length} modules checked (${modAudit.warnings.length} warnings)`);

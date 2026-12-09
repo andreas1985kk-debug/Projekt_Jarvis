@@ -11,6 +11,15 @@ const isAbs = (p) => p.startsWith('/') || /^[a-z]:\//i.test(p);
 export const SAFE = 'safe', ASK = 'ask', BLOCK = 'block';
 const verdict = (level, reason = '') => ({ level, reason });
 
+/** Desktop GUI tools must not run blindly from unattended remote phone/Telegram audio. */
+export const AUTO_BLOCKED_TOOLS = new Set([
+  'draw', 'act_in_app', 'read_window', 'take_screenshot', 'see_photo',
+  'list_windows', 'open', 'write_file', 'run_command', 'choose_agent',
+  'open_view', 'show_list', 'make_image', 'add_connection',
+  'start_focus', 'stop_focus', 'handoff_antigravity',
+  'enter_input_mode', 'type_locked_field', 'exit_input_mode',
+]);
+
 // Secrets: keys, tokens, passwords, browser cookies and the keychain. Never read, never sent anywhere.
 const SECRET = [
   /(^|\/)\.ssh(\/|$)/, /(^|\/)\.gnupg(\/|$)/, /(^|\/)\.aws(\/|$)/, /(^|\/)\.azure(\/|$)/, /(^|\/)\.kube\/config$/,
@@ -45,8 +54,9 @@ const NO_WRITE = [
 ];
 const SYSTEM_ROOTS = ['/System', '/usr', '/bin', '/sbin', '/etc', '/private', '/Library', '/Applications', '/var', '/opt', '/cores'];
 
+const stripAds = (p) => (process.platform === 'win32' ? p.replace(/:[^/\\]+$/, '') : p);
 const norm = (p, home) => {
-  const s = slash(p).trim(), h = slash(home);
+  const s = stripAds(slash(p).trim()), h = slash(home);
   const abs = s === '~' ? h : s.startsWith('~/') ? path.join(h, s.slice(2)) : isAbs(s) ? s : path.join(h, s);
   return path.normalize(abs).replace(/(.)\/$/, '$1');
 };
@@ -98,18 +108,27 @@ export function redactArgs(name, args = {}) {
   if (name === 'save_skill') return { ...args, steps: len(args.steps) };
   if (name === 'schedule_job') return { ...args, brief: len(args.brief) };
   if (name === 'send_whatsapp') return { to: args.to, recipient: args.recipient, message: len(args.message) };
-  if (name === 'place_sip_call') return { reason: len(args.reason) };
+  if (name === 'place_telegram_call') return { reason: len(args.reason) };
+  if (name === 'run_command') return { ...args, command: String(args.command ?? '').replace(/\b(password|token|secret|api[_-]?key)\s*[:=]\s*\S+/gi, '$1=<redacted>').replace(/\bBearer\s+\S+/gi, 'Bearer <redacted>').replace(/https?:\/\/[^/\s:@]+:[^/\s@]+@/gi, 'https://<redacted>@') };
   return args;
 }
 /** A tool call's 'tool' line in the activity log, the same for Classic and Live: its arguments through redactArgs. */
 export const toolLog = ({ turn, id, name, args }) => ({ turn, id, name, args: redactArgs(name, args ?? {}) });
 
-/** read_file / list_files / search_files. Returns { level, reason, path }. */
-export function checkRead(p, home, { recursive = false } = {}) {
+/** read_file / list_files / search_files. Returns { level, reason, path }. `hidden`: folders only a local model may
+ *  read (the second brain's "local only" places): never read, and a search never reaches into one. */
+export function checkRead(p, home, { recursive = false, hidden = [] } = {}) {
   home = slash(home);
-  const abs = norm(p, home), all = bothOf(abs), hit = (list) => all.some((a) => list.some((re) => re.test(rel(a, home)) || re.test(a)));
+  const abs = norm(p, home), all = bothOf(abs);
+  const foldVariants = (a) => (process.platform === 'win32' ? [a, rel(a, home), a.toLowerCase(), rel(a, home).toLowerCase()] : [a, rel(a, home)]);
+  const hit = (list) => all.some((a) => { const vs = foldVariants(a); return list.some((re) => vs.some((v) => re.test(v))); });
   if (hit(SECRET)) return { ...verdict(BLOCK, `${p} holds passwords or keys, so I never read it.`), path: abs };
   if (hit(PRIVATE)) return { ...verdict(BLOCK, `${p} is another app's private data. Reading it sets off macOS privacy prompts.`), path: abs };
+  if (hidden.length && inReadOnly(abs, home, hidden)) return { ...verdict(BLOCK, HIDDEN_REASON), path: abs };
+  if (recursive && hidden.length) {
+    const dirs = all.map(foldCase), hid = hidden.flatMap((d) => { const o = norm(d, home); return [o, realOf(o)].map(foldCase); });
+    if (hid.some((o) => dirs.some((x) => o.startsWith(x + '/')))) return { ...verdict(BLOCK, `Searching ${p} would reach into a folder only a local model may read. Search the other folders one by one.`), path: abs };
+  }
   if (recursive && (abs === home || abs === '/' || /^[a-z]:$/i.test(abs) || abs === path.join(home, 'Library') || abs === path.join(home, 'AppData') || /^(\/Users|\/Volumes|\/home|[a-z]:\/Users)$/i.test(abs))) {
     return { ...verdict(BLOCK, `Searching all of ${p} reaches into other apps' data and sets off macOS privacy prompts. Pick a specific folder, or use Spotlight (mdfind) to find files by name.`), path: abs };
   }
@@ -129,6 +148,8 @@ export function checkHandoff(to, dir, home) {
 // Checked where the path really leads (links followed) and in any letter case on every platform: Linux can hold the
 // folder on a disk that ignores case (exFAT, NTFS, a casefold ext4 folder, a network share), where _RAW is _raw.
 export const READ_ONLY_REASON = 'That is raw evidence in your second brain, so it is read-only.';
+// Folders only a local model may read (the second brain's "local only" places): a cloud model neither reads nor lists them.
+export const HIDDEN_REASON = 'That folder is private to this computer: only a local model may read it.';
 const foldCase = (p) => p.toLowerCase();
 /** Whether `p` is in (or is) one of the `readOnly` folders. */
 export function inReadOnly(p, home, readOnly = []) {
@@ -178,18 +199,21 @@ export function checkKanbanVerifyWrite(absPath, { exists = false, content, exist
 /** write_file. Existing files need a yes; secrets, startup files and system folders never. `own`: a folder that is
  *  the writer's own (an agent's folder), where overwriting needs no yes; only where the path really leads counts.
  *  `readOnly`: folders nothing may be written in (see inReadOnly). */
-export function checkWrite(p, home, { exists = false, own = null, readOnly = [], content, existingContent, byAgent = true } = {}) {
+export function checkWrite(p, home, { exists = false, own = null, readOnly = [], hidden = [], content, existingContent, byAgent = true } = {}) {
   home = slash(home);
   const abs = norm(p, home), r = rel(abs, home), all = bothOf(abs);
+  if (hidden.length && inReadOnly(abs, home, hidden)) return { ...verdict(BLOCK, HIDDEN_REASON), path: abs };
   if (inReadOnly(abs, home, readOnly)) return { ...verdict(BLOCK, READ_ONLY_REASON), path: abs };
-  if (all.some((a) => [...SECRET, ...NO_WRITE].some((re) => re.test(rel(a, home)) || re.test(a)))) {
+  const foldVariants = (a) => (process.platform === 'win32' ? [a, rel(a, home), a.toLowerCase(), rel(a, home).toLowerCase()] : [a, rel(a, home)]);
+  if (all.some((a) => { const vs = foldVariants(a); return [...SECRET, ...NO_WRITE].some((re) => vs.some((v) => re.test(v))); })) {
     return { ...verdict(BLOCK, `${p} is a protected file (keys, settings, startup scripts or an app), so I won't write to it.`), path: abs };
   }
   if (all.some(isBoardCardPath)) {
     const bv = checkKanbanVerifyWrite(abs, { exists, content, existingContent, byAgent });
     if (bv.level === BLOCK) return { ...bv, path: abs };
   }
-  const realHome = realOf(home), inside = (a) => [home, realHome].some((h) => a.startsWith(h + '/')) || /^\/(private\/)?tmp\//.test(a);
+  const realHome = realOf(home), eqIn = (a, h) => (process.platform === 'win32' ? a.toLowerCase().startsWith(h.toLowerCase() + '/') : a.startsWith(h + '/'));
+  const inside = (a) => [home, realHome].some((h) => eqIn(a, h)) || /^\/(private\/)?tmp\//.test(a);
   if (!all.every(inside)) {
     return { ...verdict(BLOCK, `I only write files inside your home folder, not ${p}.`), path: abs };
   }
@@ -242,7 +266,8 @@ function program(ws) {
     i++; while (i < ws.length && ws[i].startsWith('-')) i++;
     while (i < ws.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(ws[i])) { i++; assigns = true; }
   }
-  return { name: slash(ws[i] ?? '').split('/').pop().replace(/\.(exe|com|bat|cmd)$/i, ''), args: ws.slice(i + 1), assigns };
+  const cleanTok = (tok) => (process.platform === 'win32' ? String(tok ?? '').replace(/[\^"']/g, '') : String(tok ?? ''));
+  return { name: slash(cleanTok(ws[i])).split('/').pop().replace(/\.(exe|com|bat|cmd)$/i, ''), args: ws.slice(i + 1), assigns };
 }
 // "Read-only" programs that still write a file named in their arguments, or run another program they're given.
 // Said why, or null when the arguments are harmless.
@@ -343,6 +368,16 @@ function checkSimple(text, pipeIn, home, cwd = home, opts = {}) {
   const pathArgs = args.map(at);
   const name = prog.name.replace(/^(mkfs|newfs|fsck)[._].*$/, '$1').toLowerCase();
   const joined = args.join(' ');
+  // Private folders (only a local model may read them): nothing here may look into one, or reach one through a
+  // folder that holds it (tar of the brain, find ., cp -r): the others are named one by one instead.
+  const hid = opts.hidden;
+  if (hid?.length) {
+    const glob = /[*?[]/;
+    const inHid = (a) => (glob.test(a) ? (globHits(a, home, cwd) ?? [a]) : [a]).some((x) => inReadOnly(x.replace(/^\$\{?HOME\}?(?=\/|$)/, '~'), home, hid));
+    const holds = (a) => !glob.test(a) && hid.some((d) => inReadOnly(d, home, [norm(a, home)]));
+    const unsure = (a) => glob.test(a) && globHits(a, home, cwd) === null;
+    if (pathArgs.some((a) => inHid(a) || holds(a) || unsure(a)) || treeTargets(name, args, pathArgs, joined, cwd, home).some((t) => hid.some((d) => inReadOnly(d, home, [t])))) return verdict(BLOCK, HIDDEN_REASON);
+  }
   if (!name) return verdict(SAFE);
   if (BLOCKED_PROGRAMS[name]) return verdict(BLOCK, `\`${name}\` ${BLOCKED_PROGRAMS[name]}.`);
   // A command that may change things never names a path in a read-only folder (rm, mv, touch, sed -i, find -delete…).
@@ -374,9 +409,9 @@ function checkSimple(text, pipeIn, home, cwd = home, opts = {}) {
     return verdict(ASK, 'This deletes folders and everything inside them.');
   }
   if (pipeIn && SHELLS.has(name)) return verdict(BLOCK, `piping into \`${name}\` runs code that hasn't been checked (like a downloaded script).`);
-  if (SHELLS.has(name) && /(^|\s)-(c|e)\b/.test(joined) && !READ_ONLY_SUB[name]?.test(joined)) {
-    const inner = joined.replace(/^.*?-(c|e)\s+/, '');
-    const v = classifyCommand(inner, home, { cwd, own: opts.own, readOnly: opts.readOnly });
+  if (SHELLS.has(name) && /(^|\s)(-(?:c|e|command|encodedcommand)|--eval|\/c|\/k)\b/i.test(joined) && !READ_ONLY_SUB[name]?.test(joined)) {
+    const inner = joined.replace(/^.*?(-(c|e|command|encodedcommand)|--eval|\/c|\/k)\s+/i, '');
+    const v = classifyCommand(inner, home, { cwd, own: opts.own, readOnly: opts.readOnly, hidden: opts.hidden });
     return v.level === SAFE ? verdict(ASK) : v;
   }
   if (['eval', 'source', '.'].includes(name)) return verdict(ASK);
@@ -479,7 +514,7 @@ function unrollLoop(s) {
 }
 
 /** `cwd`: the folder the command starts in (default home); `own`: the runner's own folder (see checkWrite). */
-export function classifyCommand(cmd, home, { exists, cwd: start = null, own = null, readOnly = [] } = {}) {
+export function classifyCommand(cmd, home, { exists, cwd: start = null, own = null, readOnly = [], hidden = [] } = {}) {
   home = slash(home);
   const s0 = String(cmd ?? '').trim();
   const s = unrollLoop(s0) ?? s0;
@@ -492,7 +527,9 @@ export function classifyCommand(cmd, home, { exists, cwd: start = null, own = nu
   // The folder each part runs in, so relative paths after a cd are checked where they really point. null: unknown.
   let cwd = start ? norm(start, home) : home;
   for (const p of parts) {
-    let v = checkSimple(p.text, p.pipeIn, home, cwd ?? home, { own, readOnly });
+    // A private folder is never the place a command runs in, and where that is can't be told (cd into a wildcard or a variable), nothing runs.
+    if (hidden.length && (cwd == null || inReadOnly(cwd, home, hidden))) return verdict(BLOCK, cwd == null ? `${HIDDEN_REASON} I can't tell which folder that runs in.` : HIDDEN_REASON);
+    let v = checkSimple(p.text, p.pipeIn, home, cwd ?? home, { own, readOnly, hidden });
     // Where it runs can't be told (cd into a wildcard or a variable): with read-only folders, nothing that changes.
     if (cwd == null && readOnly?.length && v.level !== SAFE) return verdict(BLOCK, `${READ_ONLY_REASON} I can't tell which folder that runs in, so I won't change anything there.`);
     if (cwd == null && v.level === SAFE) v = verdict(ASK, "I can't tell which folder that runs in.");
@@ -521,31 +558,44 @@ export function classifyCommand(cmd, home, { exists, cwd: start = null, own = nu
 
 // ---------- opening things and fetching pages ----------
 
-const RUNNABLE = /\.(app|command|sh|bash|zsh|tool|terminal|scpt|scptd|applescript|workflow|action|pkg|mpkg|dmg|jar|py|rb|pl|js|mjs|exe|bat|cmd|ps1|shortcut|mobileconfig|kext|plugin|prefPane|saver|desktop|appimage|deb|rpm|run|flatpakref|flatpak|snap)\/?$/i;
+const RUNNABLE = /\.(app|command|sh|bash|zsh|tool|terminal|scpt|scptd|applescript|workflow|action|pkg|mpkg|dmg|jar|py|rb|pl|js|mjs|exe|bat|cmd|ps1|psm1|msi|msix|appx|vbs|vbe|wsf|wsh|hta|scr|pif|cpl|msc|com|reg|inf|url|lnk|jse|chm|shortcut|mobileconfig|kext|plugin|prefPane|saver|desktop|appimage|deb|rpm|run|flatpakref|flatpak|snap)\/?$/i;
+const BLOCKED_OPEN_APPS = new Set(['cmd', 'cmd.exe', 'powershell', 'powershell.exe', 'pwsh', 'pwsh.exe', 'mshta', 'mshta.exe', 'wscript', 'wscript.exe', 'cscript', 'cscript.exe', 'rundll32', 'rundll32.exe', 'regsvr32', 'regsvr32.exe', 'msiexec', 'msiexec.exe', 'regedit', 'regedit.exe', 'control', 'control.exe', 'taskmgr', 'taskmgr.exe', 'wt', 'wt.exe', 'certutil', 'bitsadmin', 'bash', 'bash.exe', 'python', 'python.exe', 'node', 'node.exe']);
 // Where installed apps live: opening one there just starts it. Linux lists them as .desktop files.
 const APP_DIRS = ['/Applications/', '/System/Applications/', '/System/Library/CoreServices/', '/usr/share/applications/', '/usr/local/share/applications/', '/var/lib/flatpak/exports/share/applications/', '/var/lib/snapd/desktop/applications/'];
+const SAFE_OPEN_SCHEMES = new Set([
+  'http', 'https', 'mailto', 'ms-settings', 'ms-calculator', 'ms-clock', 'ms-photos', 'ms-paint',
+  'ms-screensketch', 'spotify', 'vscode', 'vscode-insiders', 'obsidian', 'notion', 'slack', 'discord',
+  'msteams', 'zoommtg', 'tg', 'whatsapp',
+]);
+const SAFE_SHELL_FOLDERS = new Set([
+  'shell:downloads', 'shell:desktop', 'shell:documents', 'shell:pictures', 'shell:music', 'shell:videos', 'shell:recyclebinfolder',
+]);
+const WIN_APP_EXE = /^[a-z]:\/(?:program files(?: \(x86\))?\/.+|users\/[^/]+\/appdata\/local\/programs\/.+)\.exe$/i;
+const WIN_START_LNK = /^[a-z]:\/(?:programdata|users\/[^/]+\/appdata\/roaming)\/microsoft\/windows\/start menu\/programs\/.+\.lnk$/i;
+const WIN_UNSAFE_BIN = /(?:^|\/)(?:cmd|powershell|pwsh|wscript|cscript|mshta|rundll32|regsvr32|msiexec|regedit|control|taskmgr|wt|bash|git-bash|python|node)\.exe$|(?:powershell|command prompt|cmd)[^/]*\.lnk$/i;
 
-/** open: websites and mail, documents and folders, and apps by name. Not scripts, installers or odd links. */
+/** open: websites, mail, safe desktop app links, documents, folders and installed apps. */
 export function checkOpen(target, home, { executable = false } = {}) {
   home = slash(home);
   const t = String(target ?? '').trim();
   if (!t) return verdict(BLOCK, 'Nothing to open.');
   const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(t)?.[1]?.toLowerCase();
-  if (scheme && !/^[a-z]:\\/i.test(t)) {
-    if (scheme === 'http' || scheme === 'https' || scheme === 'mailto') return verdict(SAFE);
-    if (scheme === 'ms-settings') return verdict(SAFE); // a page of Windows Settings, nothing that runs (#81)
-    return verdict(BLOCK, `I only open web and mail links, not ${scheme}: links.`);
+  if (scheme && !/^[a-z]:[\\/]/i.test(t)) {
+    if (SAFE_OPEN_SCHEMES.has(scheme)) return verdict(SAFE);
+    if (scheme === 'shell' && SAFE_SHELL_FOLDERS.has(t.toLowerCase())) return verdict(SAFE);
+    return verdict(BLOCK, `I only open web, mail, settings and safe app links, not ${scheme}: links.`);
   }
-  if (/^[~/.]/.test(t) || /^[a-z]:\\/i.test(t)) {
+  if (/^[~/.]/.test(t) || /^[a-z]:[\\/]/i.test(t)) {
     const abs = norm(t, home);
     const r = checkRead(abs, home);
     if (r.level === BLOCK) return verdict(BLOCK, r.reason);
-    const inApps = APP_DIRS.some((d) => abs.startsWith(d));
+    const inApps = !WIN_UNSAFE_BIN.test(abs) && (APP_DIRS.some((d) => abs.startsWith(d)) || WIN_APP_EXE.test(abs) || WIN_START_LNK.test(abs));
     if ((RUNNABLE.test(abs) || executable) && !inApps) return verdict(BLOCK, `${t} is a script, installer or app that would run, so I won't open it. Open it yourself if you trust it.`);
     if (!inApps && SYSTEM_ROOTS.some((d) => abs === d || abs.startsWith(d + '/'))) return verdict(BLOCK, `${t} is a system file, so I won't open it.`);
     return verdict(SAFE);
   }
   if (/[/\\]|\.\./.test(t)) return verdict(BLOCK, `"${t}" isn't an app name.`);
+  if (BLOCKED_OPEN_APPS.has(t.toLowerCase())) return verdict(BLOCK, `${t} is a shell or system admin tool, so I won't open it directly.`);
   return verdict(SAFE);
 }
 
@@ -631,6 +681,27 @@ export function checkDrawAction({ kind, url, text, action } = {}, { allowActions
     case 'handoff': return verdict(SAFE);
     default: return verdict(BLOCK, `${kind} isn't something a drawing can do.`);
   }
+}
+
+const INPUT_HANDS_OFF_EXES = new Set([
+  'cmd', 'powershell', 'powershell_ise', 'pwsh', 'windowsterminal', 'openconsole', 'conhost', 'mintty', 'wsl', 'wslhost', 'wslg',
+  'alacritty', 'wezterm', 'wezterm-gui', 'hyper', 'tabby', 'warp', 'putty', 'bash', 'sh', 'zsh', 'fish', 'git-bash', 'nu', 'kitty',
+  'ghostty', 'conemu', 'conemu64', 'mobaxterm', 'xshell', 'securecrt', 'regedit', 'mmc', 'taskmgr', 'consent', 'credentialuibroker',
+  '1password', 'bitwarden', 'keepass', 'keepassxc', 'dashlane', 'lastpass', 'keeper', 'enpass', 'nordpass', 'protonpass',
+  'procexp', 'procexp64', 'processhacker', 'gpedit', 'secpol', 'runas', 'gsudo', 'devenv', 'code', 'code - insiders', 'cursor',
+  'windsurf', 'antigravity', 'codium', 'zed',
+]);
+
+/** Safety guard for Hybrid Voice Input Mode ("Eingabe"): blocks shells/password apps/password fields/disabled actions. */
+export function checkInputType({ app = '', exe = '', text = '', submit = false, password = false } = {}, { allowActions = false } = {}) {
+  if (!allowActions) return verdict(BLOCK, 'Typing into apps is switched off (Allow File Edits & Commands).');
+  if (password) return verdict(BLOCK, 'Password fields are blocked in input mode for safety.');
+  const norm = String(exe || app || '').trim().toLowerCase().replace(/\.exe$/, '');
+  if (norm && INPUT_HANDS_OFF_EXES.has(norm)) return verdict(BLOCK, `${exe || app} is blocked for direct voice input safety.`);
+  const raw = String(text ?? '');
+  if (raw.length > 4000) return verdict(BLOCK, 'Dictated text chunk exceeds 4000 characters.');
+  if (!raw && !submit) return verdict(BLOCK, 'Nothing to type or submit.');
+  return verdict(SAFE);
 }
 
 // ---------- learned skills ----------
@@ -722,13 +793,11 @@ export function checkWhatsappSend({ to, message, ownerPhone = '', allowedRecipie
   return { ...verdict(ASK, `WhatsApp-Nachricht an ${e164} senden?`), always: true, to: e164 };
 }
 
-/** Outbound router SIP call check: allows proactive calls ONLY to the configured ownerPhone (prevents toll fraud). */
-export function checkPhoneCall({ to = '', ownerPhone = '' } = {}) {
-  const owner = normalizeE164(ownerPhone);
-  if (!owner) return verdict(BLOCK, 'Keine eigene Handynummer (ownerPhone) für Rückrufe konfiguriert.');
-  const target = to ? normalizeE164(to) : owner;
-  if (!target || target !== owner) {
-    return verdict(BLOCK, 'Ausgehende Telefonanrufe sind aus Sicherheitsgründen ausschließlich an deine hinterlegte eigene Nummer erlaubt.');
-  }
-  return { ...verdict(ASK, `Ausgehenden Jarvis-Anruf über deinen Router an ${owner} starten?`), always: true, to: owner };
+/** Outbound Telegram Live-Call notification check: requires a configured Bot token and paired chatId. */
+export function checkTelegramCall({ chatId = '', hasToken = false, pairedUser = '' } = {}) {
+  if (!hasToken) return verdict(BLOCK, 'Telegram Bot-Token fehlt in den Einstellungen.');
+  const cleanChat = String(chatId ?? '').trim();
+  if (!cleanChat) return verdict(BLOCK, 'Telegram ist noch nicht gekoppelt (bitte zuerst /pair im Bot senden).');
+  const label = String(pairedUser || cleanChat).trim();
+  return { ...verdict(ASK, `Live-Anruf-Einladung über Telegram an ${label} senden?`), always: true, to: label };
 }

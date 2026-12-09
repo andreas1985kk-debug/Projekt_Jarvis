@@ -7,30 +7,80 @@
     @font-face { font-family: "Doto"; src: url("../onboarding/fonts/doto.woff2") format("woff2"); font-weight: 100 900; font-display: block; }
     @font-face { font-family: "Martian Mono"; src: url("../onboarding/fonts/martian-mono.woff2") format("woff2"); font-weight: 100 800; font-stretch: 75% 112.5%; font-display: block; }
     :root {
-      --bg: #051214; --panel: #071a1c; --ink: #e8fffa; --ink-2: #b4d8d1; --ink-3: #8ab8b0;
-      --accent: #78ffe2; --accent-lo: #2dd4bf; --line: #1d4a48; --line-hi: #2f7c74; --ok: #22c55e;
-      --display: "Doto", ui-monospace, monospace;
-      --mono: "Martian Mono", ui-monospace, monospace;
+      --bg: #0f172a; --panel: rgba(15, 23, 42, 0.86); --panel-deep: rgba(15, 23, 42, 0.72); --surface: rgba(30, 41, 59, 0.8); --surface-hover: rgba(99, 102, 241, 0.22);
+      --ink: #f1f5f9; --ink-2: #cbd5e1; --ink-3: #94a3b8;
+      --accent: #818cf8; --accent-lo: #38bdf8; --accent-glow: rgba(129, 140, 248, 0.35); --accent-ink: #ffffff;
+      --line: rgba(148, 163, 184, 0.22); --line-hi: rgba(129, 140, 248, 0.45); --ok: #34d399;
+      --badge-bg: rgba(99, 102, 241, 0.18); --badge-border: rgba(129, 140, 248, 0.4); --badge-ink: #c7d2fe;
+      --display: "Segoe UI Variable Display", "Inter", system-ui, sans-serif;
+      --mono: "Segoe UI Variable Text", "Inter", system-ui, sans-serif;
+    }
+    html[data-ui-style="classic"] {
+      --bg: #051214; --panel: rgba(5, 18, 20, 0.94); --panel-deep: rgba(4, 18, 20, 0.65); --surface: rgba(11, 34, 36, 0.88); --surface-hover: rgba(14, 92, 96, 0.48);
+      --ink: #e8fffa; --ink-2: #b4d8d1; --ink-3: #8ab8b0;
+      --accent: #78ffe2; --accent-lo: #2dd4bf; --accent-glow: rgba(120, 255, 226, 0.28); --accent-ink: #032722;
+      --line: rgba(45, 212, 191, 0.22); --line-hi: rgba(120, 255, 226, 0.42);
+      --badge-bg: rgba(14, 92, 96, 0.35); --badge-border: rgba(120, 255, 226, 0.4); --badge-ink: #e8fffa;
+    }
+    html[data-ui-style="unibody"][data-unibody-model="marvin"] {
+      --bg: #131720; --panel: rgba(19, 23, 32, 0.94); --panel-deep: rgba(25, 31, 43, 0.88); --surface: rgba(245, 184, 65, 0.10); --surface-hover: rgba(245, 184, 65, 0.20);
+      --ink: #f3efe6; --ink-2: #d8d3c8; --ink-3: #b8b5ab;
+      --accent: #f5b841; --accent-lo: #5ef2d6; --accent-glow: rgba(245, 184, 65, 0.34); --accent-ink: #17140b;
+      --line: rgba(94, 242, 214, 0.30); --line-hi: rgba(245, 184, 65, 0.65); --ok: #5ef2d6;
+      --badge-bg: rgba(245, 184, 65, 0.18); --badge-border: rgba(245, 184, 65, 0.55); --badge-ink: #ffe599;
+      --display: Georgia, "Palatino Linotype", "Book Antiqua", Cambria, serif;
+    }
+    html[data-ui-style="unibody"][data-unibody-model="marvin"][data-unibody-finish="titanium"] {
+      --bg: #fbf6eb; --panel: rgba(251, 246, 235, 0.96); --panel-deep: rgba(243, 236, 220, 0.92); --surface: rgba(156, 106, 18, 0.09); --surface-hover: rgba(156, 106, 18, 0.18);
+      --ink: #171a21; --ink-2: #2c313d; --ink-3: #575e6d;
+      --accent: #9c6a12; --accent-lo: #0a6e5e; --accent-glow: rgba(156, 106, 18, 0.24); --accent-ink: #17140b;
+      --line: rgba(12, 124, 107, 0.28); --line-hi: rgba(156, 106, 18, 0.52); --ok: #0a6e5e;
+      --badge-bg: rgba(156, 106, 18, 0.14); --badge-border: rgba(156, 106, 18, 0.45); --badge-ink: #6e4808;
+    }
+    html[data-ui-style="unibody"][data-unibody-model="marvin"][data-unibody-finish="crimson"] {
+      --bg: #240d15; --panel: rgba(36, 13, 21, 0.95); --panel-deep: rgba(48, 18, 28, 0.9); --surface: rgba(245, 184, 65, 0.12); --surface-hover: rgba(245, 184, 65, 0.24);
+      --ink: #fdf2ee; --ink-2: #f1dcd7; --ink-3: #dfb9c2;
+      --accent: #f5b841; --accent-lo: #5ef2d6; --accent-glow: rgba(245, 184, 65, 0.36); --accent-ink: #1e0a0e;
+      --line: rgba(94, 242, 214, 0.34); --line-hi: rgba(245, 184, 65, 0.72);
+      --badge-bg: rgba(245, 184, 65, 0.20); --badge-border: rgba(245, 184, 65, 0.6); --badge-ink: #fde68a;
+    }
+    html[data-ui-style="unibody"][data-unibody-model="marvin"][data-unibody-finish="silver"] {
+      --bg: #e8edf5; --panel: rgba(232, 237, 245, 0.96); --panel-deep: rgba(220, 227, 238, 0.92); --surface: rgba(71, 85, 105, 0.10); --surface-hover: rgba(71, 85, 105, 0.18);
+      --ink: #161b24; --ink-2: #28303d; --ink-3: #4b5566;
+      --accent: #475569; --accent-lo: #0284c7; --accent-glow: rgba(71, 85, 105, 0.24); --accent-ink: #ffffff;
+      --line: rgba(2, 132, 199, 0.32); --line-hi: rgba(100, 116, 139, 0.65); --ok: #047857;
+      --badge-bg: rgba(71, 85, 105, 0.14); --badge-border: rgba(71, 85, 105, 0.45); --badge-ink: #1e293b;
+    }
+    html[data-ui-style="unibody"][data-unibody-model="marvin"][data-unibody-finish="gold"] {
+      --bg: #221a0b; --panel: rgba(34, 26, 11, 0.95); --panel-deep: rgba(48, 36, 14, 0.9); --surface: rgba(251, 191, 36, 0.14); --surface-hover: rgba(251, 191, 36, 0.26);
+      --ink: #fcf5e3; --ink-2: #f3e5c0; --ink-3: #dfd0a8;
+      --accent: #fbbf24; --accent-lo: #5ef2d6; --accent-glow: rgba(251, 191, 36, 0.36); --accent-ink: #1a1203;
+      --line: rgba(251, 191, 36, 0.4); --line-hi: rgba(251, 191, 36, 0.78);
+      --badge-bg: rgba(251, 191, 36, 0.2); --badge-border: rgba(251, 191, 36, 0.65); --badge-ink: #fef08a;
     }
     * { box-sizing: border-box; }
     html, body {
       margin: 0; width: 100%; height: 100%; overflow: hidden;
       background:
-        radial-gradient(circle at 50% 48%, rgba(40, 170, 150, 0.14) 0%, rgba(5, 18, 20, 0) 62%),
-        radial-gradient(circle at 50% 50%, rgba(80, 210, 190, 0.08) 0.9px, transparent 1.3px) 0 0 / 8px 8px,
-        var(--bg);
-      color: var(--ink); font: 400 12px/1.4 var(--mono); font-stretch: 87.5%;
+        radial-gradient(640px 480px at 36% 42%, var(--accent-glow), transparent 65%),
+        radial-gradient(520px 380px at 78% 72%, rgba(56, 189, 248, 0.14), transparent 68%),
+        linear-gradient(155deg, var(--bg) 0%, var(--bg) 100%);
+      color: var(--ink); font: 400 12.5px/1.45 var(--mono);
       user-select: none; -webkit-user-select: none;
     }
     canvas#neural-bg { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0.72; }
     #jarvis-hud {
-      position: fixed; left: 28px; top: 28px; width: 356px;
-      border-radius: 8px; padding: 12px 14px;
-      background: rgba(7, 26, 28, 0.88);
+      position: fixed; left: calc(100vw - 384px); top: calc(100vh - 340px); width: 356px;
+      border-radius: 16px; padding: 13px 15px;
+      background: var(--panel);
       border: 1px solid var(--line-hi);
-      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.56), inset 0 1px 0 rgba(120, 255, 226, 0.15);
-      backdrop-filter: blur(10px);
+      box-shadow: 0 20px 44px rgba(2, 6, 23, 0.56), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+      backdrop-filter: blur(18px);
       transition: left 380ms cubic-bezier(0.22, 1, 0.36, 1), top 380ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    html[data-ui-style="unibody"][data-unibody-model="marvin"] #jarvis-hud { border-width: 1.5px; }
+    html[data-ui-style="unibody"][data-unibody-model="marvin"] #jarvis-hud::after {
+      content: ""; position: fixed; inset: 4px; border-radius: 12px; border: 1px solid var(--line); pointer-events: none;
     }
     .hud-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
     .hud-brand { display: flex; align-items: center; gap: 9px; min-width: 0; }
@@ -40,18 +90,30 @@
     .dot-btn.yellow { color: #1a1300; background: #f59e0b; border: 1px solid #fcd34d; box-shadow: 0 0 6px rgba(245, 158, 11, 0.45); }
     .dot-btn.magenta { color: #2a0020; background: #e879f9; border: 1px solid #f5d0fe; box-shadow: 0 0 6px rgba(232, 121, 249, 0.5); }
     .dot-btn:hover, .dot-btn.hover, .hud-sec.open > .dot-btn { filter: brightness(1.15); box-shadow: 0 0 10px currentColor; }
+    .collapse-btn {
+      appearance: none; cursor: pointer; flex: none; width: 22px; height: 22px; padding: 0; border-radius: 6px;
+      display: grid; place-items: center; color: var(--ink-2);
+      background: var(--surface); border: 1px solid var(--line);
+      transition: border-color 120ms, color 120ms, background 120ms, box-shadow 120ms;
+    }
+    .collapse-btn:hover, .collapse-btn.hover { border-color: var(--accent); color: var(--accent); background: var(--surface-hover); box-shadow: 0 0 10px var(--accent-glow); }
+    .collapse-btn svg { transition: transform 180ms ease; }
+    #jarvis-hud.collapsed { padding: 9px 13px; }
+    #jarvis-hud.collapsed .hud-top { margin-bottom: 0; }
+    #jarvis-hud.collapsed .collapse-btn svg { transform: rotate(180deg); }
+    #jarvis-hud.collapsed #hud-body { display: none; }
     /* The local model loading (four bars, rising like a signal): hidden unless Jarvis runs on a local model. */
     .brain-bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 13px; margin-right: 3px; }
     .brain-bars[hidden] { display: none; }
-    .brain-bars i { width: 3px; border-radius: 1px; background: rgba(120, 255, 226, 0.18); border: 1px solid rgba(120, 255, 226, 0.25); }
+    .brain-bars i { width: 3px; border-radius: 1px; background: var(--surface); border: 1px solid var(--line); }
     .brain-bars i:nth-child(1) { height: 5px; } .brain-bars i:nth-child(2) { height: 7px; } .brain-bars i:nth-child(3) { height: 10px; } .brain-bars i:nth-child(4) { height: 13px; }
     .brain-bars i.on { background: #f59e0b; border-color: #fcd34d; box-shadow: 0 0 5px rgba(245, 158, 11, 0.6); }
     .brain-bars.ready i.on { background: var(--ok); border-color: #86efac; box-shadow: 0 0 5px rgba(34, 197, 94, 0.6); }
     .brain-bars.loading i.tip { animation: act-pulse 0.9s ease-in-out infinite; }
     .orb {
       width: 20px; height: 20px; border-radius: 999px; flex-shrink: 0;
-      background: radial-gradient(circle at 35% 35%, #e8fffa 0%, var(--accent) 45%, #0e5c60 100%);
-      box-shadow: 0 0 14px rgba(120, 255, 226, 0.8);
+      background: radial-gradient(circle at 35% 35%, #e0e7ff 0%, #6366f1 55%, #312e81 100%);
+      box-shadow: 0 0 14px rgba(129, 140, 248, 0.8);
       animation: orbPulse 2.8s ease-in-out infinite;
     }
     .orb.listening { background: radial-gradient(circle at 35% 35%, #dcfce7 0%, #22c55e 55%, #15803d 100%); box-shadow: 0 0 20px rgba(34, 197, 94, 0.95); animation-duration: 1.1s; }
@@ -60,111 +122,111 @@
     .orb.working, .orb.busy { background: radial-gradient(circle at 35% 35%, #ede9fe 0%, #a78bfa 55%, #6d28d9 100%); box-shadow: 0 0 20px rgba(167, 139, 250, 0.95); animation-duration: 1.2s; }
     .orb.error { background: radial-gradient(circle at 35% 35%, #fee2e2 0%, #ef4444 55%, #991b1b 100%); box-shadow: 0 0 20px rgba(239, 68, 68, 0.95); }
     @keyframes orbPulse { 0%, 100% { transform: scale(1); opacity: 0.9; } 50% { transform: scale(1.12); opacity: 1; } }
-    .title { font: 800 13px/1.1 var(--display); letter-spacing: 0.04em; color: var(--accent); white-space: nowrap; }
-    .badge { font-size: 9.5px; padding: 2px 7px; border-radius: 4px; border: 1px solid var(--line-hi); color: var(--accent); background: rgba(14, 92, 96, 0.25); white-space: nowrap; max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+    .title { font: 700 13px/1.1 var(--display); letter-spacing: 0.01em; color: var(--ink); white-space: nowrap; }
+    .badge { font-size: 10px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--badge-border); color: var(--badge-ink); background: var(--badge-bg); white-space: nowrap; max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
     .status-row {
       display: flex; align-items: center; justify-content: space-between; gap: 8px;
-      padding: 5px 8px; border-radius: 4px; font-size: 11px; margin-bottom: 7px;
-      background: rgba(5, 18, 20, 0.72); border: 1px solid var(--line);
+      padding: 6px 10px; border-radius: 10px; font-size: 11px; margin-bottom: 8px;
+      background: var(--panel-deep); border: 1px solid var(--line);
     }
-    .dot-stat { color: var(--accent); font-size: 10px; white-space: nowrap; }
-    .quick-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin-bottom: 7px; }
+    .dot-stat { color: var(--accent-lo); font-size: 10.5px; white-space: nowrap; }
+    .quick-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin-bottom: 8px; }
     .quick-btn {
       appearance: none; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 3px;
-      padding: 6px 2px; border-radius: 5px; font: 700 10px/1.1 var(--mono); white-space: nowrap;
-      color: var(--ink); background: rgba(10, 34, 37, 0.9); border: 1px solid var(--line-hi);
+      padding: 6px 2px; border-radius: 9px; font: 600 9.8px/1.1 var(--mono); white-space: nowrap;
+      color: var(--ink); background: var(--surface); border: 1px solid var(--line);
       transition: border-color 120ms, background 120ms, box-shadow 120ms;
     }
-    .quick-btn:hover, .quick-btn.hover { border-color: var(--accent); background: rgba(16, 56, 54, 0.96); color: var(--accent); }
-    .quick-btn.on { border-color: #22c55e; background: rgba(20, 83, 45, 0.65); color: #bbf7d0; box-shadow: 0 0 12px rgba(34, 197, 94, 0.35); }
-    .quick-btn.live-on { border-color: #38bdf8; background: rgba(12, 74, 110, 0.72); color: #e0f2fe; box-shadow: 0 0 12px rgba(56, 189, 248, 0.4); }
+    .quick-btn:hover, .quick-btn.hover { border-color: var(--accent); background: var(--surface-hover); color: var(--ink); }
+    .quick-btn.on { border-color: var(--ok); background: rgba(16, 185, 129, 0.18); color: var(--ok); box-shadow: 0 0 12px var(--accent-glow); }
+    .quick-btn.live-on { border-color: var(--accent-lo); background: rgba(56, 189, 248, 0.18); color: var(--accent-lo); box-shadow: 0 0 12px rgba(56, 189, 248, 0.35); }
 
-    /* Custom LED Skill-Profil Dropdown */
+    /* Skill-Profil Dropdown */
     .wf-drop { position: relative; margin-bottom: 8px; }
     .wf-trigger {
       width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px;
-      padding: 7px 10px; border-radius: 5px; cursor: pointer;
-      background: rgba(11, 34, 37, 0.92); border: 1px solid var(--line-hi); color: var(--ink);
-      font: 500 11px/1.2 var(--mono); transition: border-color 120ms, box-shadow 120ms;
+      padding: 7px 10px; border-radius: 10px; cursor: pointer;
+      background: var(--surface); border: 1px solid var(--line); color: var(--ink);
+      font: 500 11.5px/1.2 var(--mono); transition: border-color 120ms, box-shadow 120ms;
     }
-    .wf-trigger:hover, .wf-trigger.hover { border-color: var(--accent); box-shadow: 0 0 14px rgba(120, 255, 226, 0.22); }
+    .wf-trigger:hover, .wf-trigger.hover { border-color: var(--accent); box-shadow: 0 0 14px var(--accent-glow); }
     .wf-menu {
       position: absolute; left: 0; right: 0; top: calc(100% + 5px); z-index: 50;
       display: none; flex-direction: column; gap: 3px; padding: 5px;
-      border-radius: 6px; background: rgba(5, 18, 20, 0.97);
-      border: 1px solid var(--accent); box-shadow: 0 14px 32px rgba(0, 0, 0, 0.72);
+      border-radius: 12px; background: var(--panel);
+      border: 1px solid var(--line-hi); box-shadow: 0 14px 32px rgba(2, 6, 23, 0.55); backdrop-filter: blur(16px);
     }
     .wf-drop.up .wf-menu { top: auto; bottom: calc(100% + 5px); }
     .wf-drop.open .wf-menu { display: flex; }
     .wf-opt {
       display: flex; align-items: center; justify-content: space-between; gap: 8px;
-      padding: 6px 8px; border-radius: 4px; cursor: pointer; text-align: left;
-      background: rgba(7, 26, 28, 0.65); border: 1px solid transparent; color: var(--ink);
+      padding: 6px 8px; border-radius: 8px; cursor: pointer; text-align: left;
+      background: var(--panel-deep); border: 1px solid transparent; color: var(--ink);
       font: 500 11px/1.25 var(--mono);
     }
     .wf-opt small { color: var(--ink-3); font-size: 10px; }
-    .wf-opt:hover, .wf-opt.hover { border-color: var(--accent); background: rgba(14, 92, 96, 0.45); color: var(--accent); }
+    .wf-opt:hover, .wf-opt.hover { border-color: var(--accent); background: var(--surface-hover); color: var(--ink); }
 
     /* Extra windows: Hub & Gehirn / Kanban-Board + direkte IDE-Session-Buttons (Antigravity & Claude Code). */
     .viz-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; margin-bottom: 5px; }
     .ide-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; margin-bottom: 6px; }
     .ide-btn {
-      padding: 5px 6px; border-radius: 4px; cursor: pointer; text-align: center;
+      padding: 5px 6px; border-radius: 8px; cursor: pointer; text-align: center;
       font: 600 10px/1.2 var(--mono); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-      background: rgba(9, 28, 32, 0.9); border: 1px solid var(--line);
+      background: var(--surface); border: 1px solid var(--line);
       transition: border-color 120ms, color 120ms, background 120ms, box-shadow 120ms;
     }
-    .ide-btn:hover, .ide-btn.hover { border-color: var(--accent); color: var(--accent); background: rgba(14, 52, 50, 0.95); }
-    .ide-btn.live-on { border-color: #38bdf8; background: rgba(12, 74, 110, 0.72); color: #e0f2fe; box-shadow: 0 0 10px rgba(56, 189, 248, 0.35); }
-    .hud-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; padding-top: 5px; border-top: 1px solid rgba(45, 212, 191, 0.14); }
+    .ide-btn:hover, .ide-btn.hover { border-color: var(--accent); color: var(--ink); background: var(--surface-hover); }
+    .ide-btn.live-on { border-color: var(--accent-lo); background: rgba(56, 189, 248, 0.22); color: var(--accent-lo); box-shadow: 0 0 10px rgba(56, 189, 248, 0.35); }
+    .hud-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; padding-top: 5px; border-top: 1px solid var(--line); }
     .gear-btn {
-      appearance: none; cursor: pointer; width: 26px; height: 24px; border-radius: 5px; flex: none;
+      appearance: none; cursor: pointer; width: 26px; height: 24px; border-radius: 7px; flex: none;
       display: grid; place-items: center; font-size: 13px;
-      border: 1px solid rgba(120, 255, 226, 0.3); background: rgba(9, 34, 38, 0.92); color: var(--accent);
+      border: 1px solid var(--line); background: var(--surface); color: var(--accent);
       transition: border-color 140ms, background 140ms, transform 160ms;
     }
-    .gear-btn:hover, .gear-btn.hover { border-color: var(--accent); background: rgba(20, 74, 70, 0.95); transform: rotate(22deg); }
+    .gear-btn:hover, .gear-btn.hover { border-color: var(--accent); background: var(--surface-hover); transform: rotate(22deg); }
     .viz-btn {
-      padding: 6px 4px; border-radius: 4px; cursor: pointer; text-align: center;
+      padding: 6px 4px; border-radius: 8px; cursor: pointer; text-align: center;
       font: 600 10.5px/1.2 var(--mono); color: var(--ink-2);
-      background: rgba(5, 18, 20, 0.78); border: 1px solid var(--line);
+      background: var(--surface); border: 1px solid var(--line);
       transition: border-color 120ms, color 120ms, background 120ms;
     }
-    .viz-btn:hover, .viz-btn.hover { border-color: var(--accent); color: var(--accent); background: rgba(14, 92, 96, 0.35); }
+    .viz-btn:hover, .viz-btn.hover { border-color: var(--accent); color: var(--ink); background: var(--surface-hover); }
     .wf-foot { display: flex; justify-content: space-between; font-size: 10px; color: var(--ink-3); }
     /* Collapsible parts of the HUD card: In the background (agents) at the top, the shortcuts at the bottom. */
     .hud-sec { margin: 6px 0 2px; }
     .sec-trigger {
       appearance: none; cursor: pointer; width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 6px;
-      padding: 5px 8px; border-radius: 5px; font: 700 10px/1.1 var(--mono); letter-spacing: 0.08em; text-transform: uppercase;
-      color: var(--ink-2); background: rgba(4, 18, 20, 0.55); border: 1px solid rgba(45, 212, 191, 0.18);
+      padding: 5px 8px; border-radius: 8px; font: 700 10px/1.1 var(--mono); letter-spacing: 0.08em; text-transform: uppercase;
+      color: var(--ink-2); background: var(--panel-deep); border: 1px solid var(--line);
     }
-    .sec-trigger:hover, .sec-trigger.hover { border-color: var(--accent); color: var(--accent); }
+    .sec-trigger:hover, .sec-trigger.hover { border-color: var(--accent); color: var(--ink); }
     .hud-sec:not(.open) > .sec-body { display: none; }
     .sec-arrow { font-size: 12px; line-height: 1; color: var(--accent); }
     .sc-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; font: 700 10px/1.2 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
-    .sc-close { appearance: none; cursor: pointer; width: 22px; height: 22px; border-radius: 5px; font: 700 12px/1 var(--mono); color: var(--ink); background: rgba(14, 92, 96, 0.35); border: 1px solid var(--line-hi); }
+    .sc-close { appearance: none; cursor: pointer; width: 22px; height: 22px; border-radius: 6px; font: 700 12px/1 var(--mono); color: var(--ink); background: var(--surface); border: 1px solid var(--line-hi); }
     .sc-close:hover, .sc-close.hover { border-color: var(--accent); color: var(--accent); }
     /* The shortcuts open as their own small window on a free spot of the desktop (around the icons, like the HUD). */
     #sc-drawer {
       position: fixed; left: 0; top: 0; width: 290px; z-index: 30; display: flex; flex-direction: column;
-      padding: 8px 12px; border-radius: 8px; background: rgba(5, 18, 20, 0.96); border: 1px solid var(--accent);
-      box-shadow: 0 16px 38px rgba(0, 0, 0, 0.65); backdrop-filter: blur(10px);
+      padding: 8px 12px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line-hi);
+      box-shadow: 0 16px 38px rgba(0, 0, 0, 0.45); backdrop-filter: blur(10px);
     }
     #sc-drawer:not(.open), #md-drawer:not(.open) { display: none; }
     /* The model picker: the same kind of small window, only the models (the current one marked). */
     #md-drawer { position: fixed; left: 0; top: 0; width: 290px; z-index: 30; display: flex; flex-direction: column; max-height: 60vh;
-      padding: 8px 12px; border-radius: 8px; background: rgba(5, 18, 20, 0.96); border: 1px solid #e879f9;
-      box-shadow: 0 16px 38px rgba(0, 0, 0, 0.65); backdrop-filter: blur(10px); }
+      padding: 8px 12px; border-radius: 10px; background: var(--panel); border: 1px solid #e879f9;
+      box-shadow: 0 16px 38px rgba(0, 0, 0, 0.45); backdrop-filter: blur(10px); }
     #md-list { overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
     .md-group { padding: 5px 2px 2px; font: 700 9.5px/1.2 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-3); }
-    .md-opt { appearance: none; cursor: pointer; text-align: left; padding: 5px 8px; border-radius: 4px; font: 500 11px/1.25 var(--mono);
-      color: var(--ink); background: rgba(7, 26, 28, 0.65); border: 1px solid transparent; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .md-opt:hover, .md-opt.hover { border-color: #e879f9; color: #f5d0fe; }
+    .md-opt { appearance: none; cursor: pointer; text-align: left; padding: 5px 8px; border-radius: 6px; font: 500 11px/1.25 var(--mono);
+      color: var(--ink); background: var(--surface); border: 1px solid transparent; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .md-opt:hover, .md-opt.hover { border-color: #e879f9; color: var(--ink); }
     .md-opt.cur { color: #e879f9; border-color: rgba(232, 121, 249, 0.45); }
     /* Without the live background the window is only the HUD: it pops up over the card instead. */
     body.hud-only #sc-drawer, body.hud-only #md-drawer { left: 8px !important; top: 8px !important; width: calc(100% - 16px) !important; }
-    .hud-act { display: flex; flex-direction: column; gap: 3px; margin: 3px 0 0; max-height: 170px; overflow: hidden; padding: 6px 8px; border: 1px solid rgba(45, 212, 191, 0.18); border-radius: 6px; background: rgba(4, 18, 20, 0.55); }
+    .hud-act { display: flex; flex-direction: column; gap: 3px; margin: 3px 0 0; max-height: 170px; overflow: hidden; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-deep); }
     .act-row { display: flex; align-items: center; gap: 6px; font-size: 10.5px; color: var(--ink-2); min-width: 0; }
     .act-row .act-txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .act-row .act-tag { flex: none; max-width: 42%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 9px; color: var(--ink-3); }
@@ -178,10 +240,10 @@
     body.hud-only { background: var(--bg); }
     body.hud-only #neural-bg { display: none; }
     body.hud-only #jarvis-hud { left: 0 !important; top: 0 !important; width: 100%; min-height: 100%; border-radius: 0; box-shadow: none; transition: none; }
-    .sc-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 0; border-top: 1px dashed rgba(45, 212, 191, 0.14); font-size: 10.5px; }
+    .sc-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 0; border-top: 1px dashed var(--line); font-size: 10.5px; }
     .sc-row:first-of-type { border-top: 0; padding-top: 0; }
     .sc-desc { color: var(--ink-2); }
-    .sc-key { font: 700 10px/1.1 var(--mono); color: var(--accent); background: rgba(14, 92, 96, 0.35); border: 1px solid var(--line-hi); border-radius: 4px; padding: 2px 6px; white-space: nowrap; }
+    .sc-key { font: 700 10px/1.1 var(--mono); color: var(--accent); background: var(--surface); border: 1px solid var(--line-hi); border-radius: 4px; padding: 2px 6px; white-space: nowrap; }
 
     /* Matrix/Computer-Stil Schreibmaschinen-Ticker auf freiem Desktop-Platz */
     #matrix-ticker {
@@ -248,8 +310,13 @@
           <button id="hud-model" type="button" class="dot-btn magenta hot-target" data-wf="__md_toggle__" aria-controls="md-drawer" title="KI-Modell wechseln" aria-label="KI-Modell wechseln">◆</button>
           <div id="md-drawer" role="region" aria-label="KI-Modelle"><div class="sc-head"><span id="md-head-t">KI-Modell</span><button id="md-close" class="sc-close hot-target" type="button" data-wf="__md_toggle__" aria-label="Schließen">✕</button></div><div id="md-list"></div></div>
         </div>
+        <button id="hud-collapse-btn" class="collapse-btn hot-target" type="button" data-wf="__hud_toggle__" aria-expanded="true" aria-controls="hud-body" title="HUD einklappen" aria-label="HUD einklappen">
+          <svg viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 7.5L6 4l3.5 3.5"/></svg>
+        </button>
       </div>
     </div>
+
+    <div id="hud-body" class="hud-body">
 
     <div class="status-row">
       <span id="agent-text">Bereit · 0 Icon-Konflikte</span>
@@ -261,10 +328,11 @@
       <div id="hud-activity" class="hud-act sec-body" aria-live="polite"></div>
     </div>
 
-    <div class="quick-row" aria-label="Schnellstart Chat, Mikrofon, Sehen und Live">
+    <div class="quick-row" aria-label="Schnellstart Chat, Mikrofon, Sehen, Classic und Live">
       <button id="btn-hud-chat" class="quick-btn hot-target" type="button" data-wf="open_chat" title="Chatfenster öffnen (Strg+Umschalt)">💬 Chat</button>
       <button id="btn-hud-mic" class="quick-btn hot-target" type="button" data-wf="toggle_mic" title="Mikrofon starten/stoppen (Strg+Alt)">🎙 Mikro</button>
       <button id="btn-hud-snap" class="quick-btn hot-target" type="button" data-wf="snap_area" title="Bildschirmbereich zeigen &amp; fragen">👁 Sehen</button>
+      <button id="btn-hud-classic" class="quick-btn hot-target" type="button" data-wf="toggle_mic" title="Classic-Modus: Lokal + Piper sprechen">● Classic</button>
       <button id="btn-hud-live" class="quick-btn hot-target" type="button" data-wf="toggle_live" title="Gemini Live Sprachgespräch">● Live</button>
     </div>
 
@@ -301,6 +369,7 @@
         <button class="gear-btn hot-target" type="button" data-wf="open_settings" title="Einstellungen öffnen" aria-label="Einstellungen öffnen">⚙</button>
       </span>
     </div>
+    </div>
   </aside>
 
   <script src="./wallpaper-layout.js"></script>
@@ -317,6 +386,7 @@
       const agentText = document.getElementById('agent-text');
       const agentCode = document.getElementById('agent-code');
       const micBtn = document.getElementById('btn-hud-mic');
+      const classicBtn = document.getElementById('btn-hud-classic');
       const liveBtn = document.getElementById('btn-hud-live');
       const agBtn = document.getElementById('btn-hud-ag');
       const ccBtn = document.getElementById('btn-hud-cc');
@@ -345,15 +415,28 @@
       };
 
       let lastPos = null, latestIcons = [], latestWorkArea = null, menuOpen = false, scOpen = false, actOpen = localStorage.getItem('jarvis.hud.act') !== '0';
-      let hudPhase = 'idle', hudDetail = '', activeModel = 'Gemini 2.5 Flash', liveOpen = false, micBusy = false;
-      let hudOnly = false, uiLang = null, latestActivity = [];
+      const wallInit = window.__JARVIS_WALLPAPER_INIT || {};
+      const wallParams = new URLSearchParams(location.search);
+      let hudOnly = wallParams.get('hudOnly') === '1' || wallInit.hudOnly === true;
+      let hudCollapsed = wallParams.get('collapsed') === '1' || wallInit.collapsed === true || localStorage.getItem('jarvis.hud.collapsed') === '1';
+      let hudPhase = 'idle', hudDetail = '', activeModel = '', liveOpen = false, micBusy = false, assistantName = 'J.A.R.V.I.S.';
+      let uiLang = null, latestActivity = [];
+      if (hudOnly) document.body.classList.add('hud-only');
       let tickerData = null, tickerPos = null, tickerTypedId = '', tickerTimer = null, celebStart = 0, celebTeam = 'bayern';
       const tickerEl = document.getElementById('matrix-ticker'), mtTag = document.getElementById('mt-tag'), mtTime = document.getElementById('mt-time'), mtText = document.getElementById('mt-text');
       const goalStage = document.getElementById('goal-stage'), goalBadge = document.getElementById('goal-badge'), goalWord = document.getElementById('goal-word'), goalSub = document.getElementById('goal-sub');
       const actEl = document.getElementById('hud-activity');
       const actBox = document.getElementById('hud-act-box'), actTrigger = document.getElementById('act-trigger');
+      const collapseBtn = document.getElementById('hud-collapse-btn');
       const lang = () => uiLang || window.JarvisI18n?.getLang?.() || 'de';
       const L = (de, en) => (lang() === 'en' ? en : de);
+      function syncCollapseLabel() {
+        if (!collapseBtn) return;
+        const lbl = hudCollapsed ? L('HUD ausklappen', 'Expand HUD') : L('HUD einklappen', 'Collapse HUD');
+        collapseBtn.title = lbl;
+        collapseBtn.setAttribute('aria-label', lbl);
+        collapseBtn.setAttribute('aria-expanded', String(!hudCollapsed));
+      }
       const esc = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
       const BUS_WORDS = { 'task.dispatched': ['Gestartet', 'Started'], 'task.finished': ['Fertig', 'Finished'], 'task.handoff': ['Übergabe', 'Handoff'] };
       // What Jarvis does in the background: the tool running now, background agents, board events, the last things done.
@@ -369,6 +452,7 @@
         const busyN = (Array.isArray(list) ? list : []).filter((a) => a.state === 'working' || a.state === 'waiting').length;
         if (actTrigger) actTrigger.innerHTML = `<span>🤖 ${esc(L('Im Hintergrund', 'In the background'))}${busyN ? ` · ${busyN}` : ''}</span><span class="sec-arrow">${actOpen ? '▲' : '▼'}</span>`;
         if (scTrigger) { scTrigger.title = L('Tastenkürzel', 'Shortcuts'); scTrigger.setAttribute('aria-label', scTrigger.title); }
+        syncCollapseLabel();
         const scHead = document.getElementById('sc-head-t'); if (scHead) scHead.textContent = L('Tastenkürzel', 'Shortcuts');
         actEl.innerHTML = `${rows || `<div class="act-row"><span class="act-dot"></span><span class="act-txt">${L('Gerade läuft nichts', 'Nothing running right now')}</span></div>`}`;
       }
@@ -393,8 +477,9 @@
       setInterval(updateClock, 15000);
 
       function hotTargets() {
-        const fixed = [...document.querySelectorAll('.hot-target')];
-        return [...(menuOpen ? document.querySelectorAll('.wf-opt') : []), ...(mdOpen ? document.querySelectorAll('.md-opt') : []), ...fixed];
+        const visible = (b) => { const r = b.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+        const fixed = [...document.querySelectorAll('.hot-target')].filter(visible);
+        return [...(menuOpen ? [...document.querySelectorAll('.wf-opt')].filter(visible) : []), ...(mdOpen ? [...document.querySelectorAll('.md-opt')].filter(visible) : []), ...fixed];
       }
 
       function reportButtons() {
@@ -423,7 +508,7 @@
       function renderShortcuts(list) {
         if (!scList) return;
         const items = Array.isArray(list) && list.length ? list : latestShortcuts;
-        scList.innerHTML = items.map((s) => `<div class="sc-row"><span class="sc-desc">${B ? B.esc(s.desc) : s.desc}</span><span class="sc-key">${B ? B.esc(s.key) : s.key}</span></div>`).join('');
+        scList.innerHTML = items.map((s) => `<div class="sc-row"><span class="sc-desc">${esc(s.desc)}</span><span class="sc-key">${esc(s.key)}</span></div>`).join('');
       }
 
       // The model picker: the signed-in providers' models, grouped; a pick is a `model:provider:id` workflow.
@@ -439,6 +524,7 @@
       }
       function setMdOpen(on) {
         mdOpen = !!on;
+        if (mdOpen && hudOnly && hudCollapsed) setHudCollapsed(false);
         if (mdOpen && scOpen) setScOpen(false);
         mdBox?.classList.toggle('open', mdOpen);
         mdDrawer?.classList.toggle('open', mdOpen);
@@ -448,13 +534,16 @@
 
       function setMenuOpen(on) {
         menuOpen = !!on;
+        if (menuOpen && hudOnly && hudCollapsed) setHudCollapsed(false);
         drop.classList.toggle('open', menuOpen);
-        drop.classList.toggle('up', (lastPos?.y ?? 0) > window.innerHeight * 0.45);
+        const dropTop = drop?.getBoundingClientRect?.().top || 0;
+        drop.classList.toggle('up', hudOnly ? dropTop > window.innerHeight * 0.42 : (lastPos?.y ?? 0) > window.innerHeight * 0.45);
         setTimeout(reportButtons, 30);
       }
 
       function setScOpen(on) {
         scOpen = !!on;
+        if (scOpen && hudOnly && hudCollapsed) setHudCollapsed(false);
         if (scOpen && mdOpen) setMdOpen(false);
         scBox?.classList.toggle('open', scOpen);
         scDrawer?.classList.toggle('open', scOpen);
@@ -486,16 +575,26 @@
         renderActivity(latestActivity);
         relayout();
       }
+      function setHudCollapsed(on) {
+        hudCollapsed = !!on;
+        localStorage.setItem('jarvis.hud.collapsed', hudCollapsed ? '1' : '0');
+        hud.classList.toggle('collapsed', hudCollapsed);
+        if (hudCollapsed) { setMenuOpen(false); if (scOpen) setScOpen(false); if (mdOpen) setMdOpen(false); }
+        syncCollapseLabel();
+        if (invoke) invoke('set_wallpaper_collapsed', { collapsed: hudCollapsed }).catch(() => {});
+        relayout();
+      }
 
       window.__wallpaperToggleMenu = () => setMenuOpen(!menuOpen);
       window.__wallpaperCloseMenu = () => { setMenuOpen(false); if (scOpen) setScOpen(false); if (mdOpen) setMdOpen(false); };
       window.__wallpaperToggleShortcuts = () => setScOpen(!scOpen);
       window.__wallpaperToggleModels = () => setMdOpen(!mdOpen);
       window.__wallpaperToggleActivity = () => setActOpen(!actOpen);
+      window.__wallpaperToggleHud = () => setHudCollapsed(!hudCollapsed);
 
       function relayout() {
         const work = latestWorkArea || { x: 0, y: 0, w: window.innerWidth, h: window.innerHeight };
-        const hudSize = { w: hud.offsetWidth || 356, h: hud.offsetHeight || 295 };
+        const hudSize = { w: hud.offsetWidth || 356, h: hud.offsetHeight || (hudCollapsed ? 52 : 295) };
         const slot = hudOnly ? { x: 0, y: 0, hits: 0 } : window.JarvisWallpaperLayout.placeHudInFreeZone(latestIcons, work, hudSize, lastPos);
         lastPos = slot;
         hud.style.left = `${slot.x}px`;
@@ -515,7 +614,8 @@
         }
         if (scOpen) placeShortcuts();
         if (mdOpen) placeDrawer(mdDrawer, modelEl);
-        drop.classList.toggle('up', slot.y > window.innerHeight * 0.45);
+        const dropTop = drop?.getBoundingClientRect?.().top || 0;
+        drop.classList.toggle('up', hudOnly ? dropTop > window.innerHeight * 0.42 : slot.y > window.innerHeight * 0.45);
         const pm = PHASE_META[hudPhase] || PHASE_META.idle;
         orb.className = `orb${hudPhase === 'idle' ? '' : ` ${hudPhase}`}`;
         const phaseWord = L(pm.text, pm.en);
@@ -529,7 +629,7 @@
         micBtn.textContent = micBusy ? L('🎙 Hört zu', '🎙 Listening') : L('🎙 Mikro', '🎙 Mic');
         liveBtn.classList.toggle('live-on', !!liveOpen);
         liveBtn.textContent = liveOpen ? L('● Live aktiv', '● Live on') : '● Live';
-        setTimeout(reportButtons, 240);
+        setTimeout(reportButtons, 410);
       }
 
       function renderTicker(tk) {
@@ -569,6 +669,9 @@
       }
 
       window.__wallpaperState = (msg = {}) => {
+        if (typeof msg.uiStyle === 'string') document.documentElement.dataset.uiStyle = msg.uiStyle;
+        if (typeof msg.unibodyModel === 'string') document.documentElement.dataset.unibodyModel = msg.unibodyModel;
+        if (typeof msg.unibodyFinish === 'string') document.documentElement.dataset.unibodyFinish = msg.unibodyFinish;
         if (typeof msg.hudOnly === 'boolean' && msg.hudOnly !== hudOnly) {
           hudOnly = msg.hudOnly;
           document.body.classList.toggle('hud-only', hudOnly);
@@ -582,9 +685,19 @@
         if (Array.isArray(msg.activity)) { latestActivity = msg.activity; renderActivity(latestActivity); }
         if (Array.isArray(msg.icons)) latestIcons = msg.icons;
         if (msg.workArea) latestWorkArea = msg.workArea;
-        if (msg.name) nameEl.textContent = `${String(msg.name).toUpperCase()} LIVE`;
-        if (typeof msg.modelName === 'string' && msg.modelName.trim()) activeModel = msg.modelName.trim();
+        if (msg.name) {
+          assistantName = String(msg.name);
+          nameEl.textContent = `${assistantName.toUpperCase()} LIVE`;
+          hud?.setAttribute('aria-label', `${assistantName} Desktop Live-HUD`);
+        } else if (msg.unibodyModel) {
+          assistantName = msg.unibodyModel === 'head' ? 'J.A.R.V.I.S.' : 'Marvin';
+          nameEl.textContent = `${assistantName.toUpperCase()} LIVE`;
+          hud?.setAttribute('aria-label', `${assistantName} Desktop Live-HUD`);
+        }
+        if (typeof msg.modelName === 'string') activeModel = msg.modelName.trim();
         if (typeof msg.liveOpen === 'boolean') liveOpen = msg.liveOpen;
+        if (classicBtn) classicBtn.classList.toggle('on', (msg.voiceMode || 'classic') !== 'live');
+        if (liveBtn) liveBtn.classList.toggle('live-on', !!liveOpen);
         if (Array.isArray(msg.models)) { latestModels = msg.models; if (mdOpen) renderModels(); }
         if (typeof msg.modelId === 'string') { modelId = msg.modelId; if (mdOpen) renderModels(); }
         if (typeof msg.micBusy === 'boolean') micBusy = msg.micBusy;
@@ -634,6 +747,7 @@
         e.stopPropagation();
         if (btn === trigger) return setMenuOpen(!menuOpen);
         if (btn.dataset.wf === '__md_toggle__') return setMdOpen(!mdOpen);
+        if (btn.dataset.wf === '__hud_toggle__') return setHudCollapsed(!hudCollapsed);
         setMenuOpen(false);
         if (invoke) invoke('sidecar_send', { msg: { type: 'workflow_run', id: btn.dataset.wf, via: 'wallpaper' } }).catch(() => {});
       });
@@ -641,6 +755,10 @@
       document.getElementById('sc-close')?.addEventListener('click', (e) => { e.stopPropagation(); setScOpen(false); });
       scBox?.classList.toggle('open', scOpen);
       actBox?.classList.toggle('open', actOpen);
+      hud.classList.toggle('collapsed', hudCollapsed);
+      syncCollapseLabel();
+      if (hudCollapsed && invoke) invoke('set_wallpaper_collapsed', { collapsed: true }).catch(() => {});
+      if (invoke) invoke('wallpaper_ready').catch(() => {});
       renderShortcuts(latestShortcuts);
       renderActivity(latestActivity);
 
@@ -774,11 +892,13 @@
           ctx.font = '700 11px "Martian Mono", monospace';
           ctx.fillStyle = pm.color;
           ctx.globalAlpha = (hudPhase === 'idle' ? 0.62 : 0.98) * (1 - celebEnv);
-          ctx.fillText(`JARVIS KERN · ${pm.label}`, cx, cy - 2);
+          const coreBrand = String(assistantName || 'J.A.R.V.I.S.').toUpperCase();
+          ctx.fillText(`${coreBrand} KERN · ${pm.label}`, cx, cy - 2);
           ctx.font = '500 9.5px "Martian Mono", monospace';
-          ctx.fillStyle = '#b4d8d1';
+          ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--ink-2').trim() || '#b4d8d1';
           ctx.globalAlpha = 0.78 * (1 - celebEnv);
-          ctx.fillText(hudDetail ? `${activeModel} · ${hudDetail}` : activeModel, cx, cy + 14);
+          const modelLabel = activeModel || `${coreBrand} KI`;
+          ctx.fillText(hudDetail ? `${modelLabel} · ${hudDetail}` : modelLabel, cx, cy + 14);
           ctx.restore();
         }
 
@@ -851,6 +971,7 @@
 
         requestAnimationFrame(draw);
       }
+      relayout();
       resize();
       draw();
     })();

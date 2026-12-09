@@ -82,7 +82,7 @@ fn main() {
 
 #[cfg(windows)]
 fn windows_main(cmd: &str, args: &[String]) -> ! {
-    use logic::{app_matches, whole_match};
+    use logic::{app_matches, hands_off, kind_word, role_word, whole_match};
     use win::{no_window, resolve, win_info, windows};
     use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
     use windows::Win32::UI::HiDpi::{SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2};
@@ -235,6 +235,39 @@ fn windows_main(cmd: &str, args: &[String]) -> ! {
         "act" => {
             let Some(plan) = arg(1) else { fail("bad plan") };
             act::act(plan)
+        }
+        "focused" => {
+            let f = uia::focused_info();
+            let f_pid = f.as_ref().map(|x| x.pid).filter(|&p| p != 0);
+            let all = windows();
+            let w = f_pid.and_then(|p| all.iter().find(|x| x.pid == p).cloned()).or_else(|| resolve("front"));
+            let Some(w) = w else { fail("No active window found. Click a chat or text field first.") };
+            if let Some(name) = hands_off(&w.exe) {
+                fail(&format!("Blocked for safety: I never capture or type into {name}."));
+            }
+            if f.as_ref().is_some_and(|x| x.password) {
+                fail("Blocked for safety: Password fields are never captured in input mode.");
+            }
+            if win::elevated_above_me(w.pid) {
+                fail(&format!("Blocked for safety: {} runs as administrator.", w.app));
+            }
+            let role = f.as_ref().and_then(|x| role_word(x.ct, x.editable, x.password).or(Some(kind_word(x.ct)))).unwrap_or("element");
+            let field = f.as_ref().map(|x| x.name.as_str()).unwrap_or("").trim().to_string();
+            let bounds = f.as_ref().and_then(|x| x.bounds).map(|r| json!(r.tenths()));
+            out(json!({
+                "ok": true,
+                "window": win_info(&w),
+                "exe": w.exe,
+                "pid": w.pid,
+                "role": role,
+                "field": field,
+                "editable": f.as_ref().is_some_and(|x| x.editable),
+                "bounds": bounds,
+            }))
+        }
+        "type-focused" => {
+            let Some(plan) = arg(1) else { fail("bad plan") };
+            act::type_focused(plan)
         }
         "desktop-icons" => {
             let work_area = win::primary_work_area();

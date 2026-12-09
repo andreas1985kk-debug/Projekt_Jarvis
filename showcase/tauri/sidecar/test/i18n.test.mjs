@@ -28,13 +28,17 @@ function mount(relHtml) {
   assert.ok(sel, 'Onboarding has language selector');
   assert.deepEqual([...sel.querySelectorAll('option')].map((o) => o.value), ['de', 'en', 'ru']);
   assert.equal(api.getLang(), 'de');
-  assert.equal(doc.querySelector('#step-welcome h2').textContent, 'Mein Aussehen');
+  assert.equal(doc.querySelector('#look-h').textContent, 'Mein Aussehen');
+  assert.equal(doc.querySelector('#edition-h').textContent, 'Desktop-Edition');
   assert.equal(doc.querySelector('#step-secondbrain h1').textContent, 'Dein Second Brain (Wissens-Ordner)');
   api.setLang('ru');
-  assert.equal(doc.querySelector('#step-welcome h2').textContent, 'Мой облик');
+  assert.equal(doc.querySelector('#look-h').textContent, 'Мой облик');
+  assert.equal(doc.querySelector('#edition-h').textContent, 'Версия для ПК');
+  assert.equal(doc.querySelector('#step-integrations .note').textContent, 'Дополнительные интеграции можно изменить в любой момент в панели Jarvis: Навыки → Коннекторы.');
   assert.equal(doc.querySelector('#step-secondbrain h1').textContent, 'Ваш Второй мозг');
   api.setLang('en');
-  assert.equal(doc.querySelector('#step-welcome h2').textContent, 'My look');
+  assert.equal(doc.querySelector('#look-h').textContent, 'My look');
+  assert.equal(doc.querySelector('#step-integrations .note').textContent, 'Optional integrations can be changed any time in the Jarvis panel under Abilities → Connectors.');
   assert.equal(doc.querySelector('#step-secondbrain h1').textContent, 'Your second brain');
 }
 
@@ -93,6 +97,20 @@ function mount(relHtml) {
   api.setLang('en');
   assert.equal(q.textContent.replace(/\s+/g, ' ').trim(), 'Getting to know you');
   assert.equal(nextBtn.textContent, 'Send');
+}
+
+{ // 6. Row tooltips (data-tip) translate too: Forget / Drop on the Memory page
+  const { doc, api } = mount('../../../panel/index.html');
+  const box = doc.getElementById('pane-memory');
+  box.innerHTML = '<button data-tip="Forget" data-name="Forget" aria-label="Forget: a fact"></button><button data-tip="Drop" aria-label="Forget all 3 things I remember"></button>';
+  api.applyAll('de');
+  assert.equal(box.querySelector('button').dataset.tip, 'Vergessen');
+  assert.equal(box.querySelectorAll('button')[1].dataset.tip, 'Verwerfen');
+  assert.equal(box.querySelectorAll('button')[1].getAttribute('aria-label'), 'Alle 3 Dinge vergessen, die ich mir merke');
+  api.setLang('ru');
+  assert.equal(box.querySelector('button').dataset.tip, 'Забыть');
+  api.setLang('en');
+  assert.equal(box.querySelector('button').dataset.tip, 'Forget');
 }
 
 console.log('i18n tests: passed');

@@ -5,7 +5,7 @@
 // (<agents>/skills/<name>/SKILL.md) show beside the user's own (skills.mjs), raw is read-only (safety.mjs), and its
 // rules (root's AGENTS.md, or CLAUDE.md) ride in the system prompt, capped so small local models still fit.
 // Jarvis' own data stays in ~/Jarvis.
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 
@@ -235,6 +235,20 @@ export function createBrain(locations, home) {
   return { ok: true, locations: l, made, kept };
 }
 
+// ---------- moving to another folder ----------
+/** Copies what's in the old second brain's root into the new one, for when the user moves it: files already in the
+ *  new folder stay, the old folder is left as it is. Both have to be in the home folder, neither inside the other.
+ *  → { ok: true } or { ok: false, why }. */
+export function copyBrain(from, to, home) {
+  const a = checkSecondBrain(from, home), b = checkLocation(to, home);
+  if (!a.ok || !b.ok) return { ok: false, why: 'Beide Ordner müssen in deinem Benutzerordner liegen.' };
+  const rel = path.relative(realOf(a.dir), realOf(b.dir));
+  if (!rel || (!rel.startsWith('..') && !path.isAbsolute(rel))) return { ok: false, why: 'Der neue Ordner liegt im alten Ordner oder umgekehrt. Wähle einen Ordner daneben.' };
+  try { cpSync(a.dir, b.dir, { recursive: true, force: false, errorOnExist: false }); }
+  catch (e) { return { ok: false, why: `Kopieren fehlgeschlagen: ${e.message}` }; }
+  return { ok: true };
+}
+
 // ---------- the setup guide's default ----------
 /** The account's names, { full, user }: os.userInfo() has no full name, so it's id -F on macOS, the passwd GECOS
  *  field (before its first comma) on Linux, and USERNAME on Windows. A command that fails gives ''. */
@@ -332,13 +346,32 @@ export const layoutFound = (layout) => layout.filter((x) => x.label).map((x) => 
 
 /** The system prompt's second-brain part; '' when none is set or the folder is gone. `b`: the locations in use
  *  (resolveBrain), or the root alone. `max` caps the part that varies (the list and the rules) so small local
- *  models still fit. */
-export function secondBrainBlock(b, { max = RULES_MAX } = {}) {
+ *  models still fit. `hidden`: its "local only" places, which a cloud model is not told about. */
+export function secondBrainBlock(b, { max = RULES_MAX, hidden = [], infoFolders = [], privateFolders = [], shareLocalData = true, shareCloudData = true, isLocal = false } = {}) {
+  const activeAllowed = isLocal ? shareLocalData !== false : shareCloudData !== false;
+  if (!activeAllowed) {
+    return `\nSecond brain & personal folders: Datenfreigabe für ${isLocal ? 'lokale KI' : 'normale Cloud-KI'} ist in Einstellungen -> Second Brain deaktiviert. Öffne keine persönlichen Brain-/Info-/Privat-Ordner, bis dies aktiviert wird.`;
+  }
+  const allHidden = [...(hidden || []), ...(isLocal ? [] : (privateFolders || []))];
+  const validDirs = (list) => (Array.isArray(list) ? list : []).filter((d) => { try { return statSync(d).isDirectory(); } catch { return false; } });
+  const extraParts = [];
+  const extraInfo = validDirs(infoFolders);
+  if (extraInfo.length) extraParts.push(`\nInfo-Brain & Projekt-Ordner (für mehr Kontext über den Nutzer & seine Projekte freigegeben — nutze read_file/list_files/search_files):\n${extraInfo.map((d) => `- ${d}`).join('\n')}`);
+  if (isLocal) {
+    const extraPriv = validDirs(privateFolders);
+    if (extraPriv.length) extraParts.push(`\nAdmin-/Privat-Brain (streng lokal — nur für lokale KI freigegeben):\n${extraPriv.map((d) => `- ${d}`).join('\n')}`);
+  }
   const l = asMap(b);
   const dir = l?.root;
-  if (!dir) return '';
-  try { if (!statSync(dir).isDirectory()) return ''; } catch { return ''; }
-  const layout = brainLayout(l), has = (k) => layout.find((x) => x.key === k);
+  if (!dir) return extraParts.join('');
+  try { if (!statSync(dir).isDirectory()) return extraParts.join(''); } catch { return extraParts.join(''); }
+  // "Local only" places (hidden) are left out of what a cloud model is told about; when the root is one, nothing is.
+  const fold = (p) => String(p ?? '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+  const isHid = (p) => allHidden.some((d) => { const o = fold(d), x = fold(p); return x === o || x.startsWith(o + '/'); });
+  if (isHid(dir)) return extraParts.join('');
+  const allLayout = brainLayout(l);
+  const rawVisible = allLayout.some((x) => x.key === 'raw' && !isHid(x.path));
+  const layout = allLayout.filter((x) => !isHid(x.path) && (x.key !== 'sourceMap' || rawVisible)), has = (k) => layout.find((x) => x.key === k);
   // The list, last lines (the files) dropped first if it alone would pass the cap.
   const lines = layout.map((x) => `- ${x.path}${x.dir ? '/' : ''}: ${x.role}`);
   const head = '\nYour second brain (found in it):\n';
@@ -361,7 +394,7 @@ Second brain: ${dir} is the user's second brain, the folder of their notes and m
 Its own rules, from ${rules.file} (the user wrote these for agents working in this folder; follow them where they fit what you can do):
 <second-brain-rules>
 ${text}
-</second-brain-rules>` : ''}`;
+</second-brain-rules>` : ''}${extraParts.join('')}`;
 }
 
 /** Persist a research summary & media files atomically under `_research/<YYYY-MM-DD>-<topic>/` (`T032`). */

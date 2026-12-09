@@ -2,6 +2,7 @@
 import os from 'node:os';
 import path from 'node:path';
 import { GOOGLE_DRIVE_MCP_PRESET } from './mcp.mjs';
+import { BLOCK, checkMcpServer } from './safety.mjs';
 
 const NPX = 'npx';
 const LA = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
@@ -211,6 +212,8 @@ export async function addConnectorFromCatalog({ mcp, presetId, secret, name, url
   const entry = CONNECTOR_CATALOG.find((c) => c.id === presetId);
   const spec = entry ? entry.preset(secret) : { name: String(name || '').trim(), ...(url ? { url: String(url).trim(), transport: 'http' } : { command: String(command || '').trim(), args: Array.isArray(args) ? args : [] }) };
   if (!spec.name) throw new Error('Bitte einen Konnektor-Namen angeben.');
+  const verdict = checkMcpServer(spec);
+  if (verdict.level === BLOCK) throw new Error(`Sicherheitsblock: ${verdict.reason}`);
   if (spec.command && !allowActions()) throw new Error('Lokale MCP-Server benötigen "Dateibearbeitungen & Befehle erlauben". Bitte zuerst aktivieren.');
   if (mcp.has(spec.name)) return mcp.setEnabled(spec.name, true);
   if (typeof mcp.probe === 'function') {

@@ -7,9 +7,27 @@
   const invoke = window.__TAURI__?.core?.invoke;
   if (!invoke) return;
   const send = (msg) => invoke('sidecar_send', { msg }).catch(() => {});
-  const typing = (on) => invoke('set_typing', { on }).catch(() => {});
+  let lastTyping = null;
+  const typing = (on) => { const b = !!on; if (b === lastTyping) return; lastTyping = b; invoke('set_typing', { on: b }).catch(() => {}); };
+  const isUnibody = () => !!Jarvis.unibody?.active?.();
   // Drawings (ink.js) talk to the sidecar (started, waits done, buttons, closed cards) and arm the shell's click watch.
   if (Jarvis.ink) { Jarvis.ink.send = send; Jarvis.ink.invoke = (cmd, args) => invoke(cmd, args).catch(() => {}); }
+  Jarvis.unibody?.bind?.({ send, typing, openExternal: (url) => send({ type: 'open_link', url }) });
+  const forceHot = (h) => { hot = !!h; if (!LINUX) invoke('set_hot', { hot: hot }).catch(() => { hot = null; }); };
+  addEventListener('contextmenu', (e) => { if (e.ctrlKey && isUnibody()) { e.preventDefault(); e.stopPropagation(); } }, true);
+  window.__jarvisMods = (ctrl, shift, lmb) => {
+    Jarvis.unibody?.setMods?.({ ctrl: !!ctrl, shift: !!shift, lmb: !!lmb });
+    if (!lmb) {
+      Jarvis.panelClearDrag?.();
+      Jarvis.inkClearDrag?.();
+      Jarvis.unibody?.clearDrag?.({ lmbOnly: true });
+    }
+  };
+  window.__jarvisCtrlRightClick = (x, y) => {
+    if (!isUnibody()) { forceHot(false); return; }
+    const open = Jarvis.unibody.ctrlRightClick(x, y);
+    forceHot(!!open && !!Jarvis.unibody?.ptrHit?.(x, y));
+  };
   // The agents' corner (agent-home.js): Stop, Allow, file tiles and Open folder go to the sidecar.
   if (Jarvis.agentHome) Jarvis.agentHome.send = send;
   window.__jarvisClick = (x, y) => Jarvis.ink?.click(x, y);
@@ -31,18 +49,26 @@
   // Linux ("x11" or "wayland", set by the shell): clicks are let through by region instead (below).
   const LINUX = !!window.JARVIS_LINUX;
   const setHot = (h) => { if (!LINUX && h !== hot) { hot = h; invoke('set_hot', { hot: h }).catch(() => { hot = null; }); } };
+  const sharedUiHit = (x, y) => !!(Jarvis.homeHit?.(x, y) || Jarvis.panelHit?.(x, y) || Jarvis.askBarHit?.(x, y) || Jarvis.notchHit?.(x, y) || Jarvis.inkHit?.(x, y));
   window.__jarvisPtr = (x, y, t) => {
-    if (!window.Jarvis?.ptr) return;
     cursor = [x, y];
     Jarvis.ink?.ptr(x, y);
     Jarvis.askBar?.ptr(x, y);
-    const h = Jarvis.ptr(x, y, t);
+    Jarvis.unibody?.ptr?.(x, y);
+    const h = (isUnibody() ? sharedUiHit(x, y) : !!window.Jarvis?.ptr?.(x, y, t)) || !!Jarvis.ink?.ptr?.(x, y) || !!Jarvis.unibody?.ptrHit?.(x, y);
     setHot(h && !handsBusy && !Jarvis.game);
   };
   // The shell only sends the cursor when it moves, but what's under a resting cursor can change (an Allow button
   // grows into place there while a reply is spoken): look again a few times a second, or a click on it goes to the
   // app below until the mouse moves. Linux sends its click areas on a timer of its own (below).
-  if (!LINUX) setInterval(() => { if (cursor && window.Jarvis?.ptr) setHot(Jarvis.ptr(cursor[0], cursor[1]) && !handsBusy && !Jarvis.game); }, 120);
+  if (!LINUX) {
+    setInterval(() => {
+      if (!cursor) return;
+      const h = ((isUnibody() ? sharedUiHit(cursor[0], cursor[1]) : !!window.Jarvis?.ptr?.(cursor[0], cursor[1])) || !!Jarvis.ink?.ptr?.(cursor[0], cursor[1]) || !!Jarvis.unibody?.ptrHit?.(cursor[0], cursor[1])) && !handsBusy && !Jarvis.game;
+      setHot(h);
+    }, 120);
+    addEventListener('blur', () => setHot(false));
+  }
   // macOS: a fullscreen game is in front (fullscreen.rs). It holds the cursor, so every click is its own and the
   // Sidekick stops following the cursor (agent.js).
   window.__jarvisGame = (on) => { if (!window.Jarvis) return; Jarvis.game = !!on; if (on) setHot(false); };
@@ -64,9 +90,12 @@
       for (const r of Jarvis.homeRects?.() ?? []) grown(r);
       const capsule = Jarvis.notchTakes?.() ? Jarvis.notchRect?.() : null;
       if (capsule) grown(capsule);
-      // Sampled a little past the canvas: hit areas can reach beyond what's drawn.
-      const box = Jarvis.hitBox();
-      if (box) rects.push(...Jarvis.hitRects(Jarvis.hitTest, [box[0] - 48, box[1] - 48, box[2] + 96, box[3] + 96]));
+      if (isUnibody()) {
+        for (const r of Jarvis.unibody?.rects?.() ?? []) grown(r);
+      } else {
+        const box = Jarvis.hitBox?.();
+        if (box) rects.push(...Jarvis.hitRects(Jarvis.hitTest, [box[0] - 48, box[1] - 48, box[2] + 96, box[3] + 96]));
+      }
       const key = rects.join(','), now = performance.now();
       // Sent when it changes, and again every couple of seconds in case the window's shape was reset under it.
       if (key === sent && now - sentAt < 2000) return;
@@ -113,7 +142,7 @@
   };
   const openAsk = (m) => {
     const a = getAgent();
-    if (!a) return;
+    if (!a && !(m.bar && bar && !m.mask && !m.choices)) return;
     if (ask) finishAsk(null);
     if (m.bar && bar && !m.mask && !m.choices) {
       // What it's saying stays up while you type: only what's sent interrupts it.
@@ -268,6 +297,13 @@
   const PASS = new Set(['draw', 'ink_clear', 'ink_stale', 'start', 'error', 'tool_target', 'tool_image', 'list_items']);
   function onAgent(e) {
     if (e.type === 'start' || e.type === 'error') flushDeferred();
+    const ubEv = e.type === 'tool' && e.anim ? { ...e, label: toolWords(e.anim) } : e;
+    Jarvis.unibody?.onHostEvent?.(ubEv);
+    if (isUnibody() && !['draw', 'ink_clear', 'ink_stale'].includes(e.type)) {
+      if (e.type === 'start') { responding = true; }
+      else if (e.type === 'done' || e.type === 'error') { responding = false; }
+      return;
+    }
     // Notch mode: the words and the end of the turn go to the capsule, never held behind a drawing.
     if (capR() && (e.type === 'text' || e.type === 'done') && !deferred) { agentEvent(e); return; }
     if (deferred && !PASS.has(e.type)) { deferred.push(e); return; }
@@ -280,6 +316,14 @@
     agentEvent(e);
   }
   function flushDeferred() { const q = deferred; deferred = null; for (const e of q ?? []) agentEvent(e); }
+  let themeWait = null, liveThinking = false, replyTextOn = true, unibodyModel = 'marvin', currentLook = 'jarvis';
+  const themeVariant = () => (isUnibody() && unibodyModel === 'marvin' ? 'marvin' : currentLook === 'jarvis' ? 'cosmos' : 'marvin');
+  const beginThinkingMusic = () => {
+    if (themeWait) return;
+    themeWait = setTimeout(() => { themeWait = null; if (responding || liveThinking) Jarvis.sfx?.startTheme?.(themeVariant()); }, 600);
+  };
+  const stopThinkingMusic = () => { clearTimeout(themeWait); themeWait = null; Jarvis.sfx?.stopTheme?.(); };
+
   function agentEvent(e) {
     const a = getAgent();
     if (!a) return;
@@ -292,6 +336,7 @@
         // Nor is it still working in another app, even if that work's end was missed.
         a.hand?.end();
         responding = true;
+        beginThinkingMusic();
         a.working?.(true);
         Jarvis.voiceOut?.warm?.();
         heard = null;
@@ -304,6 +349,7 @@
         else if (!listen?.open && !waveTurn) thought = a.think('', { stream: true });
         break;
       case 'thinking':
+        beginThinkingMusic();
         if (notchOn()) { if (!research && !agentish) N().think(e.text); break; }
         if (speech || listen?.open || research || agentish || (waveTurn && !a.visible)) break;
         if (!thought) thought = a.think('', { stream: true, quiet: true });
@@ -338,6 +384,7 @@
           panel()?.open({ status: jt('Writing it up'), near: near() }).append(so);
           break;
         }
+        if (!replyTextOn) { spoken += e.text; nextMood = null; break; }
         let text = e.text;
         if (!speech) {
           // A fresh bubble never starts with the space that joins a follow-up turn.
@@ -353,6 +400,7 @@
         break;
       }
       case 'tool':
+        beginThinkingMusic();
         if (listen?.open) break;
         // Tools with nothing to show (listing commitments) don't interrupt the bubble.
         if (!e.anim) break;
@@ -410,6 +458,7 @@
         break;
       case 'done':
         responding = false;
+        stopThinkingMusic();
         a.working?.(liveOn);
         if (agentish) { agentish = false; Jarvis.agentHome?.hatchOff(); }
         if (research) panel()?.end(jt(fromWeb ? 'From the web' : 'Answer'));
@@ -422,6 +471,7 @@
       case 'error':
         dropAutoListen();
         responding = false;
+        stopThinkingMusic();
         a.working?.(liveOn);
         if (agentish) { agentish = false; Jarvis.agentHome?.hatchOff(); }
         if (research) panel()?.fail(e.message);
@@ -438,8 +488,11 @@
 
   // ---------- voice (⌃⌥) ----------
   function onVoice(m) {
+    const vState = m.state || (m.type === 'partial' ? 'listening' : m.type === 'final' ? 'processing' : undefined);
+    Jarvis.unibody?.onHostEvent?.({ type: 'voice', state: vState, text: m.text });
     // Windows: the pen trail while the talk keys are held (pen.js).
     if (m.type === 'ink') { Jarvis.pen?.(m); return; }
+    if (isUnibody()) { hearing = m.type === 'state' && m.state === 'listening'; return; }
     const a = getAgent();
     if (!a) return;
     if ((m.type === 'state' && m.state !== 'listening') || m.type === 'final') hearing = false;
@@ -503,6 +556,11 @@
     listen = a.listen({ placeholder: jt(liveHint) });
   };
   function onLive(m) {
+    Jarvis.unibody?.onHostEvent?.({ type: 'live', state: m.state, heard: m.heard });
+    if (m.state) liveOn = m.state !== 'closed';
+    if (m.state === 'thinking') { liveThinking = true; beginThinkingMusic(); }
+    else if (m.state === 'listening' || m.state === 'closed') { liveThinking = false; stopThinkingMusic(); }
+    if (isUnibody()) { getAgent()?.working?.(liveOn || responding); return; }
     const a = getAgent();
     if (m.state) {
       liveOn = m.state !== 'closed';
@@ -524,49 +582,96 @@
   // Moved to the screen the cursor is on: drop the sidekick from its old spot and hold messages until
   // the page has its new size and the cursor's new position, so it appears right beside the cursor.
   let held = null;
+  const seamSpot = (shift) => {
+    if (!shift || (!shift.dx && !shift.dy)) return null;
+    const x = shift.dx < -40 ? 28 : shift.dx > 40 ? innerWidth - 28 : Math.max(28, Math.min(innerWidth - 28, cursor?.[0] ?? innerWidth * 0.5));
+    const y = shift.dy < -40 ? 28 : shift.dy > 40 ? innerHeight - 64 : Math.max(28, Math.min(innerHeight - 64, cursor?.[1] ?? innerHeight * 0.5));
+    return [x, y];
+  };
   const flush = () => {
     if (!held) return;
-    const { q, keepLive } = held; clearTimeout(held.t); held = null;
+    const { q, keepLive, wasVis, shift, meta } = held; clearTimeout(held.t); held = null;
+    if (meta && Number.isFinite(meta.cx) && Number.isFinite(meta.cy)) cursor = [meta.cx, meta.cy];
     dispatchEvent(new Event('resize')); // the screen's scale may differ even when its size doesn't
+    Jarvis.unibody?.onMonitorMove?.(shift?.dx || 0, shift?.dy || 0, false, meta);
     for (const m of q) window.__jarvisHost(m);
-    if (keepLive && liveOn && !notchOn()) {
+    if ((keepLive || wasVis) && !notchOn() && !isUnibody()) {
       const a = getAgent();
-      a?.working?.(true);
-      a?.show?.();
-      if (!responding && !speech && !thought && !ask && !listen) openLiveListen();
+      if (keepLive) a?.working?.(true);
+      a?.show?.({ variant: shift ? 'hop' : undefined, at: seamSpot(shift) });
+      if (keepLive && liveOn && !responding && !speech && !thought && !ask && !listen) openLiveListen();
     }
   };
-  window.__jarvisMoved = () => {
+  window.__jarvisPreMove = () => {
+    const a = getAgent();
+    if (a?.visible) a.hide({ instant: true });
+    Jarvis.panelClearDrag?.();
+    Jarvis.inkClearDrag?.();
+    Jarvis.unibody?.clearDrag?.();
+    Jarvis.unibody?.onMonitorMove?.(0, 0, true);
+    forceHot(false);
+    typing(false);
+  };
+  window.__jarvisMoved = (meta = null) => {
     dropAutoListen();
     const a = getAgent();
-    const keepLive = liveOn || responding;
+    const keepLive = liveOn || responding, wasVis = !!a?.visible;
+    const o = Jarvis.origin ?? { x: 0, y: 0 }, po = Jarvis.prevOrigin ?? o;
+    const shift = { dx: po.x - o.x, dy: po.y - o.y };
+    if (po.x !== o.x || po.y !== o.y) Jarvis.prevOrigin = o;
+    if (meta && Number.isFinite(meta.cx) && Number.isFinite(meta.cy)) cursor = [meta.cx, meta.cy];
     if (ask) finishAsk(null);
     endTalk(); listen?.close(); listen = null;
     if (a?.visible) a.hide({ instant: true });
+    Jarvis.unibody?.onMonitorMove?.(0, 0, true);
     Jarvis.notch?.close();
-    if (held) { held.keepLive = held.keepLive || keepLive; return; }
-    held = { q: [], keepLive, t: setTimeout(flush, 150) };
+    if (held) {
+      held.keepLive = held.keepLive || keepLive;
+      held.wasVis = held.wasVis || wasVis;
+      if (shift.dx || shift.dy) held.shift = shift;
+      if (meta) held.meta = meta;
+      return;
+    }
+    held = { q: [], keepLive, wasVis, shift, meta, t: setTimeout(flush, 45) };
     addEventListener('resize', () => requestAnimationFrame(() => requestAnimationFrame(flush)), { once: true });
   };
 
   window.__jarvisHost = (m) => {
     Jarvis.wake?.(); // the frame loop naps while the sidekick is hidden
-    if (m.kind === 'speech') { Jarvis.voiceOut?.handle(m); return; } // plays on, even while it changes screens
+    if (m.kind === 'speech') {
+      Jarvis.voiceOut?.handle(m);
+      if (m.pcm) Jarvis.sfx?.duckTheme?.(true);
+      return;
+    } // plays on, even while it changes screens
     if (held) { held.q.push(m); return; }
     if (m.kind === 'notch') { if (Jarvis.notch) { Jarvis.notch.enabled = !!m.on; if (m.style) Jarvis.notch.style = m.style; if (!m.on) Jarvis.notch.close(); } return; }
+    if (m.kind === 'ui_style') {
+      if (m.model) unibodyModel = m.model;
+      if (m.look) currentLook = m.look;
+      if ('music' in m) Jarvis.sfx?.setMusic?.(m.music !== false);
+      if ('replyText' in m) replyTextOn = m.replyText !== false;
+      Jarvis.edition?.applyDocumentStyle?.(m.style, m.finish, m.model);
+      Jarvis.ink?.refreshTheme?.();
+      Jarvis.unibody?.setConfig?.(m);
+      if (m.style === 'unibody') getAgent()?.hide?.({ instant: true });
+      return;
+    }
     if (m.kind === 'sound') { if (Jarvis.sfx) Jarvis.sfx.enabled = m.on; return; }
+    if (m.kind === 'music') { Jarvis.sfx?.setMusic?.(m.on !== false); return; }
+    if (m.kind === 'reply_text') { replyTextOn = m.on !== false; Jarvis.unibody?.onHostEvent?.({ type: 'reply_text', on: replyTextOn }); return; }
     if (m.kind === 'size') { for (const t of Jarvis.tiles ?? []) t.creature.setForm?.(m.size); return; }
     if (m.kind === 'look') {
+      currentLook = m.look || currentLook;
       for (const t of Jarvis.tiles ?? []) t.creature.setLook?.(m.look);
       field.setAttribute('aria-label', `Message for ${NAMES[m.look] ?? NAMES.jarvis}`);
       if (Jarvis.notch) { Jarvis.notch.name = NAMES[m.look] ?? NAMES.jarvis; Jarvis.notch.look = m.look; }
       return;
     }
-    if (!getAgent()) return;
+    if (!getAgent() && !isUnibody()) return;
     if (m.kind === 'agents') {
       // A launch flies out of the visible Jarvis (or from the cursor); the hatch, when there is one, wins.
       const a = getAgent();
-      Jarvis.agentHome?.event(m.e, { from: a.visible ? [a.pos.x, a.pos.y] : cursor });
+      Jarvis.agentHome?.event(m.e, { from: a?.visible ? [a.pos.x, a.pos.y] : cursor });
       return;
     }
     if (m.kind === 'hands') {
@@ -581,10 +686,30 @@
       else { handsBusy = !!m.on; if (handsBusy) setHot(false); else hand?.end(); }
       return;
     }
-    if (m.kind === 'greet') { getAgent().act('wave'); return; }
+    if (m.kind === 'greet') { if (Jarvis.unibody?.active?.()) Jarvis.unibody.summon(true); else getAgent().act('wave'); return; }
+    if (m.kind === 'standby') {
+      liveThinking = false;
+      stopThinkingMusic();
+      dropAutoListen();
+      Jarvis.voiceOut?.stop?.();
+      if (hearing) { hearing = false; send({ type: 'listen_cancel' }); }
+      Jarvis.ink?.clear?.({ all: true });
+      if (ask) { ask.id = null; finishAsk(null); }
+      Jarvis.unibody?.standby?.();
+      Jarvis.unibody?.closeAll?.();
+      forceHot(false);
+      for (const t of Jarvis.tiles ?? []) t.agent?.act?.('sleepy');
+      const a = getAgent();
+      if (a) a.act('sleepy');
+      return;
+    }
     if (m.kind === 'intro') { if (capR()) N().say(m.text); else getAgent().intro(m.x, m.text); return; }
     if (m.kind === 'esc') { onEsc(); return; }
     if (m.kind === 'summon') {
+      if (Jarvis.unibody?.active?.()) {
+        Jarvis.unibody.summon(typeof m.show === 'boolean' ? m.show : 'toggle');
+        return;
+      }
       // ⌃⌥S toggles; the menu's Show Sidekick only ever shows.
       const a = getAgent();
       if (m.show || !a.visible) { if (a.show({ summoned: true })) a.act('wave'); }
@@ -595,9 +720,12 @@
       }
       return;
     }
-    if (m.kind === 'say') { if (!ask || ask.bar) { if (capR()) N().say(m.text); else getAgent().say(m.text, { mood: m.mood ?? null }); } } // the field leaves the bubble free
-    else if (m.kind === 'ask') openAsk(m);
-    else if (m.kind === 'cancel_ask') { if (ask?.id === m.id) { ask.id = null; finishAsk(null); } }
+    if (m.kind === 'say') {
+      if (Jarvis.unibody?.active?.()) Jarvis.unibody.onHostEvent({ type: 'say', text: m.text, mood: m.mood });
+      else if (replyTextOn && (!ask || ask.bar)) { if (capR()) N().say(m.text); else getAgent().say(m.text, { mood: m.mood ?? null }); }
+    } // the field leaves the bubble free
+    else if (m.kind === 'ask') { if (isUnibody() && !capR() && !(m.bar && bar && !m.mask && !m.choices)) Jarvis.unibody.onHostEvent({ type: 'ask', msg: m }); else openAsk(m); }
+    else if (m.kind === 'cancel_ask') { if (isUnibody() && !capR()) Jarvis.unibody.onHostEvent({ type: 'cancel_ask', id: m.id }); else if (ask?.id === m.id) { ask.id = null; finishAsk(null); } }
     else if (m.kind === 'agent') onAgent(m.e);
     else if (m.kind === 'voice') onVoice(m);
     else if (m.kind === 'live') onLive(m);
@@ -613,9 +741,18 @@
   // reminders card does while it shows (it goes by itself in a few seconds).
   // A voice turn counts too: on macOS the sidekick steps away while the mic is on and until the answer shows.
   // So does a Live call, open or being made: Esc hangs it up, the same hang-up as a tap of the talk chord.
-  const up = () => !!(liveOn || getAgent()?.visible || Jarvis.notch?.active || ask || Jarvis.panel?.isOpen || Jarvis.ink?.playing || Jarvis.ink?.loose || Jarvis.ink?.reminding || hearing || waveTurn || Jarvis.voiceOut?.playing());
+  const up = () => !!(liveOn || getAgent()?.visible || Jarvis.unibody?.isOpen?.() || Jarvis.notch?.active || ask || Jarvis.panel?.isOpen || Jarvis.ink?.playing || Jarvis.ink?.loose || Jarvis.ink?.reminding || hearing || waveTurn || Jarvis.voiceOut?.playing());
   function onEsc() {
     dropAutoListen();
+    if (isUnibody()) {
+      Jarvis.unibody.closeAll();
+      forceHot(false);
+      if (liveOn) { send({ type: 'live_hangup', via: 'esc' }); return; }
+      if (hearing) { hearing = false; send({ type: 'listen_cancel' }); return; }
+      if (responding || Jarvis.voiceOut?.playing()) { send({ type: 'menu', id: 'stop', via: 'esc' }); Jarvis.voiceOut?.stop(); return; }
+      if (Jarvis.ink?.busy) { Jarvis.ink.clear({ all: true }); send({ type: 'ink_cleared' }); return; }
+      return;
+    }
     const a = getAgent();
     if (!a || !up()) return;
     if (ask) { finishAsk(null); return; }
@@ -637,12 +774,20 @@
 
   // Start hidden in auto mode and tell the brain we're listening. It replies with the sound setting,
   // and a greeting wave unless the setup guide is about to open.
+  let readySent = false;
+  const sendReady = () => { if (!readySent) { readySent = true; send({ type: 'ui_ready' }); } };
   const ready = () => {
     const a = getAgent();
-    if (!a) return setTimeout(ready, 150);
+    if (!a) {
+      if (Jarvis.unibody) {
+        sendReady();
+        if (!JarvisEdition?.hasEdition?.('classic')) return;
+      }
+      return setTimeout(ready, 150);
+    }
     a.setAuto(true);
     a.hide({ instant: true });
-    send({ type: 'ui_ready' });
+    sendReady();
   };
   ready();
 })();

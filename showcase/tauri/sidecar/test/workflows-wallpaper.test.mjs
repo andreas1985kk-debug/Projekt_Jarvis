@@ -87,7 +87,7 @@ assert.match(wpRs, /HWND_BOTTOM/, 'wallpaper.rs uses HWND_BOTTOM instead of HWND
   assert.ok(de.some((i) => i.id === 'panel' && i.label === 'Panel öffnen…'));
   assert.ok(de.some((i) => i.id === 'command_center' && i.label === 'Command Center öffnen…'));
   const sub = de.find((i) => i.id === 'sub:viz3d');
-  assert.ok(sub && sub.items.length === 3, 'tray has 3D submenu');
+  assert.ok(sub && ['wf:viz_connectors', 'wf:viz_brain', 'wf:viz_data'].every((id) => sub.items.some((i) => i.id === id)), 'tray has 3D submenu');
   assert.ok(de.some((i) => i.id === 'livewallpaper' && i.label === 'Desktop Live-Hintergrund' && i.checked === true));
   assert.ok(de.some((i) => i.id === 'quit' && i.label === 'Jarvis beenden'));
   const ru = buildTrayMenu({ lang: 'ru', name: 'JARVIS', busy: true });
@@ -231,6 +231,8 @@ assert.match(wpRs, /HWND_BOTTOM/, 'wallpaper.rs uses HWND_BOTTOM instead of HWND
   assert.ok(hudHtml.includes('data-wf="viz_connectors"') && hudHtml.includes('data-wf="command_center"') && hudHtml.includes('data-wf="viz_brain"'), 'merged Hub & Brain + Kanban + viz_brain dropdown in HUD');
   assert.ok(hudHtml.includes('class="ide-row"') && hudHtml.includes('id="btn-hud-ag"') && hudHtml.includes('data-wf="connect_antigravity"'), 'HUD Antigravity connection button present');
   assert.ok(hudHtml.includes('id="btn-hud-cc"') && hudHtml.includes('data-wf="connect_claude_code"') && hudHtml.includes('msg.ideSession'), 'HUD Claude Code connection button & state sync present');
+  assert.ok(hudHtml.includes('id="hud-collapse-btn"') && hudHtml.includes('data-wf="__hud_toggle__"') && hudHtml.includes('id="hud-body"') && hudHtml.includes('__wallpaperToggleHud') && hudHtml.includes('jarvis.hud.collapsed'), 'Live-HUD card is collapsible with persistent state and button relay');
+  assert.match(wpRs, /__hud_toggle__[\s\S]*__wallpaperToggleHud/, 'wallpaper.rs relays the HUD collapse toggle click');
   assert.ok(hudHtml.indexOf("menuOpen ? document.querySelectorAll('.wf-opt')") < hudHtml.indexOf('...fixed'), 'open dropdown options precede fixed hot-targets in hit testing');
 
   const hostJs = readRel('../../../jarvis/host.js');

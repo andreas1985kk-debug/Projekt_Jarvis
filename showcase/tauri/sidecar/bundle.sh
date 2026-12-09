@@ -51,4 +51,5 @@ for (const name of process.argv.slice(2)) copy(name, process.cwd());
 EOF
 # The recorded beats (beats/make.mjs): the audio and its index, not the script.
 mkdir -p dist/beats && cp beats/index.json beats/*.pcm dist/beats/
+node -e "import('./ui-edition.mjs').then(m => process.stdout.write(m.serializeEditionManifestJs(process.env.JARVIS_UI_EDITION || 'both')))" > dist/edition-manifest.js
 echo '{"type":"module"}' > dist/package.json

@@ -898,10 +898,10 @@
       hush: () => { if (b) close(b); },
       // Act out an emote (wave, hype, upset, remind, motivate). Skipped while a tool is on stage.
       act: (name) => { if (tool) return false; ensureShown(); actUntil = now + (k.presence === 'in' ? 4.2 : 3.3); k.startAct(name); return true; },
-      show: ({ summoned = false, variant } = {}) => {
+      show: ({ summoned = false, variant, at } = {}) => {
         presence.lastActive = now; presence.summoned = summoned;
         if (visible()) { if (summoned) comeToCursor(); return false; }
-        const [x, y] = spot();
+        const [x, y] = Array.isArray(at) ? at : spot();
         return k.appear(variant ?? entrance(), x, y);
       },
       hide: ({ instant = false, variant } = {}) => {

@@ -35,10 +35,26 @@ impl WakeWord {
         self.custom.as_deref()
     }
 
-    /// Sets the name after the greeting; None, "" or Jarvis goes back to Jarvis. Letters only, 4 to 20 of them (the
-    /// rule in sidecar/wakename.mjs); anything else is refused (returns false) and the name stays as it was.
+    /// Sets the name after the greeting; None, "" or Jarvis goes back to Jarvis. Comma-separated lists ("Marvin,Jarvis")
+    /// let multiple assistant personas listen side by side; single names must be 4..=20 letters (`sidecar/wakename.mjs`).
     pub fn set_name(&mut self, raw: Option<&str>) -> bool {
-        let w: String = raw.unwrap_or("").to_lowercase().chars().filter(|c| c.is_alphabetic()).collect();
+        let s = raw.unwrap_or("");
+        if s.contains(',') {
+            let list: Vec<String> = s
+                .split(',')
+                .map(|part| part.to_lowercase().chars().filter(|c| c.is_alphabetic()).collect::<String>())
+                .filter(|w| (4..=20).contains(&w.chars().count()))
+                .collect();
+            if list.is_empty() {
+                return false;
+            }
+            let first = &list[0];
+            let mut cs = first.chars();
+            self.custom = cs.next().map(|f| f.to_uppercase().chain(cs).collect());
+            self.names = list;
+            return true;
+        }
+        let w: String = s.to_lowercase().chars().filter(|c| c.is_alphabetic()).collect();
         if w.is_empty() || DEFAULT_NAMES.contains(&w.as_str()) {
             *self = WakeWord::default();
             return true;
@@ -53,23 +69,28 @@ impl WakeWord {
         true
     }
 
-    /// Whether a heard word (within the allowed edits) is shaped like the name: the same first letter, and at most
-    /// one letter short. The default, Jarvis, follows the same rule as a name of the user's own.
-    fn plausible(&self, heard: &str) -> bool {
-        self.names.first().is_some_and(|n| heard.chars().next() == n.chars().next() && heard.chars().count() + 1 >= n.chars().count())
+    fn allowed_edits_for(target: &str) -> i64 {
+        let n = target.chars().count();
+        if n >= 8 { 2 } else if n >= 6 { 1 } else { 0 }
     }
 
-    /// Edits allowed for the next word (one fewer for two words joined). A short name must be heard exactly ("Nova"
-    /// mustn't take "Nora"); 6 or 7 letters (Jarvis) allow one edit, longer ones two.
-    fn allowed_edits(&self) -> i64 {
-        let n = self.names.first().map_or(0, |n| n.chars().count());
-        if n >= 8 {
-            2
-        } else if n >= 6 {
-            1
-        } else {
-            0
-        }
+    fn plausible_for(heard: &str, target: &str) -> bool {
+        heard.chars().next() == target.chars().next() && heard.chars().count() + 1 >= target.chars().count()
+    }
+
+    fn max_allowed(&self) -> i64 {
+        self.names.iter().map(|n| Self::allowed_edits_for(n)).max().unwrap_or(0)
+    }
+
+    fn matches(&self, heard: &str, max_cap: i64) -> Option<usize> {
+        self.names
+            .iter()
+            .filter_map(|target| {
+                let d = edits(heard, target);
+                let limit = Self::allowed_edits_for(target).min(max_cap);
+                ((d as i64) <= limit && Self::plausible_for(heard, target)).then_some(d)
+            })
+            .min()
     }
 
     /// What was said after the phrase ("" if nothing yet), or None when the phrase isn't there.
@@ -93,17 +114,17 @@ impl WakeWord {
             if !text[w.end..words[i + 1].start].chars().all(|c| c == ' ' || c == ',') {
                 continue;
             }
-            let mut candidates = vec![(words[i + 1].word.clone(), words[i + 1].end, self.allowed_edits())];
+            let mut candidates = vec![(words[i + 1].word.clone(), words[i + 1].end, self.max_allowed())];
             // Split in two ("Jar vis"): joined, it must be a closer match.
             if i + 2 < words.len() {
-                candidates.push((words[i + 1].word.clone() + &words[i + 2].word, words[i + 2].end, self.allowed_edits() - 1));
+                candidates.push((words[i + 1].word.clone() + &words[i + 2].word, words[i + 2].end, self.max_allowed() - 1));
             }
-            for (name, end, allowed) in candidates {
+            for (name, end, cap) in candidates {
                 let d = self.distance(&name);
                 closest = Some(closest.map_or(d, |c| c.min(d)));
-                if (d as i64) <= allowed && self.plausible(&name) && at_start {
+                if let Some(matched) = self.matches(&name, cap).filter(|_| at_start) {
                     let rest = text[end..].trim_start_matches(|c: char| !c.is_alphanumeric());
-                    return Scan { rest: Some(rest.trim().to_string()), distance: Some(d) };
+                    return Scan { rest: Some(rest.trim().to_string()), distance: Some(matched) };
                 }
             }
         }
@@ -251,6 +272,10 @@ mod tests {
         assert_eq!(w.custom(), None);
         check(&w, "Hey Jarvis, open Mail", Some("open Mail"));
         check(&w, "Hey Friday", None);
+        assert!(w.set_name(Some("Marvin,Jarvis")));
+        check(&w, "Hey Marvin, geh in Standby", Some("geh in Standby"));
+        check(&w, "Hey Jarvis, geh in Standby", Some("geh in Standby"));
+        check(&w, "Hey Travis", None);
         assert!(w.set_name(None));
     }
 }

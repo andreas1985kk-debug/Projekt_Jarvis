@@ -2,12 +2,13 @@
 // one quiet master and a low-pass, so nothing is shrill. Silent until the first click or key press.
 (() => {
   const R = window.Jarvis;
-  const KEY = 'jarvis-sound';
+  const KEY = 'jarvis-sound', MUSIC_KEY = 'jarvis-music';
   const NOTE = { C5: 523.25, E5: 659.25, G5: 783.99, A5: 880, C6: 1046.5, E6: 1318.5, G6: 1568 };
   const GAP = { hop: 0.12, stomp: 0.2, bonk: 0.14, pip: 0.08, snore: 1, blip: 0.05, tick: 0.2, key: 0.03, scribble: 0.06, ping: 0.08 };
-  let live = null, enabled = true, unlocked = false;
+  let live = null, enabled = true, musicEnabled = true, unlocked = false, themeCtl = null, lastThemeAt = 0;
   // Before the rename the setting was kept as 'roamie-sound': read it when there's no new one yet.
   try { enabled = (localStorage.getItem(KEY) ?? localStorage.getItem('roamie-sound')) !== 'off'; } catch {}
+  try { musicEnabled = localStorage.getItem(MUSIC_KEY) !== 'off'; } catch {}
   const last = {};
 
   const rig = (ac, dest) => {
@@ -16,6 +17,11 @@
     const out = ac.createGain();
     out.gain.value = 0.22;
     out.connect(lp); lp.connect(dest);
+    const mlp = ac.createBiquadFilter();
+    mlp.type = 'lowpass'; mlp.frequency.value = 2400; mlp.Q.value = 0.5;
+    const music = ac.createGain();
+    music.gain.value = 0.048;
+    music.connect(mlp); mlp.connect(dest);
     const pulse = (duty) => {
       const n = 32, re = new Float32Array(n + 1), im = new Float32Array(n + 1);
       for (let k = 1; k <= n; k++) re[k] = (2 * Math.sin(Math.PI * k * duty)) / (Math.PI * k);
@@ -24,12 +30,12 @@
     const nb = ac.createBuffer(1, ac.sampleRate * 0.5, ac.sampleRate);
     const ch = nb.getChannelData(0);
     for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
-    return { ac, out, p25: pulse(0.25), p12: pulse(0.125), noise: nb };
+    return { ac, out, music, p25: pulse(0.25), p12: pulse(0.125), noise: nb };
   };
 
   // One enveloped voice. f1 glides (or steps, for an 8-bit feel); vib adds a wobble.
-  const tone = (X, t, { wave = 'triangle', f0, f1, dur, vol = 0.4, attack = 0.004, steps = 0, vib = 0, vibRate = 12 }) => {
-    const { ac, out } = X;
+  const tone = (X, t, { wave = 'triangle', f0, f1, dur, vol = 0.4, attack = 0.004, steps = 0, vib = 0, vibRate = 12, dest, track }) => {
+    const { ac } = X, bus = dest || X.out;
     const o = ac.createOscillator();
     if (wave === 'p25') o.setPeriodicWave(X.p25); else if (wave === 'p12') o.setPeriodicWave(X.p12); else o.type = wave;
     o.frequency.setValueAtTime(f0, t);
@@ -41,13 +47,15 @@
       const l = ac.createOscillator(), lg = ac.createGain();
       l.frequency.value = vibRate; lg.gain.value = vib;
       l.connect(lg); lg.connect(o.frequency); l.start(t); l.stop(t + dur + 0.05);
+      if (track) track.push(l);
     }
     const g = ac.createGain();
     g.gain.setValueAtTime(0.0001, t);
     g.gain.linearRampToValueAtTime(vol, t + attack);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g); g.connect(out);
+    o.connect(g); g.connect(bus);
     o.start(t); o.stop(t + dur + 0.05);
+    if (track) track.push(o);
   };
   const hiss = (X, t, { dur, vol = 0.3, type = 'bandpass', f0 = 1200, f1, q = 1 }) => {
     const { ac, out } = X;
@@ -132,10 +140,44 @@
     expand: (X, t) => { [0, 1, 2].forEach((i) => tone(X, t + i * 0.035, { wave: 'p12', f0: 700 + i * 260, dur: 0.04, vol: 0.14 })); },
   };
 
+  // Original ~4.2s sci-fi acoustic-pluck thinking motifs (hitchhiker space-banjo vibe, zero external audio).
+  const THEMES = {
+    marvin: {
+      pad: [{ at: 0, wave: 'sine', f0: 220, dur: 3.6, vol: 0.16, attack: 0.65 }, { at: 2.35, wave: 'sine', f0: 880, dur: 0.9, vol: 0.09, attack: 0.18 }],
+      pluck: [[0.05, 440, 0.28, 0.42], [0.38, 523.25, 0.24, 0.36], [0.7, 659.25, 0.26, 0.4], [1.05, 587.33, 0.3, 0.38], [1.48, 523.25, 0.28, 0.36], [1.88, 493.88, 0.32, 0.34], [2.32, 440, 0.36, 0.36], [2.82, 392, 0.4, 0.32], [3.32, 329.63, 0.65, 0.28]],
+    },
+    cosmos: {
+      pad: [{ at: 0, wave: 'sine', f0: 146.83, dur: 3.8, vol: 0.16, attack: 0.6 }, { at: 0.1, wave: 'sine', f0: 293.66, dur: 3.5, vol: 0.1, attack: 0.8 }],
+      pluck: [[0.06, 293.66, 0.26, 0.38], [0.38, 440, 0.26, 0.4], [0.7, 587.33, 0.28, 0.42], [1.04, 659.25, 0.26, 0.38], [1.42, 587.33, 0.28, 0.36], [1.82, 523.25, 0.3, 0.34], [2.24, 440, 0.36, 0.36], [2.74, 587.33, 0.72, 0.32]],
+    },
+  };
+  const scheduleTheme = (X, t0, variant = 'marvin', track) => {
+    const m = THEMES[variant] || THEMES.marvin;
+    for (const p of m.pad) tone(X, t0 + p.at, { ...p, dest: X.music, track });
+    for (const [at, f0, dur, vol] of m.pluck) {
+      tone(X, t0 + at, { wave: 'triangle', f0, dur, vol, attack: 0.004, dest: X.music, track });
+      tone(X, t0 + at, { wave: 'sine', f0: f0 * 2, dur: dur * 0.45, vol: vol * 0.22, attack: 0.002, dest: X.music, track });
+    }
+  };
+  const duckGain = (speaking) => (speaking ? 0.014 : 0.048);
+
   const start = () => { if (!live) { const ac = new AudioContext(); live = rig(ac, ac.destination); } live.ac.resume(); unlocked = true; };
   if (window.JARVIS_AUTOSOUND) start();
   addEventListener('pointerdown', start, { capture: true });
   addEventListener('keydown', start, { capture: true });
+
+  const stopTheme = () => {
+    if (!themeCtl) return;
+    const c = themeCtl; themeCtl = null;
+    clearInterval(c.duckIv); clearTimeout(c.endTm);
+    if (live) {
+      const now = live.ac.currentTime;
+      live.music.gain.cancelScheduledValues(now);
+      live.music.gain.setValueAtTime(live.music.gain.value, now);
+      live.music.gain.linearRampToValueAtTime(0.0001, now + 0.14);
+    }
+    setTimeout(() => { for (const o of c.nodes) try { o.stop(); } catch {} }, 170);
+  };
 
   R.sfx = {
     names: Object.keys(SOUNDS),
@@ -147,14 +189,53 @@
       last[name] = now;
       fn(live, now + 0.005, arg);
     },
-    // Offline render, used to check length and loudness of each sound.
+    startTheme(variant = 'marvin', force = false) {
+      if (!musicEnabled) return false;
+      if (!live && window.JARVIS_AUTOSOUND) try { start(); } catch {}
+      if (!unlocked || !live) return false;
+      if (live.ac.state === 'suspended') live.ac.resume().catch(() => {});
+      const nowMs = Date.now();
+      if (!force && (themeCtl || nowMs - lastThemeAt < 8500)) return false;
+      stopTheme();
+      lastThemeAt = nowMs;
+      const nodes = [], t = live.ac.currentTime + 0.02;
+      live.music.gain.cancelScheduledValues(t);
+      live.music.gain.setValueAtTime(duckGain(!!R.voiceOut?.playing?.()), t);
+      scheduleTheme(live, t, variant, nodes);
+      const ctl = {
+        nodes,
+        duckIv: setInterval(() => { R.sfx?.duckTheme?.(!!R.voiceOut?.playing?.()); }, 130),
+        endTm: setTimeout(() => { if (themeCtl === ctl) { clearInterval(ctl.duckIv); themeCtl = null; } }, 4400),
+      };
+      themeCtl = ctl;
+      return true;
+    },
+    stopTheme,
+    duckTheme(speaking) {
+      if (!live) return;
+      const t = live.ac.currentTime;
+      live.music.gain.cancelScheduledValues(t);
+      live.music.gain.setTargetAtTime(duckGain(!!speaking), t, 0.08);
+    },
     async render(name, secs = 1.2, arg) {
       const ac = new OfflineAudioContext(1, Math.ceil(44100 * secs), 44100);
       SOUNDS[name](rig(ac, ac.destination), 0.01, arg);
       return (await ac.startRendering()).getChannelData(0);
     },
+    async renderTheme(variant = 'marvin', secs = 4.4) {
+      const ac = new OfflineAudioContext(1, Math.ceil(44100 * secs), 44100);
+      scheduleTheme(rig(ac, ac.destination), 0.02, variant);
+      return (await ac.startRendering()).getChannelData(0);
+    },
     get enabled() { return enabled; },
     set enabled(v) { enabled = v; try { localStorage.setItem(KEY, v ? 'on' : 'off'); } catch {} },
+    get musicEnabled() { return musicEnabled; },
+    set musicEnabled(v) { R.sfx.setMusic(v); },
+    setMusic(v) {
+      musicEnabled = v !== false;
+      try { localStorage.setItem(MUSIC_KEY, musicEnabled ? 'on' : 'off'); } catch {}
+      if (!musicEnabled) stopTheme();
+    },
     bindToggle(btn) {
       const sync = () => btn.setAttribute('aria-pressed', String(enabled));
       btn.addEventListener('click', () => { R.sfx.enabled = !enabled; sync(); if (enabled) R.sfx.play('pip'); });

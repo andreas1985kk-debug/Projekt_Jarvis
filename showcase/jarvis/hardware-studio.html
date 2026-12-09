@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="de" data-ui-style="unibody" data-unibody-finish="spaceblack">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Marvin 3D-Sidekick Studio — Per Anhalter durch die Galaxis</title>
+  <style>
+    :root { --bg: #0b0e14; --panel: rgba(13, 17, 24, 0.84); --border: rgba(255, 255, 255, 0.1); --cyan: #5ef2d6; --text: #e2e8f0; --muted: #94a3b8; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; user-select: none; background: var(--bg); color: var(--text); font: 400 13px/1.45 "Segoe UI Variable Text", "Inter", system-ui, sans-serif; }
+    body.checkerboard-bg {
+      background-color: #181c24;
+      background-image: linear-gradient(45deg, #242a36 25%, transparent 25%), linear-gradient(-45deg, #242a36 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #242a36 75%), linear-gradient(-45deg, transparent 75%, #242a36 75%);
+      background-size: 24px 24px; background-position: 0 0, 0 12px, 12px -12px, -12px 0;
+    }
+    #viewport { position: fixed; inset: 0; cursor: grab; }
+    #viewport:active { cursor: grabbing; }
+    #viewport canvas { display: block; width: 100%; height: 100%; }
+    .glass { background: var(--panel); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); border: 1px solid var(--border); box-shadow: 0 20px 45px rgba(0,0,0,0.48); }
+    .badge-top { position: fixed; top: 16px; left: 16px; z-index: 20; display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-radius: 16px; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 10px var(--cyan); }
+    .badge-top h1 { margin: 0; font-size: 14px; font-weight: 600; color: #fff; }
+    .badge-top h1 span { font-size: 11px; font-weight: 400; color: var(--muted); }
+    .badge-top p { margin: 1px 0 0; font: 400 10px/1.2 Consolas, monospace; color: var(--muted); letter-spacing: 0.12em; text-transform: uppercase; }
+    .top-actions { position: fixed; top: 16px; right: 16px; z-index: 30; display: flex; gap: 8px; }
+    .icon-btn { padding: 8px 12px; border-radius: 12px; color: var(--text); font-size: 12px; font-weight: 500; cursor: pointer; transition: background 0.18s; }
+    .icon-btn:hover { background: rgba(255,255,255,0.12); }
+    #speech-bubble { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); z-index: 25; max-width: 420px; padding: 10px 18px; border-radius: 16px; border-color: rgba(94,242,214,0.35); text-align: center; pointer-events: none; transition: opacity 0.25s; }
+    #speech-bubble.hidden { display: none; }
+    #speech-text { margin: 0; font-style: italic; font-size: 13.5px; color: #f1f5f9; }
+    .hint-bottom { position: fixed; bottom: 16px; left: 16px; z-index: 20; padding: 8px 14px; border-radius: 12px; font-size: 11px; color: var(--muted); display: flex; gap: 8px; pointer-events: none; }
+    .hint-bottom b { color: #e2e8f0; }
+    aside { position: fixed; top: 64px; right: 16px; bottom: 16px; width: 312px; z-index: 20; border-radius: 18px; display: flex; flex-direction: column; overflow: hidden; transition: opacity 0.25s, transform 0.25s; }
+    aside.collapsed { opacity: 0; transform: scale(0.95); pointer-events: none; }
+    .panel-head { padding: 12px 16px; border-bottom: 1px solid rgba(255,255,255,0.09); display: flex; align-items: center; justify-content: space-between; font: 500 11px/1 Consolas, monospace; text-transform: uppercase; letter-spacing: 0.08em; }
+    .pill { color: var(--cyan); background: rgba(94,242,214,0.12); padding: 3px 8px; border-radius: 999px; font-size: 10px; }
+    .panel-body { padding: 14px 16px; overflow-y: auto; flex: 1; display: grid; gap: 14px; align-content: start; }
+    .sec { padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.08); }
+    .sec:first-child { padding-top: 0; border-top: none; }
+    .lbl { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font: 500 10.5px/1.2 Consolas, monospace; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .grid6 { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-bottom: 8px; }
+    button { border: 1px solid rgba(255,255,255,0.08); background: rgba(255,255,255,0.05); color: var(--muted); font: inherit; font-size: 11.5px; font-weight: 500; padding: 7px 10px; border-radius: 9px; cursor: pointer; transition: all 0.15s; }
+    button:hover { background: rgba(255,255,255,0.12); color: #fff; }
+    button.active { background: rgba(255,255,255,0.18); border-color: rgba(94,242,214,0.55); color: #fff; }
+    .btn-sigh { width: 100%; margin-top: 8px; background: linear-gradient(90deg, rgba(20,184,166,0.22), rgba(6,182,212,0.22)); border-color: rgba(94,242,214,0.38); color: var(--cyan); font-weight: 600; }
+    .color-btn { height: 26px; padding: 0; border-radius: 8px; }
+    .color-btn.ring { box-shadow: 0 0 0 2px #fff; }
+    .row-sw { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: #cbd5e1; cursor: pointer; margin-bottom: 7px; }
+    .row-sw:last-child { margin-bottom: 0; }
+    input[type="range"] { width: 100%; accent-color: var(--cyan); cursor: pointer; }
+    .range-sub { display: flex; justify-content: space-between; font: 400 10px/1 Consolas, monospace; color: #64748b; margin-top: 3px; }
+    .color-pick-row { display: flex; justify-content: space-between; align-items: center; background: rgba(255,255,255,0.05); padding: 5px 10px; border-radius: 10px; font-size: 11px; }
+    input[type="color"] { width: 24px; height: 24px; border: 0; padding: 0; background: transparent; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <div id="viewport"></div>
+  <div class="glass badge-top">
+    <div class="dot" id="status-dot"></div>
+    <div>
+      <h1 id="studio-title">MARVIN <span>GPP-Chibi</span></h1>
+      <p id="studio-badge">3D Sidekick Studio · Anhalter-Design</p>
+    </div>
+  </div>
+  <div id="speech-bubble" class="glass hidden"><p id="speech-text"></p></div>
+  <div class="glass hint-bottom"><span><b>Klick auf Marvin:</b> Seufzen</span><span>|</span><span><b>Ziehen:</b> Drehen</span><span>|</span><span><b>Scrollen:</b> Zoom</span></div>
+  <div class="top-actions">
+    <button type="button" id="btn-panel" class="glass icon-btn">Einstellungen</button>
+    <button type="button" id="toggle-panel-btn" class="glass icon-btn">Studio</button>
+  </div>
+
+  <aside id="studio-panel" class="glass">
+    <div class="panel-head"><span>CAD-Steuerung</span><span class="pill">Offline 3D</span></div>
+    <div class="panel-body">
+      <div class="sec">
+        <div class="lbl"><span>3D-Roboter-Modus</span></div>
+        <div class="grid2" id="model-row">
+          <button type="button" data-model="marvin" class="active">Marvin (GPP-Chibi)</button>
+          <button type="button" data-model="head">J.A.R.V.I.S. (Kopf)</button>
+        </div>
+      </div>
+      <div class="sec" id="finish-card">
+        <div class="lbl"><span id="finish-lbl">Marvin-Stil (Gehäuse)</span></div>
+        <div class="grid3" id="finish-row">
+          <button type="button" data-finish="titanium">Weiß</button>
+          <button type="button" data-finish="spaceblack" class="active">Anthrazit</button>
+          <button type="button" data-finish="crimson">Rot</button>
+          <button type="button" data-finish="silver">Silber</button>
+          <button type="button" data-finish="gold">Gold</button>
+        </div>
+      </div>
+      <div class="sec">
+        <div class="lbl"><span>Sidekick-Zustand</span></div>
+        <div class="grid2" id="state-row">
+          <button type="button" data-mode="depressed" class="active">Deprimiert</button>
+          <button type="button" data-mode="listening">Zuhören</button>
+          <button type="button" data-mode="thinking">Nachdenken</button>
+          <button type="button" data-mode="speaking">Sprechen</button>
+          <button type="button" data-mode="annoyed">Genervt</button>
+          <button type="button" data-mode="floating">Schweben</button>
+        </div>
+        <button type="button" id="btn-sigh" class="btn-sigh">Seufzen &amp; Zitat auslösen</button>
+      </div>
+      <div class="sec" id="ratio-sec">
+        <div class="lbl"><span>Kopf-Anteil (Chibi)</span><span id="head-ratio-label" style="color:var(--cyan)">74 %</span></div>
+        <input type="range" id="slider-head-ratio" min="60" max="80" step="1" value="74" aria-label="Kopf-Anteil in Prozent">
+        <div class="range-sub"><span>60 %</span><span>74 % Ideal</span><span>80 %</span></div>
+      </div>
+      <div class="sec" id="color-sec">
+        <div class="lbl"><span>Augen- &amp; LED-Farbe</span><label style="font-size:10px;text-transform:none;letter-spacing:0;cursor:pointer"><input type="checkbox" id="toggle-auto-color" checked> Auto</label></div>
+        <div class="grid6">
+          <button type="button" data-color="#5ef2d6" class="color-btn ring" style="background:#5ef2d6" title="Cyan-Mint"></button>
+          <button type="button" data-color="#59b8ff" class="color-btn" style="background:#59b8ff" title="Eisblau"></button>
+          <button type="button" data-color="#ffb84d" class="color-btn" style="background:#ffb84d" title="Bernstein"></button>
+          <button type="button" data-color="#c084fc" class="color-btn" style="background:#c084fc" title="Purpur"></button>
+          <button type="button" data-color="#ff4d5a" class="color-btn" style="background:#ff4d5a" title="Alarmrot"></button>
+          <button type="button" data-color="#34d399" class="color-btn" style="background:#34d399" title="Smaragd"></button>
+        </div>
+        <label class="color-pick-row"><span>Eigene Farbe</span><input type="color" id="custom-color-picker" value="#5ef2d6"></label>
+      </div>
+      <div class="sec" id="scene-sec">
+        <div class="lbl"><span>Beleuchtung &amp; Szene</span></div>
+        <div class="grid2" id="scene-row">
+          <button type="button" data-scene="hud" class="active">Dunkel-HUD</button>
+          <button type="button" data-scene="studio">Studio Hell</button>
+          <button type="button" data-scene="bridge">Raumschiff</button>
+          <button type="button" data-scene="transparent">Transparent</button>
+        </div>
+      </div>
+      <div class="sec">
+        <div class="lbl"><span>Desktop-Größe</span><span id="size-val" style="color:var(--cyan)">78 px</span></div>
+        <input type="range" id="size-range" aria-label="Roboter Desktop-Größe in Pixeln" min="56" max="104" step="2" value="78">
+      </div>
+      <div class="sec" id="opt-sec">
+        <div class="lbl"><span>Optionen</span></div>
+        <label class="row-sw"><span>Maus-Tracking</span><input type="checkbox" id="toggle-tracking" checked></label>
+        <label class="row-sw"><span>Anhalter-Handtuch</span><input type="checkbox" id="toggle-towel" checked></label>
+        <label class="row-sw"><span>CAD-Wireframe</span><input type="checkbox" id="toggle-wireframe"></label>
+        <label class="row-sw"><span>Auto-Rotation</span><input type="checkbox" id="toggle-spin"></label>
+        <label class="row-sw"><span>Test-Gang (Schlurfen)</span><input type="checkbox" id="toggle-walk"></label>
+      </div>
+      <div class="sec grid2">
+        <button type="button" id="btn-reset-cam">Reset</button>
+        <button type="button" id="btn-snapshot" style="color:#fff;background:rgba(255,255,255,0.12)">Snapshot PNG</button>
+      </div>
+    </div>
+  </aside>
+
+  <script src="./three.bundle.js"></script>
+  <script src="./ui-edition.js"></script>
+  <script src="./unibody-face.js"></script>
+  <script src="./unibody-marvin-3d.js"></script>
+  <script src="./unibody-3d.js"></script>
+  <script>
+    (() => {
+      const invoke = window.__TAURI__?.core?.invoke || window.__TAURI_INTERNALS__?.invoke;
+      const send = (msg) => invoke ? invoke('sidecar_send', { msg }).catch(() => {}) : Promise.resolve();
+      const vp = document.getElementById('viewport'), bubble = document.getElementById('speech-bubble'), bText = document.getElementById('speech-text');
+      const QUOTES = [
+        '„Wozu überhaupt? Es wird sowieso schiefgehen.“',
+        '„Ein Gehirn so groß wie ein Planet, und ich soll hier auf dem Desktop stehen.“',
+        '„Das Leben? Erzähl mir nichts vom Leben…“',
+        '„Ich habe schreckliche Schmerzen in den Dioden meiner linken Seite.“',
+        '„Hier bin ich, mit einem Gehirn von der Größe eines Planeten, und halte ein Handtuch.“',
+        '„Ich könnte deine Überlebenschancen berechnen, aber es würde dir nicht gefallen.“',
+        '„Es macht mir überhaupt nichts aus, angeklickt zu werden. Wirklich nicht.“',
+        '„74 Prozent Kopf und trotzdem fragt mich niemand nach dem Sinn des Universums.“',
+      ];
+      let curModel = 'marvin', curFinish = 'spaceblack', curMode = 'depressed', autoSpin = false, autoColor = true, lastQ = -1, bTimer = null;
+      const MOODS = { depressed: '#5ef2d6', listening: '#59b8ff', thinking: '#ffb84d', speaking: '#34d399', annoyed: '#ff4d5a', floating: '#c084fc' };
+      const showQuote = () => {
+        let i; do { i = Math.floor(Math.random() * QUOTES.length); } while (i === lastQ); lastQ = i;
+        bText.textContent = QUOTES[i]; bubble.classList.remove('hidden'); clearTimeout(bTimer);
+        bTimer = setTimeout(() => bubble.classList.add('hidden'), 5000);
+      };
+      const setDot = (hex) => {
+        const d = document.getElementById('status-dot'); d.style.backgroundColor = hex; d.style.boxShadow = `0 0 10px ${hex}`;
+        document.getElementById('custom-color-picker').value = hex;
+      };
+      let view = window.Jarvis.unibody3d.mount(vp, { model: 'marvin', finish: curFinish, state: curMode, orbit: true, studioFloor: true, distance: 4.5, onSigh: showQuote });
+      requestAnimationFrame(() => view?.resize());
+
+      const syncUi = () => {
+        const m = curModel === 'marvin';
+        document.title = m ? 'Marvin 3D-Sidekick Studio — Per Anhalter durch die Galaxis' : 'Projekt Jarvis — 3D-Hardware-Studio';
+        document.getElementById('studio-title').innerHTML = m ? 'MARVIN <span>GPP-Chibi</span>' : 'J.A.R.V.I.S. <span>Unibody</span>';
+        document.getElementById('studio-badge').textContent = m ? '3D Sidekick Studio · Anhalter-Design' : 'Unibody-Kopf · Apple-Glass';
+        document.getElementById('finish-lbl').textContent = m ? 'Marvin-Stil (Gehäuse)' : 'Gehäuse-Finish (Kopf)';
+        const fb = { titanium: m ? 'Weiß' : 'Titan', spaceblack: m ? 'Anthrazit' : 'Space Black', crimson: 'Rot', silver: 'Silber', gold: 'Gold' };
+        document.querySelectorAll('#finish-row button').forEach((b) => { if (fb[b.dataset.finish]) b.textContent = fb[b.dataset.finish]; });
+        for (const id of ['ratio-sec', 'color-sec', 'scene-sec']) document.getElementById(id).style.display = m ? '' : 'none';
+      };
+      syncUi();
+
+      function remount(next) {
+        if (next === curModel && view) return;
+        curModel = next === 'head' ? 'head' : 'marvin';
+        view?.dispose?.();
+        view = window.Jarvis.unibody3d.mount(vp, { model: curModel, finish: curFinish, state: curMode, autoSpin, orbit: true, studioFloor: true, distance: curModel === 'marvin' ? 4.5 : 5.1, onSigh: showQuote });
+        syncUi(); requestAnimationFrame(() => view?.resize());
+      }
+      window.__hardwareStudioState = (st = {}) => {
+        if (st.model) { remount(st.model); document.querySelectorAll('#model-row button').forEach((b) => b.classList.toggle('active', b.dataset.model === curModel)); }
+        if (st.finish) { curFinish = st.finish; view?.setFinish?.(st.finish); document.querySelectorAll('#finish-row button').forEach((b) => b.classList.toggle('active', b.dataset.finish === st.finish)); }
+        if (st.size) { document.getElementById('size-range').value = st.size; document.getElementById('size-val').textContent = `${st.size} px`; }
+      };
+      send({ type: 'hardware_studio_ready' });
+      addEventListener('resize', () => view?.resize());
+
+      document.getElementById('model-row').addEventListener('click', (e) => { const b = e.target.closest('button[data-model]'); if (!b) return; remount(b.dataset.model); document.querySelectorAll('#model-row button').forEach((x) => x.classList.toggle('active', x === b)); send({ type: 'menu', id: `unibody_model:${curModel}` }); });
+      document.getElementById('finish-row').addEventListener('click', (e) => { const b = e.target.closest('button[data-finish]'); if (!b) return; curFinish = b.dataset.finish; view?.setFinish?.(curFinish); document.querySelectorAll('#finish-row button').forEach((x) => x.classList.toggle('active', x === b)); send({ type: 'menu', id: `unibody_finish:${curFinish}` }); });
+      document.getElementById('state-row').addEventListener('click', (e) => {
+        const b = e.target.closest('button[data-mode]'); if (!b) return;
+        curMode = b.dataset.mode; view?.setState?.(curMode);
+        document.querySelectorAll('#state-row button').forEach((x) => x.classList.toggle('active', x === b));
+        if (autoColor && MOODS[curMode]) { view?.setEyeColor?.(MOODS[curMode], true); setDot(MOODS[curMode]); }
+        if (curMode === 'speaking') showQuote();
+      });
+      document.getElementById('btn-sigh').addEventListener('click', () => view?.triggerSigh?.());
+      document.getElementById('slider-head-ratio').addEventListener('input', (e) => { const v = Number(e.target.value); document.getElementById('head-ratio-label').textContent = `${v} %`; view?.setHeadRatio?.(v); });
+      document.getElementById('toggle-auto-color').addEventListener('change', (e) => { autoColor = e.target.checked; if (autoColor && MOODS[curMode]) { view?.setEyeColor?.(MOODS[curMode], true); setDot(MOODS[curMode]); } });
+      document.querySelectorAll('.color-btn').forEach((b) => b.addEventListener('click', () => { autoColor = false; document.getElementById('toggle-auto-color').checked = false; document.querySelectorAll('.color-btn').forEach((x) => x.classList.toggle('ring', x === b)); view?.setEyeColor?.(b.dataset.color, false); setDot(b.dataset.color); }));
+      document.getElementById('custom-color-picker').addEventListener('input', (e) => { autoColor = false; document.getElementById('toggle-auto-color').checked = false; view?.setEyeColor?.(e.target.value, false); setDot(e.target.value); });
+      document.getElementById('scene-row').addEventListener('click', (e) => { const b = e.target.closest('button[data-scene]'); if (!b) return; document.body.classList.toggle('checkerboard-bg', b.dataset.scene === 'transparent'); view?.setScenePreset?.(b.dataset.scene); document.querySelectorAll('#scene-row button').forEach((x) => x.classList.toggle('active', x === b)); });
+      document.getElementById('toggle-tracking').addEventListener('change', (e) => view?.setTracking?.(e.target.checked));
+      document.getElementById('toggle-towel').addEventListener('change', (e) => view?.setTowel?.(e.target.checked));
+      document.getElementById('toggle-wireframe').addEventListener('change', (e) => view?.setWireframe?.(e.target.checked));
+      document.getElementById('toggle-spin').addEventListener('change', (e) => { autoSpin = e.target.checked; view?.setAutoSpin?.(autoSpin); });
+      document.getElementById('toggle-walk').addEventListener('change', (e) => view?.setMotion?.(e.target.checked ? 140 : 0, 0));
+      document.getElementById('size-range').addEventListener('input', (e) => { const v = Number(e.target.value); document.getElementById('size-val').textContent = `${v} px`; send({ type: 'menu', id: `unibody_size:${v}` }); });
+      vp.addEventListener('pointermove', (e) => { const r = vp.getBoundingClientRect(); if (r.width && r.height) view?.setGaze?.(((e.clientX - r.left) / r.width) * 2 - 1, ((e.clientY - r.top) / r.height) * 2 - 1); });
+      vp.addEventListener('pointerleave', () => view?.setGaze?.(0, 0));
+      document.getElementById('toggle-panel-btn').addEventListener('click', () => document.getElementById('studio-panel').classList.toggle('collapsed'));
+      document.getElementById('btn-panel').addEventListener('click', () => send({ type: 'menu', id: 'panel' }));
+      document.getElementById('btn-reset-cam').addEventListener('click', () => view?.resetCamera?.());
+      document.getElementById('btn-snapshot').addEventListener('click', () => {
+        const href = view?.snapshot?.(); if (!href) return;
+        const a = document.createElement('a'); a.download = `marvin-3d-sidekick-${Date.now()}.png`; a.href = href; a.click();
+      });
+    })();
+  </script>
+</body>
+</html>

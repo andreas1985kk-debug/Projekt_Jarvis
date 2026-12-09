@@ -207,11 +207,14 @@ if (['darwin', 'win32'].includes(process.platform)) {
   assert.ok(!fs.readFileSync(handsLog, 'utf8').includes('"act"'), 'CP-14 helper never acted');
 
   // Antigravity handoff: always asks first (even with skipAllow: true), respects actions off, and sends via hands helper on yes.
-  const agAsked = []; let agReply = 'ja';
+  const agAsked = []; let agReply = 'nein';
   const { tools: agTools } = createTools({ ...base, allowActions: () => allow, skipAllow: () => true, ask: async (q) => { agAsked.push(q); return agReply; } });
   const handoffAg = agTools.find((t) => t.name === 'handoff_antigravity');
+  // Actions off: the inline "Einmal / Dauerhaft / Abbrechen" prompt comes first; refusing it never reaches the handoff.
   await assert.rejects(handoffAg.execute({ prompt: 'Teste Projekt' }, { toolCallId: 'ag1' }), /Allow File Edits & Commands/);
-  allow = true; agReply = null;
+  assert.equal(agAsked.length, 1, 'CP-14 actions off asks once: the inline approval, not the handoff');
+  assert.ok(!fs.readFileSync(handsLog, 'utf8').includes('"act"'), 'CP-14 helper never acted');
+  allow = true; agReply = null; agAsked.length = 0;
   await assert.rejects(handoffAg.execute({ prompt: 'Teste Projekt' }, { toolCallId: 'ag2' }), /said no/);
   assert.equal(agAsked.length, 1, 'handoff_antigravity always asks even when skipAllow is on');
   agReply = 'ja'; fs.writeFileSync(handsLog, '');

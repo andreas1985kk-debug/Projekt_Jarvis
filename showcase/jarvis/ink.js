@@ -9,13 +9,45 @@
   if (!R || typeof document === 'undefined') return;
 
   // ---------------------------------------------------------------- look
-  const P = 4, MONO = '"Martian Mono", "Jarvis Arabic", ui-monospace, monospace', DOTO = '"Doto", "Martian Mono", "Jarvis Arabic", ui-monospace, monospace';
-  const ACC = '#78ffe2', HOT = '#e6fffa', MID = '#28c4b8', DEEP = '#0e5c60', EDGE = 'rgba(3,39,34,0.6)';
-  const GLASS = 'rgba(6,22,24,0.94)', TEXT = '#dcfff6', DIM = '#8ab8b0', INKDARK = '#032722';
-  const TONES = { accent: ACC, teal: '#78ffe2', amber: '#ffcf5c', coral: '#ff8a7a', lilac: '#b9a4ff', sky: '#7cc8ff', lime: '#b6f36b', red: '#ff6b6b', white: '#e8fffa' };
+  const P = 4, SERIF = 'Georgia, "Palatino Linotype", "Book Antiqua", Cambria, serif', UIF = '"Segoe UI Variable Text", "Inter", "Segoe UI", system-ui, "Jarvis Arabic", sans-serif', DISPLAYF = '"Segoe UI Variable Display", "Inter", "Segoe UI", system-ui, "Jarvis Arabic", sans-serif';
+  let MONO = '"Martian Mono", "Jarvis Arabic", ui-monospace, monospace', DOTO = '"Doto", "Martian Mono", "Jarvis Arabic", ui-monospace, monospace';
+  let BODY = `400 13px ${MONO}`, SMALL = `400 11px ${MONO}`, HEADF = `800 16px ${DOTO}`;
+  let ACC = '#78ffe2', HOT = '#e6fffa', MID = '#28c4b8', DEEP = '#0e5c60', EDGE = 'rgba(3,39,34,0.6)';
+  let GLASS = 'rgba(6,22,24,0.94)', TEXT = '#dcfff6', DIM = '#8ab8b0', INKDARK = '#032722', BAR_BG = 'rgba(120,255,226,0.06)';
+  let TONES = { accent: ACC, teal: '#78ffe2', amber: '#ffcf5c', coral: '#ff8a7a', lilac: '#b9a4ff', sky: '#7cc8ff', lime: '#b6f36b', red: '#ff6b6b', white: '#e8fffa' };
+  const MK2_THEMES = {
+    titanium: { glass: 'rgba(251,246,235,0.96)', text: '#171a21', dim: '#434956', acc: '#9c6a12', turq: '#0a6e5e', hot: '#171a21', deep: 'rgba(23,26,33,0.16)', edge: 'rgba(156,106,18,0.45)', dark: '#17140b', bar: 'rgba(156,106,18,0.08)', inner: 'rgba(12,124,107,0.42)', badge: '#f5b841', flash: '#9c6a12', mapBase: '#e4dac6', tones: { accent: '#0a6e5e', teal: '#0a6e5e', amber: '#b45309', coral: '#c2410c', lilac: '#6d28d9', sky: '#0369a1', lime: '#15803d', red: '#b91c1c', white: '#171a21' } },
+    spaceblack: { glass: 'rgba(19,23,32,0.95)', text: '#f3efe6', dim: '#b8b5ab', acc: '#f5b841', turq: '#5ef2d6', hot: '#ffe599', deep: 'rgba(243,239,230,0.16)', edge: 'rgba(245,184,65,0.68)', dark: '#171206', bar: 'rgba(245,184,65,0.08)', inner: 'rgba(94,242,214,0.36)', badge: '#f5b841', flash: '#ffffff', mapBase: '#121826', tones: { accent: '#5ef2d6', teal: '#5ef2d6', amber: '#f5b841', coral: '#fb8a7a', lilac: '#c4b5fd', sky: '#7cc8ff', lime: '#4ade80', red: '#fb7185', white: '#f3efe6' } },
+    crimson: { glass: 'rgba(36,13,21,0.95)', text: '#fdf2ee', dim: '#dfb9c2', acc: '#f5b841', turq: '#5ef2d6', hot: '#fde68a', deep: 'rgba(253,242,238,0.16)', edge: 'rgba(245,184,65,0.72)', dark: '#1e0a0e', bar: 'rgba(245,184,65,0.10)', inner: 'rgba(94,242,214,0.36)', badge: '#f5b841', flash: '#ffffff', mapBase: '#1c0a10', tones: { accent: '#f5b841', teal: '#5ef2d6', amber: '#f5b841', coral: '#fda4af', lilac: '#d8b4fe', sky: '#7dd3fc', lime: '#86efac', red: '#fda4af', white: '#fdf2ee' } },
+    silver: { glass: 'rgba(232,237,245,0.96)', text: '#161b24', dim: '#4b5566', acc: '#475569', turq: '#0284c7', hot: '#0f172a', deep: 'rgba(22,27,36,0.15)', edge: 'rgba(100,116,139,0.52)', dark: '#12161f', bar: 'rgba(71,85,105,0.09)', inner: 'rgba(2,132,199,0.38)', badge: '#94a3b8', flash: '#0284c7', mapBase: '#d6dde8', tones: { accent: '#0284c7', teal: '#0d9488', amber: '#b45309', coral: '#c2410c', lilac: '#6d28d9', sky: '#0369a1', lime: '#15803d', red: '#b91c1c', white: '#161b24' } },
+    gold: { glass: 'rgba(34,26,11,0.95)', text: '#fcf5e3', dim: '#dfd0a8', acc: '#fbbf24', turq: '#5ef2d6', hot: '#fef08a', deep: 'rgba(252,245,227,0.18)', edge: 'rgba(251,191,36,0.75)', dark: '#1a1203', bar: 'rgba(251,191,36,0.12)', inner: 'rgba(251,191,36,0.38)', badge: '#fbbf24', flash: '#ffffff', mapBase: '#1e1607', tones: { accent: '#fbbf24', teal: '#5ef2d6', amber: '#fbbf24', coral: '#fca5a5', lilac: '#ddd6fe', sky: '#7dd3fc', lime: '#86efac', red: '#fda4af', white: '#fcf5e3' } },
+  };
+  let MK2 = null, capEl = null;
+  const mkPal = () => { const ds = document.documentElement?.dataset; return ds?.uiStyle === 'unibody' && ds?.unibodyModel === 'marvin' ? (MK2_THEMES[ds.unibodyFinish] || MK2_THEMES.spaceblack) : null; };
+  function syncCap() {
+    if (!capEl) return;
+    if (MK2) Object.assign(capEl.style, { font: `500 13px ${UIF}`, color: TEXT, background: GLASS, border: `1.5px solid ${EDGE}`, boxShadow: '0 14px 36px rgba(0,0,0,0.34)', borderRadius: '14px' });
+    else Object.assign(capEl.style, { font: `500 13px ${MONO}`, color: TEXT, background: GLASS, border: `1.5px solid ${ACC}`, boxShadow: `0 0 12px ${rgba(ACC, 0.45)}`, borderRadius: '2px' });
+  }
+  function syncPalette() {
+    MK2 = mkPal();
+    if (!MK2) {
+      ACC = '#78ffe2'; HOT = '#e6fffa'; MID = '#28c4b8'; DEEP = '#0e5c60'; EDGE = 'rgba(3,39,34,0.6)';
+      GLASS = 'rgba(6,22,24,0.94)'; TEXT = '#dcfff6'; DIM = '#8ab8b0'; INKDARK = '#032722'; BAR_BG = 'rgba(120,255,226,0.06)';
+      DOTO = '"Doto", "Martian Mono", "Jarvis Arabic", ui-monospace, monospace'; MONO = '"Martian Mono", "Jarvis Arabic", ui-monospace, monospace';
+      TONES = { accent: ACC, teal: '#78ffe2', amber: '#ffcf5c', coral: '#ff8a7a', lilac: '#b9a4ff', sky: '#7cc8ff', lime: '#b6f36b', red: '#ff6b6b', white: '#e8fffa' };
+    } else {
+      ACC = MK2.acc; HOT = MK2.hot; MID = MK2.turq; DEEP = MK2.deep; EDGE = MK2.edge;
+      GLASS = MK2.glass; TEXT = MK2.text; DIM = MK2.dim; INKDARK = MK2.dark; BAR_BG = MK2.bar;
+      DOTO = DISPLAYF; MONO = UIF;
+      TONES = MK2.tones;
+    }
+    BODY = `400 13px ${MONO}`; SMALL = `400 11px ${MONO}`; HEADF = `${MK2 ? 700 : 800} 16px ${DOTO}`;
+    syncCap();
+  }
   const LED = ['#051214', '#0e5c60', '#28c4b8', '#78ffe2', '#e6fffa'];
   const B4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-  const tone = (t) => TONES[t] || ACC;
+  const tone = (t) => { syncPalette(); return TONES[t] || ACC; };
   const now = () => performance.now() / 1000;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const lerp = (a, b, t) => a + (b - a) * t;
@@ -55,6 +87,16 @@
     return [[x + c, y], [x + w - c, y], [x + w - c, y + s], [x + w - s, y + s], [x + w - s, y + c], [x + w, y + c], [x + w, y + h - c], [x + w - s, y + h - c], [x + w - s, y + h - s], [x + w - c, y + h - s], [x + w - c, y + h],
       [x + c, y + h], [x + c, y + h - s], [x + s, y + h - s], [x + s, y + h - c], [x, y + h - c], [x, y + c], [x + s, y + c], [x + s, y + s], [x + c, y + s], [x + c, y]];
   }
+  const mkRoundPath = (x, y, w, h, r = 14) => {
+    r = clamp(r, 0, Math.min(w, h) / 2);
+    const p = new Path2D();
+    p.moveTo(x + r, y); p.lineTo(x + w - r, y); p.quadraticCurveTo(x + w, y, x + w, y + r);
+    p.lineTo(x + w, y + h - r); p.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    p.lineTo(x + r, y + h); p.quadraticCurveTo(x, y + h, x, y + h - r);
+    p.lineTo(x, y + r); p.quadraticCurveTo(x, y, x + r, y); p.closePath();
+    return p;
+  };
+  const framePath = (x, y, w, h, c) => (MK2 ? mkRoundPath(x, y, w, h, c <= P ? 8 : 14) : steppedPath(x, y, w, h, c));
   const steppedPath = (x, y, w, h, c) => { const p = new Path2D(); stepped(x, y, w, h, c).forEach((q, i) => (i ? p.lineTo(q[0], q[1]) : p.moveTo(q[0], q[1]))); return p; };
   function catmull(pts, closed) {
     const Q = closed ? [pts[pts.length - 1], ...pts, pts[0], pts[1]] : [pts[0], ...pts, pts[pts.length - 1]], out = [];
@@ -122,7 +164,7 @@
   // while something on it animates.
   const view = document.createElement('canvas'), litC = document.createElement('canvas'), meas = document.createElement('canvas').getContext('2d');
   view.setAttribute('aria-hidden', 'true');
-  Object.assign(view.style, { position: 'fixed', left: '0', top: '0', width: '100vw', height: '100vh', pointerEvents: 'none', visibility: 'hidden', cursor: 'default' });
+  Object.assign(view.style, { position: 'fixed', left: '0', top: '0', width: '100vw', height: '100vh', pointerEvents: 'none', visibility: 'hidden', cursor: 'default', zIndex: '415' });
   const V = view.getContext('2d'), Lc = litC.getContext('2d');
   const hasFilter = 'filter' in V;
   let W = innerWidth, H = innerHeight, DPR = 1, alloc = false;
@@ -160,6 +202,7 @@
   // in a second pass after it: a circle or arrow never covers a label.
   function paint(C, t) {
     if (C[2] <= 0 || C[3] <= 0) return;
+    syncPalette();
     const order = [...marks].sort((a, b) => a.z - b.z).filter((m) => overlap(grow(markBox(m), 28), C) > 0), cut = order.findIndex((m) => m.z >= 6);
     const passes = cut < 0 ? [order] : [order.slice(0, cut), order.slice(cut)];
     passes.forEach((group, i) => {
@@ -238,6 +281,18 @@
   }
   // Our chrome for cards and chips: stepped corners, dark glass, an accent edge, a glint along the top.
   function chrome(c, x, y, w, h, o = {}) {
+    syncPalette();
+    if (MK2) {
+      const r = o.corner ? Math.min(11, o.corner + 5) : 16, path = mkRoundPath(x, y, w, h, r), edge = o.edge && o.edge !== '#78ffe2' ? o.edge : MK2.edge;
+      c.save();
+      c.fillStyle = o.fill || GLASS; c.shadowColor = 'rgba(0,0,0,0.42)'; c.shadowBlur = 24; c.shadowOffsetY = 8; c.fill(path);
+      c.shadowBlur = 0; c.shadowOffsetY = 0;
+      const sheen = c.createLinearGradient(x, y, x, y + Math.min(h, 90));
+      sheen.addColorStop(0, 'rgba(255,255,255,0.08)'); sheen.addColorStop(1, 'rgba(255,255,255,0)');
+      c.fillStyle = sheen; c.fill(path);
+      c.strokeStyle = edge; c.lineWidth = 1.25; c.stroke(path);
+      c.restore(); return;
+    }
     const path = steppedPath(x, y, w, h, o.corner ?? 2 * P), edge = o.edge || ACC;
     c.save();
     c.fillStyle = o.fill || GLASS; c.shadowColor = 'rgba(0,0,0,0.35)'; c.shadowBlur = 14; c.shadowOffsetY = 4; c.fill(path);
@@ -246,21 +301,21 @@
     c.restore();
   }
   // Words typing themselves in; the last couple land white.
+  const fontOf = (font) => (MK2 ? String(font).replace(/"Doto"[^,]*(,\s*"[^"]+")*/g, DISPLAYF).replace(/"(?:Martian Mono|Cascadia Mono)"[^,]*(,\s*"[^"]+")*/g, UIF) : font);
   function typed(c, str, x, y, font, color, u, o = {}) {
     str = String(str ?? '');
-    c.save(); c.font = R.rtlFont(str, font); c.textBaseline = o.baseline || 'alphabetic'; c.textAlign = 'left';
+    const useFont = fontOf(font);
+    c.save(); c.font = R.rtlFont(str, useFont); c.textBaseline = o.baseline || 'alphabetic'; c.textAlign = 'left';
     const full = c.measureText(str).width, x0 = o.anchor === 'middle' ? x - full / 2 : o.anchor === 'end' ? x - full : x;
-    // With reduced motion the words are simply there.
     const n = reduced() ? str.length : Math.floor(str.length * clamp(u, 0, 1));
-    // Still typing in: keep repainting until it's all there (a card stopped after 1.5 s, freezing long text mid-word).
     if (n < str.length) touch(0.1);
     if (o.rim) { c.lineWidth = o.rim; c.strokeStyle = EDGE; c.lineJoin = 'round'; c.strokeText(str.slice(0, n), x0, y); }
     if (n >= str.length || o.land === false) { c.fillStyle = color; c.fillText(str.slice(0, n), x0, y); }
-    else { const head = str.slice(0, Math.max(0, n - 2)); c.fillStyle = color; c.fillText(head, x0, y); c.fillStyle = '#ffffff'; c.fillText(str.slice(head.length, n), x0 + c.measureText(head).width, y); }
+    else { const head = str.slice(0, Math.max(0, n - 2)); c.fillStyle = color; c.fillText(head, x0, y); c.fillStyle = MK2 ? MK2.flash : '#ffffff'; c.fillText(str.slice(head.length, n), x0 + c.measureText(head).width, y); }
     c.restore();
     return full;
   }
-  const textW = (str, font) => { meas.font = font; return meas.measureText(String(str)).width; };
+  const textW = (str, font) => { syncPalette(); meas.font = fontOf(font); return meas.measureText(String(str)).width; };
   // Cut to fit maxW px with an ellipsis (by measured width, not a character count).
   function ellipsize(str, maxW, font) {
     str = String(str ?? '');
@@ -276,7 +331,7 @@
   // Lines of at most w px. A word wider than a line (a link, a long name) is broken across lines; past max rows the
   // last one ends in an ellipsis.
   function wrapRows(str, w, font, max = Infinity) {
-    meas.font = font;
+    syncPalette(); meas.font = fontOf(font);
     const fits = (t) => meas.measureText(t).width <= w, rows = [];
     for (const para of String(str ?? '').split('\n')) {
       let row = '';
@@ -331,13 +386,21 @@
   const CHIP = (k = 1) => `700 ${11 * k}px ${MONO}`;
   const pillSize = (s) => [Math.round(textW(s, CHIP()) + 22), 23];
   function chip(b, x, y, w, h, str, age, o = {}) {
-    const k = o.k || 1, cx = x + w / 2, cy = y + h / 2 + 0.5, type = (age - 0.08) / (0.12 + String(str).length * 0.025), fill = o.color || ACC;
-    const u = clamp(age / 0.2, 0, 1), drop = reduced() ? 0 : Math.round((1 - u) * 3) * 3;
+    syncPalette();
+    const k = o.k || 1, cx = x + w / 2, cy = y + h / 2 + 0.5, type = (age - 0.08) / (0.12 + String(str).length * 0.025), fill = o.color || (MK2 ? MK2.badge : ACC);
+    const u = clamp(age / 0.2, 0, 1), drop = reduced() ? 0 : (MK2 ? (1 - u) * 6 : Math.round((1 - u) * 3) * 3);
     b.save(); b.translate(0, -drop);
     if (o.down) b.translate(0, 2);
-    b.fillStyle = mixHex(fill, '#000000', 0.62); b.fill(steppedPath(x, y + (o.down ? 1 : 3), w, h, P));
-    b.fillStyle = o.hover ? mixHex(fill, '#ffffff', 0.3) : fill; b.fill(steppedPath(x, y, w, h, P));
-    b.fillStyle = 'rgba(255,255,255,0.55)'; b.fillRect(x + P, y + 1, w - 2 * P, 1.5); b.fillStyle = 'rgba(3,39,34,0.25)'; b.fillRect(x + P, y + h - 2.5, w - 2 * P, 1.5);
+    if (MK2) {
+      const p = mkRoundPath(x, y, w, h, Math.min(10, h / 2));
+      b.shadowColor = 'rgba(0,0,0,0.22)'; b.shadowBlur = 8; b.shadowOffsetY = 2;
+      b.fillStyle = o.hover ? mixHex(fill, '#ffffff', 0.22) : fill; b.fill(p);
+      b.shadowBlur = 0; b.strokeStyle = MK2.acc; b.lineWidth = 1; b.stroke(p);
+    } else {
+      b.fillStyle = mixHex(fill, '#000000', 0.62); b.fill(steppedPath(x, y + (o.down ? 1 : 3), w, h, P));
+      b.fillStyle = o.hover ? mixHex(fill, '#ffffff', 0.3) : fill; b.fill(steppedPath(x, y, w, h, P));
+      b.fillStyle = 'rgba(255,255,255,0.55)'; b.fillRect(x + P, y + 1, w - 2 * P, 1.5); b.fillStyle = 'rgba(3,39,34,0.25)'; b.fillRect(x + P, y + h - 2.5, w - 2 * P, 1.5);
+    }
     typed(b, str, cx, cy, CHIP(k), INKDARK, type, { anchor: 'middle', baseline: 'middle', land: false });
     b.restore();
   }
@@ -382,6 +445,7 @@
   }
   // A small report in our chrome near the cursor: copied, opening, handed off.
   function toast(str, sub, o = {}) {
+    syncPalette();
     const [x, y] = tipNow(), w = Math.min(420, Math.max(textW(str, `600 11px ${MONO}`), sub ? textW(sub, `400 11px ${MONO}`) : 0) + 50), h = sub ? 46 : 28;
     // Clear of the cursor, and stacked under any toast still showing (several actions in one beat).
     const S = scr(), live = marks.filter((m) => m.alive && m.kind === 'toast' && !m.leave);
@@ -393,7 +457,12 @@
       b.save(); b.globalAlpha *= 1 - out; b.translate(0, (1 - back(u)) * 10);
       chrome(b, bx, by, w, h);
       const cx = bx + 16, cy = by + 14;
-      if (o.spin) for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2, on = (Math.floor(t * 10) - k + 8) % 8 < 3; b.fillStyle = on ? ACC : DEEP; b.fillRect(Math.round(cx + Math.cos(a) * 6) - 1.5, Math.round(cy + Math.sin(a) * 6) - 1.5, 3, 3); }
+      if (MK2) {
+        b.save(); b.strokeStyle = ACC; b.lineWidth = 1.8; b.lineCap = 'round'; b.lineJoin = 'round'; b.beginPath();
+        if (o.spin) { const a = t * 5.2; b.arc(cx, cy, 5.5, a, a + Math.PI * 1.35); }
+        else { b.moveTo(cx - 5, cy); b.lineTo(cx - 1.5, cy + 3.5); b.lineTo(cx + 6, cy - 4.5); }
+        b.stroke(); b.restore();
+      } else if (o.spin) for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2, on = (Math.floor(t * 10) - k + 8) % 8 < 3; b.fillStyle = on ? ACC : DEEP; b.fillRect(Math.round(cx + Math.cos(a) * 6) - 1.5, Math.round(cy + Math.sin(a) * 6) - 1.5, 3, 3); }
       else { b.fillStyle = ACC; [[-5, 0], [-2, 3], [1, 0], [4, -3], [7, -6]].forEach(([dx, dy]) => b.fillRect(cx + dx - 1.5, cy + dy - 1.5, 3, 3)); }
       typed(b, ellipsize(str, w - 44, `600 11px ${MONO}`), bx + 32, by + 18, `600 11px ${MONO}`, TEXT, (t - this.born) / 0.4);
       if (subText) typed(b, subText, bx + 32, by + 36, `400 11px ${MONO}`, DIM, (t - this.born - 0.2) / 0.6);
@@ -465,9 +534,18 @@
       await name(m.part, s.marked, m.label);
     },
     async spotlight(m) {
-      const [x, y, w, h] = rectOf(m), p = 8, g = (v) => Math.round(v / P) * P, hole = [g(x - p), g(y - p), g(w + 2 * p), g(h + 2 * p)];
+      syncPalette();
+      const [x, y, w, h] = rectOf(m), p = 8, g = (v) => Math.round(v / P) * P, hole = MK2 ? [x - p, y - p, w + 2 * p, h + 2 * p] : [g(x - p), g(y - p), g(w + 2 * p), g(h + 2 * p)];
       add({ z: 0, part: m.part, screen: true, p: 1, box: () => [0, 0, W, H], draw(b, l, t) {
-        const u = clamp((t - this.born) / 0.5, 0, 1), BAND = 6, e = BAND * P;
+        const u = clamp((t - this.born) / 0.5, 0, 1);
+        if (MK2) {
+          const outer = new Path2D(); outer.rect(0, 0, W, H);
+          const inner = mkRoundPath(hole[0], hole[1], hole[2], hole[3], 12); outer.addPath(inner);
+          b.fillStyle = `rgba(10,14,22,${0.56 * u})`; b.fill(outer, 'evenodd');
+          l.save(); l.globalAlpha *= u; l.strokeStyle = ACC; l.lineWidth = 2; l.stroke(inner); l.restore();
+          return;
+        }
+        const BAND = 6, e = BAND * P;
         b.fillStyle = `rgba(3,14,16,${0.62 * u})`;
         const outer = new Path2D(); outer.rect(0, 0, W, H); outer.rect(hole[0] - e, hole[1] - e, hole[2] + 2 * e, hole[3] + 2 * e); b.fill(outer, 'evenodd');
         // a dithered falloff round the opening (our pixels) instead of a blur
@@ -530,7 +608,7 @@
     const s = strokeMark(part, curve, tone(o.tone), { screen: o.screen ?? true, hp: 0, box: () => boxOf([...curve, ...head]), live: o.flow ? () => !reduced() && s.hp >= 1 : undefined,
       more(bb, l, t) {
         if (this.hp) pen(bb, l, this, head, this.hp, this.color, { key: 'h' });
-        if (o.flow && this.hp >= 1) { const gap = L / Math.max(1, Math.round(L / 46)), d0 = reduced() ? gap / 2 : (t * 60) % gap; l.fillStyle = HOT; for (let d = d0; d < L; d += gap) { const [px, py] = at(curve, d / L); l.fillRect(Math.round(px) - 2, Math.round(py) - 2, 4, 4); } }
+        if (o.flow && this.hp >= 1) { const gap = L / Math.max(1, Math.round(L / 46)), d0 = reduced() ? gap / 2 : (t * 60) % gap; l.fillStyle = HOT; for (let d = d0; d < L; d += gap) { const [px, py] = at(curve, d / L); if (MK2) { l.beginPath(); l.arc(px, py, 2.4, 0, Math.PI * 2); l.fill(); } else l.fillRect(Math.round(px) - 2, Math.round(py) - 2, 4, 4); } }
       } });
     await drawStroke(s); await trace(head, 0.22, (e) => (s.hp = e)); await rest(end[0], end[1]);
     return s;
@@ -581,18 +659,24 @@
     // Cards keep a small gap from each other (their boxes already include the shadow), marks a bigger one. A card
     // that's fading out is no longer in the way.
     const panel = R.panel?.rect, up = marks.filter((m) => m.alive && m.card && !m.leaving);
-    const taken = [...up.map((m) => grow(markBox(m), 6)), ...markedNow().map((r) => grow(r, 10)), ...pillsNow(), ...(panel ? [grow(panel, 6)] : [])];
+    const ubRects = R.unibody?.active?.() ? (R.unibody.rects?.() ?? []) : [];
+    const taken = [...up.map((m) => grow(markBox(m), 6)), ...markedNow().map((r) => grow(r, 10)), ...pillsNow(), ...ubRects.map((r) => grow(r, 12)), ...(panel ? [grow(panel, 6)] : [])];
     const roomL = !!winRect && winRect[0] - S[0] >= w + 28, roomR = !!winRect && S[2] - (winRect[0] + winRect[2]) >= w + 28;
     // A window that fills the screen leaves no room beside it: then cards go over it like on an empty screen.
     const overWin = !winRect || (!roomL && !roomR);
     const fits = (x) => x >= S[0] + 8 && x + w <= S[2] - 8 && (overWin || x >= winRect[0] + winRect[2] || x + w <= winRect[0]);
-    const xs = [];
+    const xs = [], ub = ubRects[0];
     if (side) { const x = S[2] - Math.max(w, side.width - 32) / 2 - w / 2 - 16; for (let y = top; y + h <= bot; y += 12) { const r = [x, y, w, h]; if (!taken.some((q) => overlap(r, q) > 0)) return r; } if (!strict) return [x, top, w, h]; }
+    if (ub) { for (const cx of [ub[0] - w - 16, ub[0] + ub[2] + 16]) if (fits(cx)) xs.push(cx); }
     if (roomL || overWin) xs.push(S[0] + 16);
     for (const b of up.map(markBox).sort((a, q) => a[0] - q[0])) { const x = b[0] + b[2] + 8; if (fits(x)) xs.push(x); }
     if (roomR) xs.push(winRect[0] + winRect[2] + 20);
     xs.push(S[0] + 16, S[2] - w - 16);
-    for (const x of xs) for (let y = top; y + h <= bot; y += 12) { const r = [x, y, w, h]; if (!taken.some((q) => overlap(r, q) > 0)) return r; }
+    const y0 = ub ? clamp(Math.round((ub[1] - 40) / 12) * 12, top, Math.max(top, bot - h)) : top;
+    const ys = [];
+    for (let y = y0; y + h <= bot; y += 12) ys.push(y);
+    for (let y = y0 - 12; y >= top; y -= 12) if (y + h <= bot) ys.push(y);
+    for (const x of xs) for (const y of ys) { const r = [x, y, w, h]; if (!taken.some((q) => overlap(r, q) > 0)) return r; }
     // Too tall to fit between the top and the caption: the first column where it covers nothing else, from the top.
     for (const x of xs) { const r = [x, top, w, h]; if (!taken.some((q) => overlap(r, q) > 0)) return r; }
     // Nowhere free. strict: the caller makes room first (roomFor); else top left, over what's there.
@@ -618,11 +702,22 @@
   // The pin button in a card's title bar, centred on (px, py): drawn like the full-screen and close buttons; pinned, it
   // sits on a lit tile (the filled-button look), so the state shows by shape as well as colour.
   function pinIcon(b, px, py, m) {
-    if (m.pinned) { b.fillStyle = m.hoverPin ? HOT : ACC; b.fillRect(px - 10, py - 9, 20, 18); }
+    if (m.pinned) {
+      b.fillStyle = m.hoverPin ? HOT : ACC;
+      if (MK2) b.fill(mkRoundPath(px - 10, py - 9, 20, 18, 6)); else b.fillRect(px - 10, py - 9, 20, 18);
+    }
     b.fillStyle = m.pinned ? INKDARK : m.hoverPin ? HOT : DIM;
+    if (MK2) {
+      b.save(); b.strokeStyle = b.fillStyle; b.lineWidth = 1.6; b.lineCap = 'round'; b.lineJoin = 'round';
+      b.beginPath(); b.moveTo(px - 3.5, py - 5); b.lineTo(px + 3.5, py - 5);
+      b.moveTo(px - 2.2, py - 5); b.lineTo(px - 2.2, py - 0.5); b.lineTo(px - 4.5, py + 1.5); b.lineTo(px + 4.5, py + 1.5); b.lineTo(px + 2.2, py - 0.5); b.lineTo(px + 2.2, py - 5);
+      b.moveTo(px, py + 1.5); b.lineTo(px, py + 5.5); b.stroke(); b.restore();
+      return;
+    }
     b.fillRect(px - 4, py - 6, 8, 2); b.fillRect(px - 2, py - 4, 4, 4); b.fillRect(px - 5, py, 10, 2); b.fillRect(px - 1, py + 2, 2, 4);
   }
   async function card(m, w, h, inner, o = {}) {
+    syncPalette();
     let full = h;
     h = Math.min(full, maxCardH());
     // The size the assistant chose (draw's card_size): small or large opens zoomed (never past the screen), placed for
@@ -650,37 +745,59 @@
         chrome(b, x, y, this.cw, this.ch, { edge: o.edge ? colorOf(this, this.color) : ACC });
         if (this.p < 1) return;
         if (bar) {
-          b.fillStyle = 'rgba(120,255,226,0.06)'; b.fillRect(x + 2, y + 2, w - 4, bar - 2);
-          b.fillStyle = DEEP; b.fillRect(x + 2, y + bar, w - 4, 1);
-          [0, 1].forEach((k) => { b.fillStyle = k ? DEEP : ACC; b.fillRect(x + 12 + k * 12, y + 11, 5, 5); });
-          if (o.title) typed(b, ellipsize(String(o.title).toLowerCase(), w - 206, `500 10px ${MONO}`), x + w / 2, y + 17, `500 10px ${MONO}`, DIM, (t - this.done) / 0.4, { anchor: 'middle' });
-          // pin: a pixel pushpin with the full-screen and close buttons, drawn like them; pinned, it sits on a lit tile
-          // (the filled-button look), so the state shows by shape as well as colour. The card stays until its ×.
+          if (MK2) {
+            b.save(); b.beginPath(); b.rect(x + 2, y + 2, w - 4, bar - 2); b.clip();
+            b.fillStyle = BAR_BG; b.fill(mkRoundPath(x + 2, y + 2, w - 4, bar + 12, 12));
+            b.restore();
+          } else b.fillStyle = BAR_BG, b.fillRect(x + 4, y + 4, w - 8, bar - 4);
+          b.fillStyle = DEEP; b.fillRect(x + 4, y + bar, w - 8, 1);
+          if (MK2) {
+            b.save(); b.fillStyle = MK2.acc; b.shadowColor = rgba(MK2.acc, 0.7); b.shadowBlur = 8;
+            b.beginPath(); b.arc(x + 17, y + 14, 4, 0, Math.PI * 2); b.fill(); b.restore();
+          } else [0, 1].forEach((k) => { b.fillStyle = k ? DEEP : ACC; b.fillRect(x + 12 + k * 12, y + 11, 5, 5); });
+          if (o.title) typed(b, ellipsize(MK2 ? String(o.title) : String(o.title).toLowerCase(), w - 200, `600 ${MK2 ? 11.5 : 10}px ${MONO}`), MK2 ? x + 29 : x + w / 2, y + 17, `600 ${MK2 ? 11.5 : 10}px ${MONO}`, MK2 ? TEXT : DIM, (t - this.done) / 0.4, MK2 ? undefined : { anchor: 'middle' });
           pinIcon(b, x + w - 70, y + 13, this);
-          // save as image: a pixel arrow down into a tray, left of the pin
-          { const sx = x + w - 95, sy = y + 13; b.fillStyle = this.hoverSave ? HOT : this.saved && now() - this.saved < 1.2 ? ACC : DIM;
-            b.fillRect(sx - 1, sy - 6, 2, 7); b.fillRect(sx - 3, sy - 1, 6, 2); b.fillRect(sx - 2, sy + 1, 4, 1); b.fillRect(sx - 5, sy + 3, 10, 2); b.fillRect(sx - 5, sy + 1, 2, 2); b.fillRect(sx + 3, sy + 1, 2, 2); }
-          // full screen: four pixel corners (pointing in once it's full)
-          { const fx = x + w - 44, fy = y + 13, s = 4, f = this.full ? -1 : 1;
-            b.fillStyle = this.hoverFull ? HOT : DIM;
-            for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-              const cx = fx + sx * s, cy = fy + sy * s;
-              b.fillRect(cx - (sx * f < 0 ? 0 : 2), cy - 1, 3, 2); b.fillRect(cx - 1, cy - (sy * f < 0 ? 0 : 2), 2, 3);
+          { const sx = x + w - 95, sy = y + 13, col = this.hoverSave ? HOT : this.saved && now() - this.saved < 1.2 ? ACC : DIM;
+            if (MK2) {
+              b.save(); b.strokeStyle = col; b.lineWidth = 1.6; b.lineCap = 'round'; b.lineJoin = 'round';
+              b.beginPath(); b.moveTo(sx, sy - 5); b.lineTo(sx, sy + 1); b.moveTo(sx - 3, sy - 2); b.lineTo(sx, sy + 1); b.lineTo(sx + 3, sy - 2);
+              b.moveTo(sx - 4.5, sy + 2.5); b.lineTo(sx - 4.5, sy + 4.5); b.lineTo(sx + 4.5, sy + 4.5); b.lineTo(sx + 4.5, sy + 2.5); b.stroke(); b.restore();
+            } else {
+              b.fillStyle = col;
+              b.fillRect(sx - 1, sy - 6, 2, 7); b.fillRect(sx - 3, sy - 1, 6, 2); b.fillRect(sx - 2, sy + 1, 4, 1); b.fillRect(sx - 5, sy + 3, 10, 2); b.fillRect(sx - 5, sy + 1, 2, 2); b.fillRect(sx + 3, sy + 1, 2, 2);
             } }
-          // close: a small pixel ×
+          { const fx = x + w - 44, fy = y + 13, s = 4, f = this.full ? -1 : 1;
+            if (MK2) {
+              b.save(); b.strokeStyle = this.hoverFull ? HOT : DIM; b.lineWidth = 1.5; b.lineCap = 'round'; b.lineJoin = 'round'; b.beginPath();
+              for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+                const cx = fx + sx * s, cy = fy + sy * s;
+                b.moveTo(cx - sx * f * 3, cy); b.lineTo(cx, cy); b.lineTo(cx, cy - sy * f * 3);
+              }
+              b.stroke(); b.restore();
+            } else {
+              b.fillStyle = this.hoverFull ? HOT : DIM;
+              for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+                const cx = fx + sx * s, cy = fy + sy * s;
+                b.fillRect(cx - (sx * f < 0 ? 0 : 2), cy - 1, 3, 2); b.fillRect(cx - 1, cy - (sy * f < 0 ? 0 : 2), 2, 3);
+              }
+            } }
           const cx = x + w - 18, cy = y + 13, hot = this.hoverClose;
-          b.fillStyle = hot ? HOT : DIM; for (let k = -3; k <= 3; k++) { b.fillRect(cx + k - 1, cy + k - 1, 2, 2); b.fillRect(cx + k - 1, cy - k - 1, 2, 2); }
+          if (MK2) {
+            b.save(); b.strokeStyle = hot ? ACC : DIM; b.lineWidth = 1.6; b.lineCap = 'round';
+            b.beginPath(); b.moveTo(cx - 3.5, cy - 3.5); b.lineTo(cx + 3.5, cy + 3.5); b.moveTo(cx + 3.5, cy - 3.5); b.lineTo(cx - 3.5, cy + 3.5); b.stroke(); b.restore();
+          } else { b.fillStyle = hot ? HOT : DIM; for (let k = -3; k <= 3; k++) { b.fillRect(cx + k - 1, cy + k - 1, 2, 2); b.fillRect(cx + k - 1, cy - k - 1, 2, 2); } }
         }
-        // A last guard: nothing inside a card is drawn outside it.
-        for (const c of [b, l]) { c.save(); c.beginPath(); c.rect(x + 2, y + bar + 1, w - 4, h - bar - 3); c.clip(); }
+        for (const c of [b, l]) { c.save(); c.beginPath(); c.rect(x + 4, y + bar + 1, w - 8, h - bar - 5); c.clip(); }
         try { inner.call(this, b, l, t, x, y + bar - this.sy, t - this.done); } finally { b.restore(); l.restore(); }
         if (this.scrollMax > 0) {
           const top = y + bar + 6, len = h - bar - 12, th = Math.max(18, (len * h) / full), ty = top + (len - th) * (this.sy / this.scrollMax);
-          b.fillStyle = rgba(ACC, 0.15); b.fillRect(x + w - 7, top, 2, len);
-          b.fillStyle = ACC; b.fillRect(x + w - 7, ty, 2, th);
+          b.fillStyle = rgba(MID, 0.16); b.fillRect(x + w - 8, top, 2, len);
+          b.fillStyle = MID; b.fill(mkRoundPath(x + w - 8, ty, 3, th, 1.5));
         }
-        // resize grip: three pixel steps in the bottom right corner
-        if (this.p >= 1 && !this.full) { b.fillStyle = this.hoverGrip ? HOT : rgba(ACC, 0.45); for (let k = 0; k < 3; k++) for (let j = 0; j <= k; j++) b.fillRect(x + w - 6 - j * 4, y + h - 14 + k * 4, 2, 2); }
+        if (this.p >= 1 && !this.full) {
+          if (MK2) { b.save(); b.strokeStyle = this.hoverGrip ? ACC : MID; b.lineWidth = 1.4; b.lineCap = 'round'; b.beginPath(); b.moveTo(x + w - 12, y + h - 6); b.lineTo(x + w - 6, y + h - 6); b.lineTo(x + w - 6, y + h - 12); b.stroke(); b.restore(); }
+          else { b.fillStyle = this.hoverGrip ? HOT : rgba(ACC, 0.45); for (let k = 0; k < 3; k++) for (let j = 0; j <= k; j++) b.fillRect(x + w - 6 - j * 4, y + h - 14 + k * 4, 2, 2); }
+        }
       },
       hits() {
         const out = bar ? [{ rect: [x + w - 28, y + 2, 26, 22], kind: 'close', part: m.part }, { rect: [x + w - 54, y + 2, 22, 22], kind: 'full', part: m.part }, { rect: [x + w - 82, y + 2, 24, 22], kind: 'pin', part: m.part }, { rect: [x + w - 106, y + 2, 22, 22], kind: 'save', part: m.part, title: o.title || m.kind }, { rect: [x, y, w - 108, bar], kind: 'drag', part: m.part }] : [{ rect: [x, y, w, Math.min(h, 24)], kind: 'drag', part: m.part }];
@@ -706,19 +823,20 @@
     if (m.tie?.rect) { const T = locRect(m.tie.rect), C = [x, y, w, h], tc = [T[0] + T[2] / 2, T[1] + T[3] / 2]; await arrow(m.part, edgeToward(T, [x + w / 2, y + h / 2], 6), edgeToward(C, tc, 6), { bend: -0.2, screen: false }); }
     return c;
   }
-  const BODY = `400 13px ${MONO}`, SMALL = `400 11px ${MONO}`;
   // Drawn checklists that are up, by part: each takes its new items (listItems).
   const lists = new Map();
   // The tallest a card may be: the screen less its margins and the caption.
   const maxCardH = () => Math.max(160, scr()[3] - scr()[1] - 100);
   // A row of sources: favicon (or a dot) and name, each opening its link.
   function sourcesRow(c, list, x, y, w, t) {
+    syncPalette();
     let cx = x; const hits = [];
-    c.font = `500 10px ${MONO}`; c.fillStyle = DIM; c.fillText('SOURCES', cx, y); cx += textW('SOURCES', c.font) + 12;
+    c.font = fontOf(`500 10px ${MONO}`); c.fillStyle = DIM; c.fillText('SOURCES', cx, y); cx += textW('SOURCES', c.font) + 12;
     for (const s of list) {
       const nw = textW(s.name, SMALL) + 26;
       if (cx + nw > x + w) break;
-      if (s.img?.complete && s.img.naturalWidth) c.drawImage(s.img, cx, y - 10, 12, 12); else { c.fillStyle = MID; c.fillRect(cx + 3, y - 7, 6, 6); }
+      if (s.img?.complete && s.img.naturalWidth) c.drawImage(s.img, cx, y - 10, 12, 12);
+      else { c.fillStyle = MID; if (MK2) { c.beginPath(); c.arc(cx + 6, y - 4, 3, 0, Math.PI * 2); c.fill(); } else c.fillRect(cx + 3, y - 7, 6, 6); }
       typed(c, s.name, cx + 16, y, SMALL, DIM, t / 0.4);
       hits.push({ rect: [cx - 2, y - 13, nw, 18], kind: 'link', url: s.url });
       cx += nw;
@@ -728,6 +846,7 @@
   const loadIcons = (list) => (list ?? []).map((s) => { const o = { ...s }; if (s.icon) { o.img = new Image(); o.img.onload = () => touch(); o.img.src = s.icon; } return o; });
   const CARDS_DRAW = {
     async card(m) {
+      syncPalette();
       const HEAD = `800 22px ${DOTO}`, srcs = loadIcons(m.sources);
       // Everything shown: laid out 340 wide, then 440 and 560 while it's taller than the screen allows; past that it scrolls.
       const lay = (w) => {
@@ -751,16 +870,26 @@
       c.more = () => hits.map((q) => ({ ...q, part: m.part }));
     },
     async note(m) {
-      // All of it; a long note goes wider rather than very tall.
+      syncPalette();
       const narrow = wrapRows(m.text, 210 - 28, `500 13px ${MONO}`), w = narrow.length > 12 ? 320 : 210;
-      const rows = w === 210 ? narrow : wrapRows(m.text, w - 28, `500 13px ${MONO}`), h = 40 + rows.length * 19;
-      await card(m, w, h, function (b, l, t, x, y, age) { b.fillStyle = colorOf(this, this.color); b.fillRect(x + 8, y + 8, w - 16, 3); wrapped(b, rows, x + 14, y + 32, 19, `500 13px ${MONO}`, TEXT, age / (0.3 + m.text.length * 0.025)); }, { bar: false, edge: true });
+      const rows = w === 210 ? narrow : wrapRows(m.text, w - 28, `500 13px ${MONO}`), h = (MK2 ? 48 : 40) + rows.length * 19;
+      await card(m, w, h, function (b, l, t, x, y, age) {
+        if (MK2) {
+          b.fillStyle = MK2.badge; b.fill(mkRoundPath(x + 12, y + 10, 88, 16, 6));
+          typed(b, 'KEINE PANIK', x + 56, y + 18.5, `800 9.5px ${SERIF}`, INKDARK, 1, { anchor: 'middle', baseline: 'middle', land: false });
+          wrapped(b, rows, x + 14, y + 40, 19, `500 13px ${UIF}`, TEXT, age / (0.3 + m.text.length * 0.025));
+        } else {
+          b.fillStyle = colorOf(this, this.color); b.fillRect(x + 8, y + 8, w - 16, 3);
+          wrapped(b, rows, x + 14, y + 32, 19, `500 13px ${MONO}`, TEXT, age / (0.3 + m.text.length * 0.025));
+        }
+      }, { bar: false, edge: true });
       sfx('page');
     },
     // A mind map: the topic on the left, its branches beside it, each branch's points behind a +. A click on a branch
     // opens or closes its points (the map slides to make room); a click on the topic opens or closes them all. The
     // card is sized for everything open, so nothing moves out from under the pointer.
     async mindmap(m) {
+      syncPalette();
       const ROOTF = `800 16px ${DOTO}`, RW = 150, BW = 160, LW = 180, GAP = 36, PX = 16;
       const rootRows = wrapRows(m.title || 'topic', RW - 20, ROOTF), rootH = rootRows.length * 20 + 18;
       const B = (m.branches ?? []).slice(0, 8).map((q) => {
@@ -799,7 +928,7 @@
         hits = [];
         const ry = y + CH / 2, grow = clamp(age / 0.5, 0, 1);
         // the topic
-        const rpath = steppedPath(x + RX, ry - rootH / 2, RW, rootH, P);
+        const rpath = framePath(x + RX, ry - rootH / 2, RW, rootH, P);
         b.fillStyle = rgba(ACC, 0.08); b.fill(rpath); b.strokeStyle = this.hoverId === 'root' ? HOT : ACC; b.lineWidth = 2; b.stroke(rpath);
         rootRows.forEach((r, k2) => typed(b, r, x + RX + RW / 2, ry - rootH / 2 + 22 + k2 * 20, ROOTF, TEXT, age / 0.4, { anchor: 'middle' }));
         hits.push({ rect: [x + RX, ry - rootH / 2, RW, rootH], kind: 'pick', id: 'root' });
@@ -809,13 +938,14 @@
           const by = y + q.y, col = tone(q.tone) ?? this.color, hot = this.hoverId === `b${i}`;
           b.globalAlpha *= a; b.strokeStyle = rgba(col, 0.7); b.lineWidth = 2;
           curve(b, x + RX + RW, ry, x + BX, by);
-          const bp = steppedPath(x + BX, by - q.h / 2, BW, q.h, P);
+          const bp = framePath(x + BX, by - q.h / 2, BW, q.h, P);
           b.fillStyle = rgba(col, hot ? 0.14 : 0.06); b.fill(bp); b.strokeStyle = hot ? HOT : col; b.stroke(bp);
           q.rows.forEach((r, k2) => typed(b, r, x + BX + 12, by - q.h / 2 + 19 + k2 * 17, BODY, TEXT, a));
           if (q.leaves.length) {
             // + or − in the box's right edge
             const px = x + BX + BW - 12, py = by; b.fillStyle = hot ? HOT : col;
-            b.fillRect(px - 4, py - 1, 9, 2); if (!open.has(i)) b.fillRect(px - 1, py - 4, 2, 9);
+            if (MK2) { b.save(); b.strokeStyle = b.fillStyle; b.lineWidth = 1.6; b.lineCap = 'round'; b.beginPath(); b.moveTo(px - 4, py); b.lineTo(px + 4, py); if (!open.has(i)) { b.moveTo(px, py - 4); b.lineTo(px, py + 4); } b.stroke(); b.restore(); }
+            else { b.fillRect(px - 4, py - 1, 9, 2); if (!open.has(i)) b.fillRect(px - 1, py - 4, 2, 9); }
             hits.push({ rect: [x + BX, by - q.h / 2, BW, q.h], kind: 'pick', id: `b${i}` });
           }
           if (q.op > 0.02) {
@@ -823,8 +953,8 @@
             q.leaves.forEach((L, j) => {
               const ly = y + q.ly[j];
               b.strokeStyle = rgba(col, 0.5); b.lineWidth = 1.5; curve(b, x + BX + BW, by, x + LX, ly);
-              b.fillStyle = rgba(col, 0.9); b.fillRect(x + LX, ly - 2, 4, 4);
-              L.rows.forEach((r, k2) => { b.font = SMALL; b.fillStyle = TEXT; b.textAlign = 'left'; b.fillText(r, x + LX + 10, ly - L.h / 2 + 15 + k2 * 14); });
+              b.fillStyle = rgba(col, 0.9); if (MK2) { b.beginPath(); b.arc(x + LX + 2, ly, 2.5, 0, Math.PI * 2); b.fill(); } else b.fillRect(x + LX, ly - 2, 4, 4);
+              L.rows.forEach((r, k2) => { b.font = fontOf(SMALL); b.fillStyle = TEXT; b.textAlign = 'left'; b.fillText(r, x + LX + 10, ly - L.h / 2 + 15 + k2 * 14); });
             });
             b.globalAlpha /= q.op;
           }
@@ -842,6 +972,7 @@
     // A checklist: a click on a ring ticks an item off (or back), on its words edits it, and "+ Add" adds one. The
     // sidecar asks for the words and hears every change (list_card), and sends the new items back (listItems).
     async list(m) {
+      syncPalette();
       const TITLE = `800 20px ${DOTO}`, S = { items: m.items.map(String), done: m.items.map(() => false), born: [], ver: m.items.map(() => 0), down: 0 };
       const ticked = new Map(), ink = new Map();
       // The whole title and every point in full: 280 wide, wider while a point runs past three lines or it's too tall.
@@ -868,7 +999,7 @@
           const a = S.born[i] != null ? t - S.born[i] : age - 0.3 - i * 0.26;
           if (a <= 0) return;
           const top = y + tops[i], rh = r.length * 19, done = S.done[i], [key, sh] = shapes(i), tick = `t${i}`, edit = `e${i}`;
-          if (this.hoverId === tick || this.hoverId === edit) { b.fillStyle = rgba(ACC, 0.07); b.fillRect(this.hoverId === tick ? x + 8 : x + 34, top - 5, this.hoverId === tick ? 30 : w - 42, rh + 6); }
+          if (this.hoverId === tick || this.hoverId === edit) { b.fillStyle = rgba(ACC, 0.08); if (MK2) b.fill(mkRoundPath(this.hoverId === tick ? x + 8 : x + 34, top - 5, this.hoverId === tick ? 30 : w - 42, rh + 6, 8)); else b.fillRect(this.hoverId === tick ? x + 8 : x + 34, top - 5, this.hoverId === tick ? 30 : w - 42, rh + 6); }
           pen(b, l, this, placed(this, `r${key}`, sh.ring, x + 18, top), clamp(a / 0.3, 0, 1), done ? MID : this.color, { key: `r${key}`, w: 2.4 });
           wrapped(b, r, x + 40, top + 11, 19, BODY, done ? DIM : TEXT, a / 0.4);
           if (done) {
@@ -910,6 +1041,7 @@
       for (let i = 0; i < S.items.length; i++) { touch(0.5); await sleep(260); }
     },
     async clip(m) {
+      syncPalette();
       const TF = `800 18px ${DOTO}`, CF = `400 12px ${MONO}`;
       // The whole title and text: 320 wide, 420 when long.
       const lay = (w) => { const title = wrapRows(m.title, w - 36, TF), rows = wrapRows(m.text, w - 36, CF); return { w, title, rows, h: 26 + 62 + (title.length - 1) * 22 + rows.length * 18 }; };
@@ -924,6 +1056,7 @@
       c.more = () => hits.map((q) => ({ ...q, part: m.part }));
     },
     async photo(m) {
+      syncPalette();
       const cells = [], cap = m.text || m.title || m.query || '';
       // The picture first (at most 4 s), so the card takes its shape and nothing is cropped.
       const img = m.src && !m.missing ? await new Promise((res) => {
@@ -977,15 +1110,30 @@
       }
       const c = await card(m, w, h, function (b, l, t, x, y, age) {
         const u = clamp(age / 1, 0, 1);
-        if (ready) for (const [gx, gy, v] of cells) { if ((B4[(gy % 4) * 4 + (gx % 4)] + 0.5) / 16 > u * 1.05) continue; b.fillStyle = LED[v]; b.fillRect(x + ix + gx * 3, y + 12 + gy * 3, 3, 3); }
-        else { b.fillStyle = 'rgba(14,92,96,0.25)'; b.fillRect(x + ix, y + 12, pw, ph); typed(b, 'no picture found', x + w / 2, y + 12 + ph / 2, SMALL, DIM, 1, { anchor: 'middle' }); }
+        if (ready && MK2) {
+          const p = mkRoundPath(x + ix, y + 12, pw, ph, 12);
+          b.save(); b.globalAlpha *= u; b.clip(p); b.drawImage(img, x + ix, y + 12, pw, ph); b.restore();
+          b.save(); b.globalAlpha *= u; b.strokeStyle = EDGE; b.lineWidth = 1; b.stroke(p); b.restore();
+        } else if (ready) for (const [gx, gy, v] of cells) { if ((B4[(gy % 4) * 4 + (gx % 4)] + 0.5) / 16 > u * 1.05) continue; b.fillStyle = LED[v]; b.fillRect(x + ix + gx * 3, y + 12 + gy * 3, 3, 3); }
+        else if (MK2) {
+          const p = mkRoundPath(x + ix, y + 12, pw, ph, 12), cx0 = x + ix + pw / 2, cy0 = y + 12 + ph / 2 - 12;
+          b.fillStyle = BAR_BG; b.fill(p); b.strokeStyle = DEEP; b.lineWidth = 1; b.stroke(p);
+          b.save(); b.strokeStyle = DIM; b.lineWidth = 1.6; b.lineCap = 'round'; b.lineJoin = 'round';
+          b.stroke(mkRoundPath(cx0 - 18, cy0 - 13, 36, 26, 6));
+          b.beginPath(); b.arc(cx0 - 7, cy0 - 4, 3, 0, Math.PI * 2); b.moveTo(cx0 - 13, cy0 + 9); b.lineTo(cx0 - 3, cy0); b.lineTo(cx0 + 4, cy0 + 6); b.lineTo(cx0 + 10, cy0 + 1); b.lineTo(cx0 + 14, cy0 + 9); b.stroke(); b.restore();
+          typed(b, jt('Kein Bild verfügbar'), x + w / 2, y + 12 + ph / 2 + 22, SMALL, DIM, 1, { anchor: 'middle' });
+        } else { b.fillStyle = 'rgba(14,92,96,0.25)'; b.fillRect(x + ix, y + 12, pw, ph); typed(b, 'no picture found', x + w / 2, y + 12 + ph / 2, SMALL, DIM, 1, { anchor: 'middle' }); }
         capRows.forEach((r, i) => typed(b, r, x + w / 2, y + capY + i * capLh, CAPF, TEXT, (age - 0.6 - i * 0.15) / 0.5, { anchor: 'middle' }));
         credRows.forEach((r, i) => typed(b, r, x + w / 2, y + credY + i * 14, `400 10px ${MONO}`, DIM, (age - 0.8) / 0.4, { anchor: 'middle' }));
         named.forEach((q, i) => {
           if (q.p <= 0) return;
           pen(b, l, this, placed(this, `n${i}`, q.line, x, y), q.p, this.color, { key: `n${i}`, w: 2.2 });
           q.rows.forEach((r, k) => typed(b, r, x + (q.side ? ix + pw + 10 : ix - 10), y + 12 + q.top + 10 + k * 13, SMALL, TEXT, (t - q.born) / 0.25, { anchor: q.side ? 'start' : 'end' }));
-          if (q.p >= 1) { const px = Math.round(x + q.to[0]), py = Math.round(y + q.to[1]); b.fillStyle = INKDARK; b.fillRect(px - 4, py - 4, 8, 8); l.fillStyle = HOT; l.fillRect(px - 2, py - 2, 4, 4); }
+          if (q.p >= 1) {
+            const px = Math.round(x + q.to[0]), py = Math.round(y + q.to[1]);
+            if (MK2) { b.fillStyle = INKDARK; b.beginPath(); b.arc(px, py, 4.5, 0, Math.PI * 2); b.fill(); l.fillStyle = HOT; l.beginPath(); l.arc(px, py, 2.5, 0, Math.PI * 2); l.fill(); }
+            else { b.fillStyle = INKDARK; b.fillRect(px - 4, py - 4, 8, 8); l.fillStyle = HOT; l.fillRect(px - 2, py - 2, 4, 4); }
+          }
         });
       }, { title: 'photo' });
       sfx('scan');
@@ -999,6 +1147,7 @@
       return c;
     },
     async graph(m) {
+      syncPalette();
       const w = 360, gx0 = 46, gy0 = 22, gw = w - gx0 - 22, gh = 168;
       const all = [...(m.plots ?? []).flatMap((p) => p.points), ...(m.dots ?? []).map((d) => [d.x, d.y])];
       const xr = m.x_range ?? [Math.min(...all.map((p) => p[0])), Math.max(...all.map((p) => p[0]))], yr = m.y_range ?? [Math.min(0, ...all.map((p) => p[1])), Math.max(...all.map((p) => p[1]))];
@@ -1018,7 +1167,7 @@
         const O = this.__off;
         pen(b, l, this, O.axes, ax, MID, { key: 'ax', w: 2.4 });
         if (ax >= 1) {
-          b.font = `400 10px ${MONO}`; b.fillStyle = DIM;
+          b.font = fontOf(`400 10px ${MONO}`); b.fillStyle = DIM;
           for (let k = 0; k <= 4; k++) { const v = xr[0] + ((xr[1] - xr[0]) * k) / 4, v2 = yr[0] + ((yr[1] - yr[0]) * k) / 4; b.textAlign = 'center'; b.fillText(fmt(v), x + sx(v), y + gy0 + gh + 16); b.textAlign = 'right'; b.fillText(fmt(v2), x + gx0 - 8, y + sy(v2) + 3); }
           b.textAlign = 'left';
         }
@@ -1032,6 +1181,7 @@
       for (const d of dots) await trace(d.pts.map(([px, py]) => [px + x, py + y]), 0.3, (e) => (d.p = e));
     },
     async legend(m) {
+      syncPalette();
       // Keys flow onto more lines rather than past the edge.
       const maxW = 420, at0 = []; let cx = 18, row = 0, widest = 0;
       for (const k of m.keys) { const text = ellipsize(k.text, maxW - 54, SMALL), kw = textW(text, SMALL) + 32; if (cx > 18 && cx + kw > maxW - 4) { row++; cx = 18; } at0.push([cx, row, text]); cx += kw; widest = Math.max(widest, cx); }
@@ -1039,6 +1189,7 @@
       await card(m, w, h, function (b, l, t, x, y, age) { m.keys.forEach((k, i) => { const [kx, r, text] = at0[i], ky = y + 20 + r * 22; b.fillStyle = tone(k.tone); b.beginPath(); b.arc(x + kx + 4, ky - 4, 4, 0, Math.PI * 2); b.fill(); typed(b, text, x + kx + 14, ky, SMALL, DIM, age / 0.4); }); }, { bar: false });
     },
     async timeline(m) {
+      syncPalette();
       const ev = m.events, w = clamp(ev.length * 82, 320, 620);
       const xs = ev.map((_, i) => 30 + ((w - 60) * i) / Math.max(1, ev.length - 1));
       // Each event's words in full, wrapped to its own column: halfway to the next event on its side of the line (or
@@ -1070,13 +1221,21 @@
     },
     molecule: (m) => drawMolecule(m),
     async model(m) {
+      syncPalette();
       const w = 320, h = 26 + 236, view3d = R.ink3d?.create(m.parts, w - 24, 210);
       await card(m, w, h, function (b, l, t, x, y, age) {
         if (!view3d) { typed(b, '3D isn’t available here', x + w / 2, y + 100, SMALL, DIM, 1, { anchor: 'middle' }); return; }
         const u = clamp(age / 0.8, 0, 1), f = view3d.frame(reduced() ? 0 : t);
-        for (let i = 0; i < f.lv.length; i++) { const v = f.lv[i]; if (!v) continue; const gx = i % f.gw, gy = (i / f.gw) | 0; if ((B4[(gy % 4) * 4 + (gx % 4)] + 0.5) / 16 > u * 1.05) continue; b.fillStyle = LED[v]; b.fillRect(x + 12 + gx * 3, y + 6 + gy * 3, 3, 3); }
+        const mkShades = MK2 ? [GLASS, rgba(MID, 0.34), rgba(MID, 0.66), ACC, HOT] : LED;
+        for (let i = 0; i < f.lv.length; i++) {
+          const v = f.lv[i]; if (!v) continue; const gx = i % f.gw, gy = (i / f.gw) | 0;
+          if ((B4[(gy % 4) * 4 + (gx % 4)] + 0.5) / 16 > u * 1.05) continue;
+          b.fillStyle = mkShades[v];
+          if (MK2) { b.beginPath(); b.arc(x + 13.5 + gx * 3, y + 7.5 + gy * 3, 1.65, 0, Math.PI * 2); b.fill(); }
+          else b.fillRect(x + 12 + gx * 3, y + 6 + gy * 3, 3, 3);
+        }
         // Labels follow their parts as it turns; one that would land on another this frame waits its turn.
-        if (u >= 1) { const took = []; for (const lab of f.labels) { const lx = x + 12 + lab.x, ly = y + 6 + lab.y, r = [lx - 2, ly - 14, textW(lab.text, `600 10px ${MONO}`) + 10, 16]; if (took.some((q) => overlap(q, r) > 0)) continue; took.push(r); b.fillStyle = ACC; b.fillRect(lx - 1.5, ly - 1.5, 3, 3); typed(b, lab.text, lx + 6, ly - 4, `600 10px ${MONO}`, TEXT, 1, { rim: 3 }); } }
+        if (u >= 1) { const took = []; for (const lab of f.labels) { const lx = x + 12 + lab.x, ly = y + 6 + lab.y, r = [lx - 2, ly - 14, textW(lab.text, `600 10px ${MONO}`) + 10, 16]; if (took.some((q) => overlap(q, r) > 0)) continue; took.push(r); b.fillStyle = ACC; if (MK2) { b.beginPath(); b.arc(lx, ly, 2.2, 0, Math.PI * 2); b.fill(); } else b.fillRect(lx - 1.5, ly - 1.5, 3, 3); typed(b, lab.text, lx + 6, ly - 4, `600 10px ${MONO}`, TEXT, 1, { rim: 3 }); } }
       }, { title: m.title || m.label || 'model', live: () => !!view3d && !reduced() });
       sfx('scan');
     },
@@ -1187,6 +1346,7 @@
   }
   const ATOM_TONE = { O: 'coral', N: 'sky', S: 'amber', P: 'lilac', F: 'lime', Cl: 'lime', Br: 'coral', I: 'lilac' };
   async function drawMolecule(m) {
+    syncPalette();
     const mol = m.mol, { pos, rings } = layoutMolecule(mol), w = 320, bw = w - 48, bh = 214;
     const cap = m.label || m.text || '', CAPF = `800 16px ${DOTO}`, capRows = cap ? wrapRows(cap, w - 24, CAPF) : [];
     const h = 26 + 270 + Math.max(0, capRows.length - 1) * 20;
@@ -1251,6 +1411,7 @@
   const TH = `600 10px ${MONO}`, TD = `400 12px ${MONO}`, TD1 = `600 12px ${MONO}`;
   const tickPts = () => handPath([[0, 6], [4, 10], [12, 0]], 0.3), crossPts = () => [handLine([1, 0], [11, 10], { jitter: 0.3 }), handLine([11, 0], [1, 10], { jitter: 0.3 })];
   async function drawTable(m) {
+    syncPalette();
     const cols = m.columns, n = cols.length, PX = 10, LH = 16, EDGE_X = 8;
     const font = (ci) => (ci === 0 ? TD1 : TD), yn = (v) => { const k = String(v).trim().toLowerCase(); return k === 'yes' ? 1 : k === 'no' ? -1 : 0; };
     // Each column as wide as its longest cell; when that's wider than the card may be, the widest give way and wrap.
@@ -1291,6 +1452,7 @@
   // Whole numbers with thousands separators, a couple of decimals for small ones, M and B for the very big.
   const fmtValue = (v) => (Math.abs(v) >= 1e9 ? `${+(v / 1e9).toFixed(2)}B` : Math.abs(v) >= 1e6 ? `${+(v / 1e6).toFixed(2)}M` : v.toLocaleString('en-US', { maximumFractionDigits: Math.abs(v) < 100 ? 2 : 1 }));
   async function drawBars(m) {
+    syncPalette();
     const bars = m.bars, unit = m.unit ? ` ${m.unit}` : '', top = Math.max(...bars.map((q) => q.value)) || 1, LH = 15, BH = 12;
     // Names on the left (wrapped, never cut), the bar, then its value: the words sit on the card, not on the colour.
     const vals = bars.map((q) => `${fmtValue(q.value)}${unit}`), valW = Math.ceil(Math.max(...vals.map((v) => textW(v, TD1))));
@@ -1307,8 +1469,13 @@
         if (a <= 0) return;
         const u = reduced() ? 1 : ease(clamp(a / 0.5, 0, 1)), full = Math.max(2, (q.value / top) * track), bw = Math.max(2, full * u), col = tone(q.tone);
         if (u < 1) touch(0.1);
-        b.fillStyle = col; b.fillRect(x + x0, mid - BH / 2, bw, BH);
-        b.fillStyle = 'rgba(255,255,255,0.45)'; b.fillRect(x + x0, mid - BH / 2, bw, 1.5); b.fillStyle = 'rgba(3,39,34,0.3)'; b.fillRect(x + x0, mid + BH / 2 - 1.5, bw, 1.5);
+        if (MK2) {
+          b.fillStyle = rgba(MID, 0.12); b.fill(mkRoundPath(x + x0, mid - BH / 2, track, BH, BH / 2));
+          b.fillStyle = col; b.fill(mkRoundPath(x + x0, mid - BH / 2, bw, BH, BH / 2));
+        } else {
+          b.fillStyle = col; b.fillRect(x + x0, mid - BH / 2, bw, BH);
+          b.fillStyle = 'rgba(255,255,255,0.45)'; b.fillRect(x + x0, mid - BH / 2, bw, 1.5); b.fillStyle = 'rgba(3,39,34,0.3)'; b.fillRect(x + x0, mid + BH / 2 - 1.5, bw, 1.5);
+        }
         if (u >= 1) typed(b, vals[i], x + x0 + full + 8, mid + 4, TD1, TEXT, (a - 0.5) / 0.25);
       });
     }, { title: m.title || 'bars' });
@@ -1412,13 +1579,14 @@
     // A decision: pointed at both ends. A start or an end: rounder. A step: a plain box.
     if (nd.n.shape === 'diamond') { path = new Path2D(); [[x + 11, y], [x + w - 11, y], [x + w, y + h / 2], [x + w - 11, y + h], [x + 11, y + h], [x, y + h / 2]].forEach((q, i) => (i ? path.lineTo(q[0], q[1]) : path.moveTo(q[0], q[1]))); path.closePath(); }
     else if (nd.n.shape === 'round') { path = new Path2D(); roundRect(x, y, w, h, Math.min(h / 2, 15)).forEach((q, i) => (i ? path.lineTo(q[0], q[1]) : path.moveTo(q[0], q[1]))); path.closePath(); }
-    else path = steppedPath(x, y, w, h, P);
+    else path = framePath(x, y, w, h, P);
     b.save(); b.globalAlpha *= u;
     b.fillStyle = rgba(ACC, 0.07); b.fill(path); b.strokeStyle = tone(nd.n.tone); b.lineWidth = 1.5; b.stroke(path);
     b.restore();
     nd.rows.forEach((r, k) => typed(b, r, x + w / 2, y + 19 + k * 15, NODEF, TEXT, (age - 0.05) / 0.25, { anchor: 'middle' }));
   }
   async function drawFlow(m) {
+    syncPalette();
     const S = scr(), maxW = Math.min(S[2] - S[0] - 48, 860), maxH = maxCardH() - 26, first = m.dir === 'right';
     // The way it was asked for; turned the other way, or with narrower nodes, when that fits the screen and this doesn't.
     const tries = [[first, 124], [!first, 124], [first, 92], [!first, 92]].map(([r, ww]) => layoutFlow(m, r, ww));
@@ -1432,7 +1600,7 @@
         if (born[i] == null) return;
         if (q.label) q.label.rows.forEach((r, k) => typed(b, r, x + ox + q.label.x, y + q.label.y + k * 13, SMALL, DIM, (t - born[i]) / 0.3));
         // What flows along it: bright squares running from its start to its end (still, with reduced motion).
-        if (q.flow) { const gap = q.len / Math.max(1, Math.round(q.len / 46)), d0 = reduced() ? gap / 2 : (t * 60) % gap; l.fillStyle = HOT; for (let d = d0; d < q.len; d += gap) { const [px, py] = at(q.pts, d / q.len); l.fillRect(Math.round(x + ox + px) - 2, Math.round(y + py) - 2, 4, 4); } }
+        if (q.flow) { const gap = q.len / Math.max(1, Math.round(q.len / 46)), d0 = reduced() ? gap / 2 : (t * 60) % gap; l.fillStyle = HOT; for (let d = d0; d < q.len; d += gap) { const [px, py] = at(q.pts, d / q.len); if (MK2) { l.beginPath(); l.arc(x + ox + px, y + py, 2.4, 0, Math.PI * 2); l.fill(); } else l.fillRect(Math.round(x + ox + px) - 2, Math.round(y + py) - 2, 4, 4); } }
       });
       for (const nd of L.nodes) { const s0 = shown.get(nd.id); if (s0 != null) flowNode(b, nd, x + ox, y, t - s0); }
     }, { title: m.title || 'flow', live: () => moving && !reduced() && born.some((v) => v != null) });
@@ -1529,14 +1697,15 @@
   function paintTex(c, q, x, y, color, frame) {
     c.save(); c.fillStyle = color; c.strokeStyle = color; c.lineWidth = 1.5; c.lineJoin = 'round'; c.lineCap = 'round'; c.textAlign = 'left';
     for (const o of q.ops) {
-      if (o.t === 't') { c.font = o.font; c.textBaseline = 'alphabetic'; c.fillText(o.s, x + o.x, y + o.y); }
-      else if (o.t === 'g') { c.save(); c.translate(x + o.x, y + o.y); c.scale(1, o.ky); c.font = o.font; c.textBaseline = 'middle'; c.fillText(o.s, 0, 0); c.restore(); }
+      if (o.t === 't') { c.font = fontOf(o.font); c.textBaseline = 'alphabetic'; c.fillText(o.s, x + o.x, y + o.y); }
+      else if (o.t === 'g') { c.save(); c.translate(x + o.x, y + o.y); c.scale(1, o.ky); c.font = fontOf(o.font); c.textBaseline = 'middle'; c.fillText(o.s, 0, 0); c.restore(); }
       else if (o.t === 'l') { c.beginPath(); o.pts.forEach(([px, py], i) => (i ? c.lineTo(x + o.x + px, y + o.y + py) : c.moveTo(x + o.x + px, y + o.y + py))); c.stroke(); }
-      else if (o.t === 'r') { c.save(); c.strokeStyle = frame; c.strokeRect(Math.round(x + o.x) + 0.5, Math.round(y + o.y) + 0.5, Math.round(o.w), Math.round(o.h)); c.restore(); }
+      else if (o.t === 'r') { c.save(); c.strokeStyle = frame; if (MK2) c.stroke(mkRoundPath(x + o.x + 0.5, y + o.y + 0.5, o.w, o.h, 6)); else c.strokeRect(Math.round(x + o.x) + 0.5, Math.round(y + o.y) + 0.5, Math.round(o.w), Math.round(o.h)); c.restore(); }
     }
     c.restore();
   }
   async function drawMath(m) {
+    syncPalette();
     const FS = 17, GUT = 26, PADR = 20, NLH = 14, NUMF = `500 10px ${MONO}`;
     // Every step at full size; the card as wide as the widest (300 to 560), and a step wider than that is set smaller to fit.
     const raw = m.steps.map((st) => texBox(st.tree, FS)), w = clamp(Math.ceil(Math.max(...raw.map((q) => q.w))) + GUT + 20 + PADR, 300, 560), room = w - GUT - 20 - PADR;
@@ -1596,6 +1765,7 @@
 
   // ---------------------------------------------------------------- geometry: points, lines, angles and circles
   async function drawGeometry(m) {
+    syncPalette();
     const w = 340, GW = w - 84, GH = 196, col = tone(m.tone);
     const vs = m.vertices, by = new Map(vs.map((v) => [v.id, v])), circles = (m.circles ?? []).filter((q) => by.has(q.at));
     // Fitted to the card: the figure's own units, y up, scaled to fill the drawing area with room for names.
@@ -1664,7 +1834,8 @@
       for (const v of vs) {
         const s0 = seen.get(v.id); if (s0 == null) continue;
         const p = pt.get(v.id), n = names.get(v.id);
-        l.fillStyle = HOT; l.fillRect(Math.round(x + p[0]) - 2, Math.round(y + p[1]) - 2, 4, 4);
+        if (MK2) { l.fillStyle = HOT; l.beginPath(); l.arc(x + p[0], y + p[1], 2.6, 0, Math.PI * 2); l.fill(); }
+        else { l.fillStyle = HOT; l.fillRect(Math.round(x + p[0]) - 2, Math.round(y + p[1]) - 2, 4, 4); }
         typed(b, v.id, x + n[0], y + n[1] + 4, LAB, TEXT, (t - s0) / 0.2, { anchor: 'middle', rim: 3, land: false });
       }
     }, { title: m.title || 'figure' });
@@ -1681,6 +1852,7 @@
   // The sidecar sends the view (west, south, east, north) and which countries to colour in, by their place in
   // world.js. Longitudes are squeezed by the view's latitude so shapes look right; no streets, no terrain.
   async function drawMap(m) {
+    syncPalette();
     const world = R.world, [vw, vs, ve, vn] = m.view, lon0 = (vw + ve) / 2, lat0 = (vs + vn) / 2, kx = Math.max(0.3, Math.cos((lat0 * Math.PI) / 180));
     const PW = Math.max(0.5, (ve - vw) * kx), PH = Math.max(0.5, vn - vs), X0 = 12, Y0 = 10, NAMEF = `600 11px ${MONO}`;
     // 420 wide for most places, wider for a wide one (the world, Russia); a tall one (Chile, Norway) is narrower
@@ -1712,12 +1884,14 @@
       // country filled over it, which leaves the half of the line that lies in the sea. Then the borders, thin and dark.
       const paths = world.countries.map(([, rings]) => pathOf(rings));
       lc.scale(dpr, dpr); lc.lineJoin = 'round';
+      const baseInk = MK2 ? (MK2.mapBase || '#161c28') : LED[0];
       lc.strokeStyle = MID; lc.lineWidth = 3; for (const p of paths) lc.stroke(p);
-      lc.fillStyle = mixHex(DEEP, LED[0], 0.3); for (const p of paths) lc.fill(p, 'evenodd');
-      lc.strokeStyle = rgba(LED[0], 1); lc.lineWidth = 1; for (const p of paths) lc.stroke(p);
+      lc.fillStyle = MK2 ? mixHex(baseInk, ACC, 0.14) : mixHex(DEEP, LED[0], 0.3); for (const p of paths) lc.fill(p, 'evenodd');
+      lc.strokeStyle = rgba(baseInk, 1); lc.lineWidth = 1; for (const p of paths) lc.stroke(p);
     }
+    const baseInk = MK2 ? (MK2.mapBase || '#161c28') : LED[0];
     const pins = (m.pins ?? []).map((p) => ({ ...p, at: proj(p.lon, p.lat, near(p.lon)) })), byName = new Map(pins.map((p) => [p.name, p]));
-    const shaded = world ? (m.shade ?? []).filter((q) => world.countries[q.i]).map((q) => ({ ...q, path: pathOf(world.countries[q.i][1]), edge: tone(q.tone), fill: mixHex(tone(q.tone), LED[0], 0.62), c: proj(q.at[0], q.at[1], near(q.at[0])) })) : [];
+    const shaded = world ? (m.shade ?? []).filter((q) => world.countries[q.i]).map((q) => ({ ...q, path: pathOf(world.countries[q.i][1]), edge: tone(q.tone), fill: mixHex(tone(q.tone), baseInk, MK2 ? 0.48 : 0.62), c: proj(q.at[0], q.at[1], near(q.at[0])) })) : [];
     const routes = (m.routes ?? []).filter((q) => byName.has(q.from) && byName.has(q.to)).map((q) => {
       // A gentle arc between its pins, bowed towards the top of the map.
       const a = byName.get(q.from).at, b = byName.get(q.to).at, d = dist(a, b), n = [-(b[1] - a[1]) / (d || 1), (b[0] - a[0]) / (d || 1)], up = n[1] > 0 ? -1 : 1, c = [(a[0] + b[0]) / 2 + n[0] * d * 0.18 * up, (a[1] + b[1]) / 2 + n[1] * d * 0.18 * up];
@@ -1752,11 +1926,16 @@
       for (const p of pins) {
         if (p.born == null) continue;
         const px = Math.round(mx + p.at[0]), py = Math.round(my + p.at[1]);
-        b.fillStyle = INKDARK; b.fillRect(px - 5, py - 5, 10, 10); l.fillStyle = HOT; l.fillRect(px - 3, py - 3, 6, 6);
+        if (MK2) {
+          b.fillStyle = INKDARK; b.beginPath(); b.arc(px, py, 5, 0, Math.PI * 2); b.fill();
+          l.fillStyle = HOT; l.beginPath(); l.arc(px, py, 3, 0, Math.PI * 2); l.fill();
+        } else {
+          b.fillStyle = INKDARK; b.fillRect(px - 5, py - 5, 10, 10); l.fillStyle = HOT; l.fillRect(px - 3, py - 3, 6, 6);
+        }
         typed(b, p.name, mx + p.name_[0], my + p.name_[1] + 11, NAMEF, TEXT, (t - p.born) / 0.25, { rim: 3 });
       }
       b.restore(); l.restore();
-      b.strokeStyle = DEEP; b.lineWidth = 1; b.strokeRect(mx + 0.5, my + 0.5, mw - 1, mh - 1);
+      b.strokeStyle = DEEP; b.lineWidth = 1; if (MK2) b.stroke(mkRoundPath(mx + 0.5, my + 0.5, mw - 1, mh - 1, 8)); else b.strokeRect(mx + 0.5, my + 0.5, mw - 1, mh - 1);
     }, { title: m.title || 'map' });
     if (!land) return;
     const [x, y] = [markBox(c)[0] + 4 + X0, markBox(c)[1] + 4 + 26 + Y0], inMap = (p) => p[0] >= 0 && p[0] <= mw && p[1] >= 0 && p[1] <= mh;
@@ -1771,6 +1950,7 @@
   // One question at a time. A click on an option marks it right or wrong there and then (a tick or a cross as well as
   // a colour) and shows why; the last Next shows the score and tells the sidecar which options were picked.
   async function drawQuiz(m) {
+    syncPalette();
     const qs = m.questions, QF = `600 13px ${MONO}`, PAD = 18, OPX = 34, NUMF = `500 10px ${MONO}`;
     const lay = (w) => {
       const pages = qs.map((q) => {
@@ -1811,7 +1991,7 @@
       pg.text.forEach((r, k) => typed(b, r, x + PAD, y + 36 + k * 18, QF, TEXT, (a - k * 0.15) / 0.4));
       pg.opts.forEach((rows, k) => {
         const oy = y + pg.tops[k], oh = rows.length * 16 + 14, r = [x + PAD, oy, w - 2 * PAD, oh], right = k === q.right, mine = picked === k, hot = !answered && this.hoverId === `o${k}`;
-        const shown = answered && (right || mine), path = steppedPath(r[0], r[1], r[2], r[3], P);
+        const shown = answered && (right || mine), path = framePath(r[0], r[1], r[2], r[3], P);
         b.save();
         if (answered && !shown) b.globalAlpha *= 0.6;
         b.fillStyle = rgba(ACC, hot ? 0.16 : 0.07); b.fill(path);
@@ -1848,14 +2028,21 @@
 
   // ---------------------------------------------------------------- the welcome tour: job tickets and a goal medal
   async function drawTicket(m) {
+    syncPalette();
     const w = 270, TF = `800 18px ${DOTO}`, titles = wrapRows(m.title, w - 36 - (m.n != null ? 34 : 0), TF), off = (titles.length - 1) * 22;
     const rows = m.text ? wrapRows(m.text, w - 40, `400 12px ${MONO}`) : [], btn = m.action ? 36 : 0, h = 64 + off + rows.length * 17 + btn + 14;
     const k = 1.05, btnText = ellipsize(m.label || jt('Try it'), w - 80, CHIP(k)), realBw = Math.round(textW(btnText, CHIP(k)) + 34);
     let hover = false, down = 0, br = null;
     const c = await card(m, w, h, function (b, l, t, x, y, age) {
       // a ticket: notches on both sides, a dashed tear line, a big number
-      b.fillStyle = 'rgba(3,14,16,1)'; for (const sx of [x - 1, x + w - 9]) b.fillRect(sx, y + 36 + off, 10, 10);
-      b.fillStyle = DEEP; for (let dx = x + 14; dx < x + w - 14; dx += 8) b.fillRect(dx, y + 41 + off, 4, 1);
+      if (MK2) {
+        b.fillStyle = EDGE; b.beginPath(); b.arc(x + 4, y + 41 + off, 5, -Math.PI / 2, Math.PI / 2); b.fill();
+        b.beginPath(); b.arc(x + w - 4, y + 41 + off, 5, Math.PI / 2, Math.PI * 1.5); b.fill();
+        b.save(); b.strokeStyle = DEEP; b.lineWidth = 1; b.setLineDash([4, 4]); b.beginPath(); b.moveTo(x + 14, y + 41 + off); b.lineTo(x + w - 14, y + 41 + off); b.stroke(); b.restore();
+      } else {
+        b.fillStyle = 'rgba(3,14,16,1)'; for (const sx of [x - 1, x + w - 9]) b.fillRect(sx, y + 36 + off, 10, 10);
+        b.fillStyle = DEEP; for (let dx = x + 14; dx < x + w - 14; dx += 8) b.fillRect(dx, y + 41 + off, 4, 1);
+      }
       titles.forEach((r, i) => typed(b, r, x + 18, y + 26 + i * 22, TF, TEXT, (age - i * 0.2) / 0.4));
       if (m.n != null) typed(b, String(m.n).padStart(2, '0'), x + w - 18, y + 26, `800 18px ${DOTO}`, MID, 1, { anchor: 'end' });
       wrapped(b, rows, x + 18, y + 64 + off, 17, `400 12px ${MONO}`, DIM, (age - 0.2) / 0.8);
@@ -1866,6 +2053,7 @@
     sfx('page');
   }
   async function drawMedal(m) {
+    syncPalette();
     const w = 230, ring = loop(0, 0, 120, 120, { pad: 0, r: 60, over: 0.12 }), star = (() => { const pts = []; for (let i = 0; i <= 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5, r = i % 2 ? 16 : 36; pts.push([Math.cos(a) * r, Math.sin(a) * r]); } return handPath(pts, 0.6); })();
     let rp = 0, sp = 0;
     const goal = wrapRows((m.title || 'your goal').toUpperCase(), w - 30, `600 10px ${MONO}`), rows = wrapRows(m.text, w - 40, `600 12px ${MONO}`);
@@ -1878,7 +2066,7 @@
       pen(b, l, this, this.__r, rp, tone('amber'), { key: 'r' }); pen(b, l, this, this.__st, sp, tone('amber'), { key: 's', w: 3 });
       goal.forEach((r, i) => typed(b, r, cx, y + 168 + i * 14, `600 10px ${MONO}`, DIM, (age - 0.6) / 0.4, { anchor: 'middle' }));
       wrapped(b, rows, x + 20, y + 190 + goff, 17, `600 12px ${MONO}`, TEXT, (age - 0.8) / 0.8);
-      if (sp >= 1 && !reduced()) { const g = (Math.sin(t * 2) + 1) / 2; l.fillStyle = rgba(tone('amber'), 0.25 * g); l.fillRect(cx - 2, cy - 48, 4, 4); }
+      if (sp >= 1 && !reduced()) { const g = (Math.sin(t * 2) + 1) / 2; l.fillStyle = rgba(tone('amber'), 0.25 * g); if (MK2) { l.beginPath(); l.arc(cx, cy - 46, 2.2, 0, Math.PI * 2); l.fill(); } else l.fillRect(cx - 2, cy - 48, 4, 4); }
     }, { bar: false, edge: true, live: () => sp >= 1 });
     c.color = tone('amber');
     const [x, y] = [markBox(c)[0] + 4, markBox(c)[1] + 4], cx = x + w / 2, cy = y + 86;
@@ -1950,12 +2138,12 @@
   }
 
   // ---------------------------------------------------------------- speech: the caption at the bottom
-  const cap = document.createElement('div');
+  const cap = capEl = document.createElement('div');
   cap.setAttribute('role', 'status'); cap.setAttribute('aria-live', 'polite');
   Object.assign(cap.style, { position: 'fixed', left: '50%', bottom: '18px', transform: 'translateX(-50%)', maxWidth: 'min(720px, 80vw)', padding: '8px 16px', font: `500 13px ${MONO}`, color: TEXT, background: GLASS, border: `1.5px solid ${ACC}`, boxShadow: `0 0 12px ${rgba(ACC, 0.45)}`, borderRadius: '2px', opacity: '0', transition: 'opacity .2s', pointerEvents: 'none', textAlign: 'center', zIndex: '5' });
   const mountCap = () => document.body.appendChild(cap);
   if (document.body) mountCap(); else document.addEventListener('DOMContentLoaded', mountCap);
-  const caption = { show(text) { cap.style.bottom = `${(R.safe?.bottom ?? 0) + 18}px`; cap.textContent = text; cap.style.opacity = text ? '1' : '0'; }, hide() { cap.style.opacity = '0'; } };
+  const caption = { show(text) { syncPalette(); cap.style.bottom = `${(R.safe?.bottom ?? 0) + 18}px`; cap.textContent = text; cap.style.opacity = text ? '1' : '0'; }, hide() { cap.style.opacity = '0'; } };
 
   // ---------------------------------------------------------------- pacing: each line on the voice clock
   // Spoken lines: the marks are released across the line from when its audio starts (voice-out.js learns how many
@@ -2096,7 +2284,7 @@
   // ---------------------------------------------------------------- the reminders card: Today / Later
   // The sidecar's list ({ today, later, seconds, flash, toggle }), shown as a card like the drawn list. It belongs to
   // this overlay (part 'reminders', local): new drawings and stale windows leave it; ×, Esc and Clear all close it.
-  const REM_W = 340, REM_PART = 'reminders', HEADF = `800 16px ${DOTO}`;
+  const REM_W = 340, REM_PART = 'reminders';
   const REM = { data: { today: [], later: [] }, known: false, m: null, until: 0, timer: 0, shown: new Map(), ticked: new Map(), rings: new Map(), checks: new Map(), strikes: new Map(), flash: null, flashAt: 0 };
   const remOpen = () => !!REM.m && REM.m.alive && !REM.m.leaving;
   const remWhen = (i) => (i.done ? 'done' : i.overdue ? `late ${i.when}` : i.when || '');
@@ -2136,19 +2324,32 @@
     if (cw < 4) return;
     chrome(b, x, y, cw, ch);
     if (!this.ready) return;
-    b.fillStyle = 'rgba(120,255,226,0.06)'; b.fillRect(x + 2, y + 2, w - 4, 24);
-    b.fillStyle = DEEP; b.fillRect(x + 2, y + 26, w - 4, 1);
-    [0, 1].forEach((k) => { b.fillStyle = k ? DEEP : ACC; b.fillRect(x + 12 + k * 12, y + 11, 5, 5); });
-    typed(b, 'reminders', x + w / 2, y + 17, `500 10px ${MONO}`, DIM, (t - this.opened) / 0.4, { anchor: 'middle' });
+    if (MK2) {
+      b.save(); b.beginPath(); b.rect(x + 2, y + 2, w - 4, 24); b.clip();
+      b.fillStyle = BAR_BG; b.fill(mkRoundPath(x + 2, y + 2, w - 4, 36, 12));
+      b.restore();
+      b.fillStyle = DEEP; b.fillRect(x + 4, y + 26, w - 8, 1);
+      b.save(); b.fillStyle = MK2.acc; b.shadowColor = rgba(MK2.acc, 0.7); b.shadowBlur = 8;
+      b.beginPath(); b.arc(x + 17, y + 14, 4, 0, Math.PI * 2); b.fill(); b.restore();
+      typed(b, jt('Erinnerungen'), x + 29, y + 17, `600 11.5px ${MONO}`, TEXT, (t - this.opened) / 0.4);
+    } else {
+      b.fillStyle = 'rgba(120,255,226,0.06)'; b.fillRect(x + 2, y + 2, w - 4, 24);
+      b.fillStyle = DEEP; b.fillRect(x + 2, y + 26, w - 4, 1);
+      [0, 1].forEach((k) => { b.fillStyle = k ? DEEP : ACC; b.fillRect(x + 12 + k * 12, y + 11, 5, 5); });
+      typed(b, 'reminders', x + w / 2, y + 17, `500 10px ${MONO}`, DIM, (t - this.opened) / 0.4, { anchor: 'middle' });
+    }
     pinIcon(b, x + w - 44, y + 13, this);
     const cx = x + w - 18, cyy = y + 13;
-    b.fillStyle = this.hoverClose ? HOT : DIM; for (let k = -3; k <= 3; k++) { b.fillRect(cx + k - 1, cyy + k - 1, 2, 2); b.fillRect(cx + k - 1, cyy - k - 1, 2, 2); }
+    if (MK2) {
+      b.save(); b.strokeStyle = this.hoverClose ? ACC : DIM; b.lineWidth = 1.6; b.lineCap = 'round';
+      b.beginPath(); b.moveTo(cx - 3.5, cyy - 3.5); b.lineTo(cx + 3.5, cyy + 3.5); b.moveTo(cx + 3.5, cyy - 3.5); b.lineTo(cx - 3.5, cyy + 3.5); b.stroke(); b.restore();
+    } else { b.fillStyle = this.hoverClose ? HOT : DIM; for (let k = -3; k <= 3; k++) { b.fillRect(cx + k - 1, cyy + k - 1, 2, 2); b.fillRect(cx + k - 1, cyy - k - 1, 2, 2); } }
     for (const c of [b, l]) { c.save(); c.beginPath(); c.rect(x + 2, y + 27, w - 4, h - 29); c.clip(); }
     try {
       for (const r of this.rows) {
         const ry = y + r.y;
         if (r.head) {
-          if (r.gap) { b.fillStyle = DEEP; for (let gx = x + 18; gx < x + w - 18; gx += 6) b.fillRect(gx, ry - 5, 3, 1.5); }
+          if (r.gap) { b.fillStyle = DEEP; if (MK2) b.fillRect(x + 18, ry - 5, w - 36, 1); else for (let gx = x + 18; gx < x + w - 18; gx += 6) b.fillRect(gx, ry - 5, 3, 1.5); }
           const hw = typed(b, r.head, x + 18, ry + 19, HEADF, TEXT, (t - this.opened) / 0.3);
           if (r.n) typed(b, String(r.n), x + 18 + hw + 8, ry + 18, SMALL, DIM, (t - this.opened - 0.1) / 0.2);
           continue;
@@ -2156,7 +2357,7 @@
         if (r.note || r.more) { typed(b, r.note || r.more, x + (r.note ? 40 : 18), ry + 17, SMALL, DIM, (t - this.opened - 0.15) / 0.4); continue; }
         const it = r.i, a = t - (REM.shown.get(it.id) ?? this.opened);
         if (a <= 0) continue;
-        if (this.hoverId === it.id) { b.fillStyle = rgba(ACC, 0.07); b.fillRect(x + 4, ry, w - 8, r.h); }
+        if (this.hoverId === it.id) { b.fillStyle = rgba(ACC, 0.08); if (MK2) b.fill(mkRoundPath(x + 8, ry, w - 16, r.h, 8)); else b.fillRect(x + 4, ry, w - 8, r.h); }
         const ink = it.done ? MID : it.overdue ? TONES.coral : this.color;
         pen(b, l, this, r.ring, clamp(a / 0.3, 0, 1), ink, { key: 'r' + it.id, w: 2.4 });
         wrapped(b, r.lines, x + 40, ry + 18, 19, BODY, it.done ? DIM : TEXT, (a - 0.1) / 0.4);
@@ -2243,6 +2444,7 @@
   // Save as image: the card drawn again on its own, at twice the size, glow and all, as a PNG. It's copied to the
   // clipboard where the webview allows it, and always sent to the sidecar, which saves it to Downloads.
   function cardImage(m, scale = 2) {
+    syncPalette();
     const [bx, by, bw, bh] = typeof m.box === 'function' ? m.box() : m.box, pad = 12;
     const make = () => { const c = document.createElement('canvas'); c.width = Math.ceil((bw + pad * 2) * scale); c.height = Math.ceil((bh + pad * 2) * scale); return c; };
     const base = make(), lit = make(), B = base.getContext('2d'), L = lit.getContext('2d');
@@ -2320,6 +2522,7 @@
     else if (h.kind === 'drag' || h.kind === 'card') { drag = { part: h.part, x: e.clientX, y: e.clientY, ms: partMarks(h.part), start: partMarks(h.part).map((m) => [m.dx, m.dy]) }; sfx('grab'); touch(); }
   }, true);
   addEventListener('pointermove', (e) => {
+    if ((drag || sizing) && (e.buttons & 1) === 0) { drag = null; sizing = null; touch(0.2); return; }
     if (drag) { const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.ms.forEach((m, i) => { m.dx = drag.start[i][0] + dx; m.dy = drag.start[i][1] + dy; }); touch(0.2); return; }
     // Resizing: the corner follows the pointer, keeping the card's shape (it zooms from its top left).
     if (sizing) {
@@ -2329,7 +2532,11 @@
     }
     setHover(hitAt(e.clientX, e.clientY));
   }, true);
-  addEventListener('pointerup', (e) => { if (drag || sizing) { drag = null; sizing = null; e.stopPropagation(); touch(0.2); } }, true);
+  const clearInkDrag = (e) => { if (drag || sizing) { drag = null; sizing = null; e?.stopPropagation?.(); touch(0.2); } };
+  addEventListener('pointerup', clearInkDrag, true);
+  addEventListener('mouseup', clearInkDrag, true);
+  addEventListener('pointercancel', clearInkDrag, true);
+  addEventListener('blur', clearInkDrag);
   addEventListener('wheel', (e) => {
     if (!ours(e)) return;
     e.stopPropagation();
@@ -2340,6 +2547,7 @@
 
   // ---------------------------------------------------------------- the host's way in (host.js)
   R.inkHit = (x, y) => !!drag || !!sizing || !!hitAt(x, y);
+  R.inkClearDrag = () => { if (drag || sizing) { drag = null; sizing = null; touch(0.2); } };
   // Every clickable area as [x, y, w, h]: Linux hosts make these part of the window's click shape (host.js).
   R.inkRects = () => {
     const out = [];
@@ -2352,7 +2560,7 @@
   R.ink = {
     send: null, invoke: null,
     // A segment of a drawing from the sidecar: { id, seg, beats, edits, last, win, busy }.
-    play(e) { G.q.push(e); pump(); },
+    play(e) { syncPalette(); G.q.push(e); pump(); },
     // { screen: true } clears the screen marks (cards stay); otherwise everything but the reminders card, which
     // { all: true } (Esc) takes too. parts: these go as well (a cancelled request's cards). stop: also ends what's playing.
     clear(e = {}) {
@@ -2381,6 +2589,7 @@
     // A rect from the helpers (screen points) in this overlay's coordinates, for game mode (sidebar.js).
     toLocal: (r) => locRect(r),
     sidebarChanged: () => touch(0.5),
+    refreshTheme: () => { syncPalette(); touch(0.5); },
     // A drawn list's items after the user added or edited one (the sidecar sends them back).
     listItems(part, items) { if (Array.isArray(items)) lists.get(part)?.(items.map(String)); },
   };

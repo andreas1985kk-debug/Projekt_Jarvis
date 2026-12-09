@@ -24,9 +24,12 @@ pub struct HotBtn {
 static WALLPAPER_ON: AtomicBool = AtomicBool::new(false);
 // Desktop HUD without the live background: the same page in a small window, so the real wallpaper stays visible.
 static HUD_ONLY: AtomicBool = AtomicBool::new(false);
+static HUD_COLLAPSED: AtomicBool = AtomicBool::new(false);
 const HUD_W: f64 = 372.0; // logical px, like the HUD card plus its activity list
 const HUD_H: f64 = 560.0;
+const HUD_COLLAPSED_H: f64 = 72.0;
 static WALLPAPER_ORIGIN: Mutex<(i32, i32, f64)> = Mutex::new((0, 0, 1.0));
+static LAST_STATE: Mutex<Option<Value>> = Mutex::new(None);
 static HOT_BTNS: Mutex<Vec<HotBtn>> = Mutex::new(Vec::new());
 static HOVER_STATE: Mutex<Option<String>> = Mutex::new(None);
 static CLICK_STATE: Mutex<(bool, Option<Instant>)> = Mutex::new((false, None));
@@ -229,14 +232,16 @@ pub fn ensure_attached(app: &AppHandle) {
     }
 }
 
-/// Where the wallpaper window goes, in physical px: the whole primary monitor, or (HUD only) its top-right corner.
+/// Where the wallpaper window goes, in physical px: the whole primary monitor, or (HUD only) its bottom-right corner above the taskbar.
 fn target_px(app: &AppHandle) -> (i32, i32, i32, i32, f64) {
     let m = primary_monitor_px(app);
     if !HUD_ONLY.load(Ordering::Relaxed) {
         return m;
     }
-    let (w, h, pad) = ((HUD_W * m.4) as i32, ((HUD_H * m.4) as i32).min(m.3), (18.0 * m.4) as i32);
-    (m.0 + m.2 - w - pad, m.1 + pad, w, h, m.4)
+    let wa = primary_work_px(app);
+    let raw_h = if HUD_COLLAPSED.load(Ordering::Relaxed) { HUD_COLLAPSED_H } else { HUD_H };
+    let (w, h, pad) = ((HUD_W * m.4) as i32, ((raw_h * m.4) as i32).min(wa.3), (18.0 * m.4) as i32);
+    (wa.0 + wa.2 - w - pad, (wa.1 + wa.3 - h - pad).max(wa.1 + pad), w, h, m.4)
 }
 
 fn primary_monitor_px(app: &AppHandle) -> (i32, i32, i32, i32, f64) {
@@ -248,11 +253,24 @@ fn primary_monitor_px(app: &AppHandle) -> (i32, i32, i32, i32, f64) {
     (0, 0, 1920, 1080, 1.0)
 }
 
+fn primary_work_px(app: &AppHandle) -> (i32, i32, i32, i32) {
+    if let Ok(Some(mon)) = app.primary_monitor() {
+        let wa = mon.work_area();
+        return (wa.position.x, wa.position.y, wa.size.width as i32, wa.size.height as i32);
+    }
+    (0, 0, 1920, 1040)
+}
+
 pub fn set_enabled(app: &AppHandle, on: bool, state: Option<&Value>) {
     WALLPAPER_ON.store(on, Ordering::Relaxed);
+    if let Some(st) = state {
+        *LAST_STATE.lock().unwrap() = Some(st.clone());
+    }
+    let prev_only = HUD_ONLY.load(Ordering::Relaxed);
     if let Some(only) = state.and_then(|s| s.get("hudOnly")).and_then(Value::as_bool) {
         HUD_ONLY.store(only, Ordering::Relaxed);
     }
+    let only_changed = HUD_ONLY.load(Ordering::Relaxed) != prev_only;
     let mon = target_px(app);
     *WALLPAPER_ORIGIN.lock().unwrap() = (mon.0, mon.1, mon.4);
     if !on {
@@ -262,10 +280,24 @@ pub fn set_enabled(app: &AppHandle, on: bool, state: Option<&Value>) {
         HOT_BTNS.lock().unwrap().clear();
         return;
     }
+    if only_changed {
+        if let Some(w) = app.get_webview_window(WALLPAPER_LABEL) {
+            let _ = w.destroy();
+        }
+        HOT_BTNS.lock().unwrap().clear();
+    }
     if app.get_webview_window(WALLPAPER_LABEL).is_none() {
         let lw = mon.2 as f64 / mon.4;
         let lh = mon.3 as f64 / mon.4;
-        let b = WebviewWindowBuilder::new(app, WALLPAPER_LABEL, WebviewUrl::App("jarvis/live-wallpaper.html".into()))
+        let hud_only = HUD_ONLY.load(Ordering::Relaxed);
+        let hud_col = HUD_COLLAPSED.load(Ordering::Relaxed);
+        let url = if hud_only {
+            if hud_col { "jarvis/live-wallpaper.html?hudOnly=1&collapsed=1" } else { "jarvis/live-wallpaper.html?hudOnly=1" }
+        } else {
+            "jarvis/live-wallpaper.html"
+        };
+        let init_js = format!("window.__JARVIS_WALLPAPER_INIT={{hudOnly:{hud_only},collapsed:{hud_col}}};");
+        let b = WebviewWindowBuilder::new(app, WALLPAPER_LABEL, WebviewUrl::App(url.into()))
             .title("Jarvis Live-Wallpaper")
             .decorations(false)
             .resizable(false)
@@ -275,7 +307,9 @@ pub fn set_enabled(app: &AppHandle, on: bool, state: Option<&Value>) {
             .focusable(false)
             .position(mon.0 as f64 / mon.4, mon.1 as f64 / mon.4)
             .inner_size(lw, lh)
-            .background_color(tauri::window::Color(5, 12, 24, 255));
+            .disable_drag_drop_handler()
+            .initialization_script(init_js)
+            .background_color(tauri::window::Color(15, 23, 42, 255));
         if let Ok(w0) = b.build() {
             ensure_click_through(&w0);
             let app2 = app.clone();
@@ -319,7 +353,27 @@ pub fn set_enabled(app: &AppHandle, on: bool, state: Option<&Value>) {
     }
 }
 
+pub fn set_hud_collapsed(app: &AppHandle, collapsed: bool) {
+    HUD_COLLAPSED.store(collapsed, Ordering::Relaxed);
+    if !WALLPAPER_ON.load(Ordering::Relaxed) {
+        return;
+    }
+    let app2 = app.clone();
+    let _ = app.run_on_main_thread(move || ensure_attached(&app2));
+}
+
+pub fn sync_ready(app: &AppHandle) {
+    if !WALLPAPER_ON.load(Ordering::Relaxed) {
+        return;
+    }
+    let st = LAST_STATE.lock().unwrap().clone();
+    if let (Some(st), Some(w)) = (st, app.get_webview_window(WALLPAPER_LABEL)) {
+        let _ = w.eval(format!("window.__wallpaperState&&__wallpaperState({st})"));
+    }
+}
+
 pub fn forward_state(app: &AppHandle, msg: &Value) {
+    *LAST_STATE.lock().unwrap() = Some(msg.clone());
     if !WALLPAPER_ON.load(Ordering::Relaxed) {
         return;
     }
@@ -419,6 +473,8 @@ pub fn on_cursor_tick(app: &AppHandle, raw_x: f64, raw_y: f64) {
                     let _ = w.eval("window.__wallpaperToggleModels&&__wallpaperToggleModels()");
                 } else if id == "__act_toggle__" {
                     let _ = w.eval("window.__wallpaperToggleActivity&&__wallpaperToggleActivity()");
+                } else if id == "__hud_toggle__" {
+                    let _ = w.eval("window.__wallpaperToggleHud&&__wallpaperToggleHud()");
                 } else {
                     let _ = w.eval("window.__wallpaperCloseMenu&&__wallpaperCloseMenu()");
                     to_sidecar(app, &json!({ "type": "workflow_run", "id": id, "via": "wallpaper" }));

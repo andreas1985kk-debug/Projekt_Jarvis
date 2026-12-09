@@ -80,10 +80,47 @@ const Mark = z.object({
 const BEAT_KEYS = new Set(['say', 'marks', 'wait']), CALL_KEYS = new Set(['target', 'beats', 'edit', 'deep', 'keep']);
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const loose = (o, keep) => Object.fromEntries(Object.entries(o).filter(([k]) => !keep.has(k)));
-function tidyMark(m) {
+function inferMarkKind(m) {
+  if (!isObj(m) || m.kind) return m;
+  if (Array.isArray(m.rows)) {
+    const maxCols = Math.max(0, ...m.rows.map((r) => (Array.isArray(r) ? r.length : 1)));
+    if ((m.columns?.length ?? 0) >= 2 || maxCols >= 2) {
+      const cols = Math.min(LIMITS.columns, m.columns?.length ? m.columns.length : maxCols);
+      const columns = m.columns?.length ? m.columns : Array.from({ length: cols }, (_, i) => `Spalte ${i + 1}`);
+      const rows = m.rows.slice(0, LIMITS.rows).map((r) => Array.from({ length: cols }, (_, i) => String((Array.isArray(r) ? r[i] : i ? '' : r) ?? '').slice(0, 80)));
+      const out = { ...m, kind: 'table', columns, rows };
+      if (!out.title && typeof out.heading === 'string') { out.title = out.heading.slice(0, 60); delete out.heading; }
+      return out;
+    }
+    const items = m.rows.slice(0, 12).map((r) => (Array.isArray(r) ? r.join(' · ') : String(r)).trim().slice(0, 120)).filter(Boolean);
+    const out = { ...m, kind: 'card', items };
+    if (!out.heading && typeof out.title === 'string') out.heading = out.title.slice(0, 80);
+    delete out.rows; delete out.columns;
+    return out;
+  }
+  if (m.bars) return { ...m, kind: 'bars' };
+  if (m.nodes || m.links) return { ...m, kind: 'flow' };
+  if (m.steps) return { ...m, kind: 'math' };
+  if (m.questions) return { ...m, kind: 'quiz' };
+  if (m.branches) return { ...m, kind: 'mindmap' };
+  if (m.events) return { ...m, kind: 'timeline' };
+  if (m.plots || m.dots) return { ...m, kind: 'graph' };
+  if (m.parts) return { ...m, kind: 'model' };
+  if (m.smiles) return { ...m, kind: 'molecule' };
+  if (m.items) return m.heading || m.text || m.sources ? { ...m, kind: 'card' } : { ...m, kind: 'list' };
+  if (m.heading || m.text || m.sources) return { ...m, kind: 'card' };
+  return m;
+}
+function tidyMark(raw) {
+  const m = inferMarkKind(raw);
   if (!isObj(m)) return m;
   if (m.kind === 'button' && !m.text && typeof m.label === 'string') return { ...m, text: m.label };
   if (m.kind === 'card' && !m.text && !m.heading && typeof m.title === 'string') return { ...m, heading: m.title };
+  if ((m.kind === 'table' || m.kind === 'list') && !m.title && typeof m.heading === 'string') {
+    const out = { ...m, title: m.heading.slice(0, 60) };
+    delete out.heading;
+    return out;
+  }
   return m;
 }
 function tidyBeat(b) {
@@ -91,16 +128,27 @@ function tidyBeat(b) {
   const extra = loose(b, BEAT_KEYS);
   let marks = b.marks ?? [];
   if (Object.keys(extra).length && Array.isArray(marks)) {
-    if (!marks.length && extra.kind) marks = [extra];
+    const inferred = inferMarkKind(extra);
+    if (!marks.length && inferred.kind) marks = [inferred];
     else if (marks.length === 1 && isObj(marks[0]) && (!extra.kind || extra.kind === marks[0].kind)) marks = [{ ...extra, ...marks[0] }];
   }
   // No line to say (#117): it draws without a caption instead of the whole drawing failing.
   return { ...b, say: typeof b.say === 'string' ? b.say : '', marks: Array.isArray(marks) ? marks.map(tidyMark) : marks };
 }
 export function tidyDraw(a) {
-  if (!isObj(a) || !Array.isArray(a.beats)) return a;
+  if (!isObj(a)) return a;
+  let beats = Array.isArray(a.beats) ? a.beats : null;
+  if (!beats && !a.edit) {
+    const extra = loose(a, new Set([...CALL_KEYS, 'say', 'wait']));
+    const inferred = inferMarkKind(extra);
+    if (Object.keys(extra).length && inferred.kind) {
+      beats = [{ say: typeof a.say === 'string' ? a.say : '', ...(a.wait ? { wait: a.wait } : {}), marks: [inferred] }];
+      a = { ...a, beats };
+    }
+  }
+  if (!Array.isArray(beats)) return a;
   const extra = loose(a, CALL_KEYS);
-  let beats = Object.keys(extra).length && a.beats.length === 1 && isObj(a.beats[0]) ? [{ ...extra, ...a.beats[0] }] : a.beats;
+  if (Object.keys(extra).length && beats.length === 1 && isObj(beats[0])) beats = [{ ...extra, ...beats[0] }];
   // The line on the call instead of its first beat.
   if (typeof a.say === 'string' && isObj(beats[0]) && typeof beats[0].say !== 'string') beats = [{ ...beats[0], say: a.say }, ...beats.slice(1)];
   return { ...a, beats: beats.map(tidyBeat) };
@@ -154,6 +202,9 @@ export function checkDraw(args) {
     });
     if (b.wait && !b.marks.some((m) => SCREEN.includes(m.kind) && hasAt(m.at))) out.push(`beat ${i + 1}: wait needs a mark on the thing to ${b.wait} (a target or hover with at).`);
   });
+  if (!edits.length && beats.length && !beats.some((b) => b.marks.length) && !out.length) {
+    out.push('Include at least one visual mark or card in beats[].marks (or an edit); say alone draws nothing on screen.');
+  }
   edits.forEach((e, i) => {
     if (e.do !== 'clear' && !e.part) out.push(`edit ${i + 1} (${e.do}): needs part (an id like p3).`);
     if (e.do === 'recolor' && !e.tone) out.push(`edit ${i + 1}: recolor needs tone.`);
@@ -475,16 +526,54 @@ async function imageData(url, opts) {
   if (!IMAGE.test(type)) throw new Error("That link isn't a picture.");
   return `data:${type};base64,${buf.toString('base64')}`;
 }
-/** A named thing's picture: its Wikipedia summary thumbnail (query), or a picture URL the model already found. */
+async function wikiSummaryPic(host, title, fetchImpl) {
+  const page = `https://${host}/api/rest_v1/page/summary/${encodeURIComponent(title.charAt(0).toUpperCase() + title.slice(1))}`;
+  try {
+    const { buf } = await getChecked(page, { fetchImpl, max: 200_000, accept: 'application/json' });
+    const j = JSON.parse(buf.toString('utf8'));
+    const pic = j?.thumbnail?.source ?? j?.originalimage?.source;
+    if (pic && !/\.svg(\?|$)/i.test(pic)) return { pic, title: j.title, credit: host.startsWith('de.') ? 'Wikipedia (DE)' : 'Wikipedia' };
+  } catch {}
+  return null;
+}
+async function wikiSearchPic(host, q, fetchImpl) {
+  const api = `https://${host}/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(q)}&gsrlimit=5&prop=pageimages&piprop=thumbnail|original&pithumbsize=720&format=json&origin=*`;
+  try {
+    const { buf } = await getChecked(api, { fetchImpl, max: 250_000, accept: 'application/json' });
+    const pages = Object.values(JSON.parse(buf.toString('utf8'))?.query?.pages ?? {}).sort((a, b) => (a.index ?? 99) - (b.index ?? 99));
+    for (const p of pages) {
+      const pic = p?.thumbnail?.source ?? p?.original?.source;
+      if (pic && !/\.svg(\?|$)/i.test(pic)) return { pic, title: p.title, credit: host.startsWith('de.') ? 'Wikipedia (DE)' : 'Wikipedia' };
+    }
+  } catch {}
+  return null;
+}
+async function commonsSearchPic(q, fetchImpl) {
+  const api = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrsearch=${encodeURIComponent(q)}&gsrlimit=5&prop=imageinfo&iiprop=url|mime&iiurlwidth=720&format=json&origin=*`;
+  try {
+    const { buf } = await getChecked(api, { fetchImpl, max: 250_000, accept: 'application/json' });
+    const pages = Object.values(JSON.parse(buf.toString('utf8'))?.query?.pages ?? {}).sort((a, b) => (a.index ?? 99) - (b.index ?? 99));
+    for (const p of pages) {
+      const info = p?.imageinfo?.[0];
+      const pic = info?.thumburl ?? info?.url;
+      if (pic && /^image\/(jpeg|jpg|png|webp)$/i.test(info?.mime ?? '') || (pic && /\.(jpe?g|png|webp)(\?|$)/i.test(pic))) {
+        return { pic, title: String(p.title ?? '').replace(/^File:/i, '').replace(/\.[^.]+$/, ''), credit: 'Wikimedia Commons' };
+      }
+    }
+  } catch {}
+  return null;
+}
+/** A named thing's picture: URL directly, else Wikipedia (EN/DE summary + search) & Wikimedia Commons. */
 export async function photoFor({ query, url }, { fetchImpl = fetch } = {}) {
   if (url) return { src: await imageData(url, { fetchImpl, max: LIMITS.photoBytes }), credit: new URL(url).hostname.replace(/^www\./, '') };
-  // Titles are case-sensitive after the first letter, which Wikipedia always capitalises.
-  const title = String(query).trim().replace(/\s+/g, '_'), page = `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title.charAt(0).toUpperCase() + title.slice(1))}`;
-  const { buf } = await getChecked(page, { fetchImpl, max: 200_000, accept: 'application/json' });
-  let j; try { j = JSON.parse(buf.toString('utf8')); } catch { throw new Error(`No Wikipedia page for "${query}".`); }
-  const pic = j?.thumbnail?.source ?? j?.originalimage?.source;
-  if (!pic) throw new Error(`Wikipedia has no picture for "${query}".`);
-  return { src: await imageData(pic, { fetchImpl, max: LIMITS.photoBytes }), title: j.title ?? query, credit: 'Wikipedia' };
+  const raw = String(query ?? '').trim(), title = raw.replace(/\s+/g, '_'), hasDe = /[äöüß]/i.test(raw);
+  const hosts = hasDe ? ['de.wikipedia.org', 'en.wikipedia.org'] : ['en.wikipedia.org', 'de.wikipedia.org'];
+  let hit = null;
+  for (const h of hosts) if (!hit) hit = await wikiSummaryPic(h, title, fetchImpl);
+  for (const h of hosts) if (!hit) hit = await wikiSearchPic(h, raw, fetchImpl);
+  if (!hit) hit = await commonsSearchPic(raw, fetchImpl);
+  if (!hit?.pic) throw new Error(`No picture found for "${query}".`);
+  return { src: await imageData(hit.pic, { fetchImpl, max: LIMITS.photoBytes }), title: hit.title ?? query, credit: hit.credit };
 }
 // What a model can be shown: not a drawing file (svg) or an icon.
 const LOOKABLE = /^image\/(png|jpe?g|gif|webp)$/;

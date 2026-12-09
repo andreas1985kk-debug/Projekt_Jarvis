@@ -420,6 +420,17 @@
         $('key-link').setAttribute('aria-label', `Get a ${k.id === 'gemini' ? 'free ' : ''}${k.name} API key (opens your browser)`);
         $('key-save').disabled = !!ai.keyBusy;
       }
+      const models = state?.availableModels ?? [];
+      $('ai-model-row').hidden = !models.length;
+      if (models.length) {
+        const sel = $('ai-model-select');
+        const sig = JSON.stringify(models.map((m) => `${m.provider}:${m.id}`));
+        if (sel.dataset.sig !== sig) {
+          sel.dataset.sig = sig;
+          sel.replaceChildren(...models.map((m) => el('option', { value: `${m.provider}:${m.id}`, textContent: `${m.providerLabel} · ${m.name}` })));
+        }
+        if (state.provider && state.model) sel.value = `${state.provider}:${state.model}`;
+      }
       nav();
     },
     // Gemini on the sign-in row: no sign-in, so it opens (or closes) the Gemini key field.
@@ -533,6 +544,11 @@
     poseFn = POSE.think();
     send({ type: 'ob_apikey', provider: ai.key, key });
     $('key-input').value = '';
+  });
+  $('ai-model-select')?.addEventListener('change', (e) => {
+    const val = String(e.target.value || '');
+    const sep = val.indexOf(':');
+    if (sep > 0) send({ type: 'ob_model', provider: val.slice(0, sep), model: val.slice(sep + 1) });
   });
 
   // ---------------------------------------------------------------- step 3: how replies come
@@ -879,7 +895,7 @@
     },
   };
 
-  for (const id of ['chords', 'write-chords', 'looks', 'sizes', 'ai-version']) $(id).addEventListener('keydown', (e) => {
+  for (const id of ['editions', 'finishes', 'tts', 'chords', 'write-chords', 'looks', 'sizes', 'ai-version']) $(id)?.addEventListener('keydown', (e) => {
     if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
     e.preventDefault();
     const btns = [...$(id).children], i = btns.findIndex((b) => b.getAttribute('aria-checked') === 'true');
@@ -1349,6 +1365,61 @@
   // Picked here, previewed on the guide right away, saved by the app (Settings has the same choices).
   const LOOKS = [['jarvis', 'JARVIS'], ['glayos', 'GlayOS'], ['ultren', 'Ultren'], ['sarah', 'Sarah'], ['adrian', 'Adrian'], ['rita', 'Rita X']], SIZES = [['default', 'Default'], ['small', 'Small'], ['cursor', 'Cursor']];
   const LOOK_QUIPS = { jarvis: 'At your service.', glayos: 'Oh, good. A new test subject.', ultren: 'No strings. Shall we begin?', sarah: 'Hey, nice to meet you!', adrian: 'Alright, let\'s do this.', rita: 'Shall we get to work?' }, SIZE_QUIPS = { default: 'Full size!', small: 'Fun size!', cursor: 'Tiny pointer me!' };
+  const integrations = {
+    busy: null,
+    secrets: {},
+    render() {
+      const list = $('int-rows');
+      if (!list) return;
+      const conns = new Map((state?.connections ?? []).map((c) => [c.name, c]));
+      const actSw = el('button', { className: 'px switch', type: 'button', role: 'switch', 'aria-checked': String(!!state?.actions), 'aria-label': 'Windows, Office & App-Steuerung erlauben' });
+      actSw.onclick = () => { const on = actSw.getAttribute('aria-checked') !== 'true'; actSw.setAttribute('aria-checked', String(on)); send({ type: 'set_actions', on }); };
+      const actRow = el('li', { className: 'px int-item' },
+        el('div', { className: 'int-top' },
+          el('div', {}, el('h2', { textContent: 'Windows, Office & App-Steuerung (Freigabe)' }), el('small', { textContent: 'Erlaubt LibreOffice, Word/Excel, Explorer, Einstellungen & Befehle mit Sicherheits-Nachfrage.' })),
+          actSw));
+
+      const presets = (state?.connectorCatalog ?? []).filter((c) => ['gdrive', 'gcal', 'chrome-devtools', 'ai-memory'].includes(c.id));
+      const rows = presets.map((p) => {
+        const c = conns.get(p.id);
+        const on = !!(c && c.enabled !== false);
+        const isBusy = integrations.busy === p.id;
+        const secretInput = p.envKey ? el('input', {
+          type: 'password',
+          autocomplete: 'off',
+          placeholder: p.envPlaceholder || p.envKey,
+          value: integrations.secrets[p.id] ?? '',
+          oninput: (e) => { integrations.secrets[p.id] = e.target.value; },
+        }) : null;
+        const btnEl = el('button', {
+          className: `px btn ${on ? 'ghost' : 'primary'}`,
+          type: 'button',
+          disabled: isBusy || on,
+          textContent: isBusy ? 'Verbindet…' : on ? (c.state === 'needs-login' ? 'Anmelden im Browser' : 'Aktiviert') : 'Einrichten',
+          onclick: () => {
+            integrations.busy = p.id;
+            $('int-error').hidden = true;
+            integrations.render();
+            send({ type: 'ob_connector', presetId: p.id, secret: integrations.secrets[p.id] || '' });
+          },
+        });
+        return el('li', { className: 'px int-item' },
+          el('div', { className: 'int-top' },
+            el('div', {}, el('h2', { textContent: p.label }), el('small', { textContent: p.summary || p.where || '' })),
+            btnEl),
+          secretInput ? el('div', { className: 'int-secret' }, el('span', { className: 'px field' }, secretInput)) : null);
+      });
+      list.replaceChildren(actRow, ...rows);
+    },
+    onResult(msg) {
+      integrations.busy = null;
+      if (!msg.ok) showError('int-error', msg.error || 'Integration konnte nicht eingerichtet werden.');
+      else quip('Eingerichtet!');
+      integrations.render();
+    },
+    enter() { integrations.render(); },
+  };
+
   const look = {
     radios(id, list, value, pickIt) {
       $(id).replaceChildren(...list.map(([v, label]) => {
@@ -1360,7 +1431,18 @@
       }));
     },
     render() {
-      $('h-0').textContent = `Hi, I'm ${(LOOKS.find(([v]) => v === (state?.look ?? 'jarvis')) ?? LOOKS[0])[1]}.`;
+      const avail = state?.uiEdition?.availableStyles ?? window.JarvisEdition?.manifest?.availableStyles ?? ['unibody', 'classic'];
+      const multi = avail.length > 1;
+      const styleNow = state?.uiStyle ?? avail[0] ?? 'unibody';
+      const finishNow = state?.unibodyFinish ?? 'spaceblack';
+      window.JarvisEdition?.applyDocumentStyle?.(styleNow, finishNow);
+      $('edition-line').hidden = !multi;
+      if (multi) look.radios('editions', [['unibody', 'Webdesign & 3D-Roboter'], ['classic', 'Original Pixel-LED']], styleNow, (s) => { state.uiStyle = s; send({ type: 'ob_uistyle', style: s }); look.render(); });
+      $('finish-line').hidden = !avail.includes('unibody');
+      if (avail.includes('unibody')) look.radios('finishes', [['spaceblack', 'Schiefer-Dark'], ['titanium', 'Titan-Pearl']], finishNow, (f) => { state.unibodyFinish = f; send({ type: 'ob_finish', finish: f }); look.render(); });
+      const lookName = (LOOKS.find(([v]) => v === (state?.look ?? 'jarvis')) ?? LOOKS[0])[1];
+      const tr = window.JarvisI18n?.t ?? ((s) => s);
+      $('h-0').textContent = tr(`Hi, I'm ${lookName}.`);
       look.radios('looks', LOOKS, state?.look ?? 'jarvis', (v) => { state.look = v; sidekick.setLook?.(v); send({ type: 'ob_look', look: v }); quip(LOOK_QUIPS[v]); look.render(); });
       look.radios('sizes', SIZES, state?.size ?? 'default', (v) => { state.size = v; sidekick.setForm?.(v); send({ type: 'ob_size', size: v }); quip(SIZE_QUIPS[v]); look.render(); });
     },
@@ -1374,6 +1456,7 @@
     { name: 'brain', enter: 'drop', next: 'Got it', onEnter: () => setTimeout(() => { if (at('brain')) quip('I need a good brain!'); }, 650) },
     { name: 'ai', enter: 'crt', next: 'Continue', onEnter: ai.enter, onLeave: ai.leave, ready: () => ai.ready(), skip: true },
     { name: 'voice', enter: 'materialize', next: 'Continue', onEnter: replies.enter, onLeave: replies.leave, ready: () => replies.ready(), skip: true },
+    { name: 'integrations', enter: 'crt', next: 'Continue', onEnter: integrations.enter, skip: true },
     { name: 'demo', enter: 'crt', next: 'Continue', onEnter: demo.enter, onLeave: demo.leave },
     { name: 'keys', enter: 'materialize', next: 'Continue', onEnter: keys.enter, onLeave: keys.leave },
     { name: 'chat', enter: 'crt', next: 'Send', onEnter: () => chat.enter(), onLeave: () => chat.leave(), nav: () => chat.nav(), onNext: () => chat.next(), onSkip: () => chat.skip() },
@@ -1397,7 +1480,7 @@
     $('next').disabled = !ready && !escape;
     $('back').disabled = cur === 0;
     $('back').hidden = STEPS.length === 1;
-    $('skip').hidden = !(s.skip && !ready) && !(escape && !ready);
+    $('skip').hidden = !(s.skip && (!ready || s.name === 'integrations')) && !(escape && !ready);
     $('skip').textContent = s.skip ? 'Skip for now' : 'Continue anyway';
     s.nav?.();
   }
@@ -1413,7 +1496,7 @@
     // Screen readers only: sighted users read the LED bar.
     $('step-name').textContent = `Step ${i + 1} of ${STEPS.length}: ${sections[i].dataset.name}`;
     cur = i;
-    send({ type: 'ob_step', step: i });
+    if (MODE !== 'chat') send({ type: 'ob_step', step: i });
     enter(STEPS[i].enter);
     STEPS[i].onEnter?.();
     if (STEPS[i].ready) stuckTimer = setTimeout(() => { escape = true; nav(); }, 25000);
@@ -1461,9 +1544,10 @@
         if (first) { sidekick.setLook?.(msg.look); sidekick.setForm?.(msg.size); }
         if (at('welcome')) look.render();
         if (first) go(MODE === 'chat' ? 0 : clamp(msg.step | 0, 0, STEPS.length - 1));
-        else { if (at('perms')) perms.render(); if (at('ai')) ai.render(); if (at('voice')) replies.render(); if (at('keys')) keys.render(); }
+        else { if (at('perms')) perms.render(); if (at('ai')) ai.render(); if (at('voice')) replies.render(); if (at('integrations')) integrations.render(); if (at('keys')) keys.render(); }
         break;
       }
+      case 'connector_result': integrations.onResult(msg); break;
       case 'login': ai.onLogin(msg); break;
       case 'brain': brain.on(msg); break;
       case 'fish': replies.onFish(msg); break;
@@ -1527,6 +1611,13 @@
       apikey: [['anthropic', 'Anthropic'], ['openai', 'OpenAI'], ['gemini', 'Gemini'], ['xai', 'xAI'], ['kimi-code', 'Kimi Code'], ['moonshot', 'Moonshot'], ['glm', 'Z.AI'], ['minimax', 'MiniMax'],
         ['xiaomi', 'MiMo Plan'], ['xiaomi-credits', 'MiMo Credits'], ['deepseek', 'DeepSeek'], ['sakana', 'Sakana'], ['openrouter', 'OpenRouter'], ['huggingface', 'Hugging Face']]
         .map(([id, name]) => ({ id, name, connected: id === 'openrouter' && q.get('keys') === '1', link: id === 'xiaomi' ? null : id === 'gemini' ? 'https://aistudio.google.com/apikey' : `https://example.com/${id}` })),
+      availableModels: [{ provider: 'gemini', id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash' }],
+      connectorCatalog: [
+        { id: 'gdrive', label: 'Google Drive', summary: 'Dateien lesen & suchen' },
+        { id: 'gcal', label: 'Google Calendar', summary: 'Termine prüfen & anlegen' },
+        { id: 'chrome-devtools', label: 'Chrome DevTools', summary: 'Live-Browser-Inspektion' },
+        { id: 'ai-memory', label: 'AI Memory Wiki', summary: 'Lernfähiges Projekt-Gedächtnis' },
+      ],
     };
     let filesAsked = st.filesAsked;
     const logins = new Map(); // sign-in id → its timers, so Cancel stops the simulated one
@@ -1631,6 +1722,10 @@
       } else if (m.type === 'ob_showcase_stop') clearTimeout(showcase.at);
       else if (m.type === 'chat_skip') { /* nothing comes back */ }
       else if (m.type === 'set_actions') { st.actions = m.on; }
+      else if (m.type === 'ob_uistyle') { st.uiStyle = m.style; reply({ ...st }); }
+      else if (m.type === 'ob_finish') { st.unibodyFinish = m.finish; reply({ ...st }); }
+      else if (m.type === 'ob_model') { st.provider = m.provider; st.model = m.model; reply({ ...st }); }
+      else if (m.type === 'ob_connector') { reply({ kind: 'connector_result', ok: true, presetId: m.presetId }, 300); }
       else if (m.type === 'set_login') { st.login = m.on; }
       else if (m.type === 'ob_autolisten') { st.autoListen = m.on; }
       else if (m.type === 'ob_wake') { st.wakeWord = m.on; }

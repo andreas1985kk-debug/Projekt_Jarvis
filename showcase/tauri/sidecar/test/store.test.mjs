@@ -74,6 +74,7 @@ assert.equal(fit[0].role, 'system');
 assert.equal(fit[1].role, 'user', 'cut lands on a user message');
 assert.ok(fit.length < many.length, 'trimmed');
 assert.ok(fit[1].content.startsWith('[Older parts'), 'trim is noted');
+assert.match(fit[1].content, /^\[Older parts[^\n]*\n\[Vorherige gekürzte Schritte:.*"q\d+ .* -> \[take_screenshot\]/, 'trimmed turns leave newest compact topic + tool breadcrumbs');
 const ids = new Set(fit.filter((m) => m.role === 'assistant' && Array.isArray(m.content)).flatMap((m) => m.content.map((p) => p.id)));
 for (const m of fit.filter((m) => m.role === 'tool')) for (const r of m.content) assert.ok(ids.has(r.toolCallId), 'every tool result has its call');
 

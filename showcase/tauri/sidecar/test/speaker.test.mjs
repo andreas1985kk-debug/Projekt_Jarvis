@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createSpeaker, BEATS, BEATS_DE, bundledBeats, PROVIDERS, trimSilence, voiceProblemText } from '../speaker.mjs';
+import { createSpeaker, BEATS, BEATS_DE, MARVIN_BEATS_DE, beatsForProfile, bundledBeats, PROVIDERS, trimSilence, voiceProblemText } from '../speaker.mjs';
 import { FISH_MODELS } from '../fish.mjs';
 import { readFileSync } from 'node:fs';
 
@@ -288,6 +288,11 @@ console.log('speaker tests: passed');
   for (let i = 0; i < 40; i++) { const r = sp.start(); r.beat(); seen.push(out.at(-1).pcm); r.abort(); }
   for (let i = 0; i < seen.length; i++) assert.ok(!seen.slice(Math.max(0, i - 8), i).includes(seen[i]), 'no repeat within 8');
   assert.ok(new Set(seen).size > 12, 'they vary');
+  assert.ok(MARVIN_BEATS_DE.sigh.length >= 15, 'plenty of Marvin sigh click quotes');
+  const mSp = createSpeaker({ emit: () => {}, FishVoiceImpl: FakeVoice, account: async () => ({ ok: true, credit: 4.5 }), beatPhrases: beatsForProfile({ lang: 'de', marvin: true }), bundled: () => null });
+  const clicks = [];
+  for (let i = 0; i < 12; i++) clicks.push(mSp.playStandaloneBeat('sigh').text);
+  assert.equal(new Set(clicks).size, 12, '12 consecutive sigh clicks produce 12 distinct Marvin quotes');
 }
 console.log('speaker beat variety: passed');
 

@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
 import { geminiConnect, LIVE_IN_RATE, LIVE_OUT_RATE } from './live.mjs';
 import { createLiveBrain } from './livebrain.mjs';
-import { AUTO_BLOCKED_TOOLS } from './sip-bridge.mjs';
+import { AUTO_BLOCKED_TOOLS } from './safety.mjs';
 
 function safeTokenEqual(a, b) {
   const ba = Buffer.from(String(a ?? ''), 'utf8');
@@ -105,6 +105,7 @@ export function createWebCallBridge({
   getConfig,
   getGeminiKey,
   tools,
+  onTurn,
   system,
   speechLang = () => 'de',
   model = () => 'gemini-live-2.5-flash-preview',
@@ -128,7 +129,7 @@ export function createWebCallBridge({
   async function handleHttp(req, res) {
     const u = new URL(req.url || '/', 'http://127.0.0.1');
     const cfg = getConfig?.() ?? {};
-    if (!cfg.webCallEnabled) {
+    if (!cfg.webCallEnabled && !cfg.tgEnabled) {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
       res.end('Browser-Live-Anruf ist deaktiviert.');
       return;
@@ -149,7 +150,7 @@ export function createWebCallBridge({
     const cfg = getConfig?.() ?? {};
     const expected = String((await secrets?.get?.('webcall-token').catch(() => null)) ?? '').trim();
     const token = u.searchParams.get('token') ?? '';
-    if (!cfg.webCallEnabled || !expected || !safeTokenEqual(token, expected)) {
+    if ((!cfg.webCallEnabled && !cfg.tgEnabled) || !expected || !safeTokenEqual(token, expected)) {
       socket.write('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n');
       socket.destroy();
       return;
@@ -179,6 +180,7 @@ export function createWebCallBridge({
           key: keys,
           model: model?.(),
           voice: voice?.(),
+          onTurn: () => onTurn?.(),
           system: () => `${system?.() ?? ''}\n\n[MOBILER BROWSER-LIVE-ANRUF — ${LIVE_IN_RATE}/${LIVE_OUT_RATE} Hz]: Sprich natürlich, prägnant und auf Deutsch.`,
           tools: safeTools,
           speechLang,
@@ -222,7 +224,7 @@ export function createWebCallBridge({
     inCall: () => !!activeWs,
     status: async () => {
       const tok = String((await secrets?.get?.('webcall-token').catch(() => null)) ?? '').trim();
-      return { enabled: !!(getConfig?.()?.webCallEnabled), hasToken: !!tok, inCall: !!activeWs };
+      return { enabled: !!(getConfig?.()?.webCallEnabled || getConfig?.()?.tgEnabled), hasToken: !!tok, inCall: !!activeWs };
     },
     dispose: () => {
       try { activeBrain?.stop?.(); } catch {}

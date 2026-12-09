@@ -103,8 +103,9 @@ assert.ok(B.secondBrainBlock(brain, { max: 400 }).includes('_raw/: raw evidence'
 
 // The chat's system prompt takes it last, from the folder that's set, and the file tools start there.
 const side = fs.readFileSync(fileURLToPath(new URL('../sidekick.mjs', import.meta.url)), 'utf8');
-assert.match(side, /const system = \(\) => \(config\.lite \? litePrompt\(\) : stablePrompt\(\)\) \+ secondBrainBlock\(brain\(\)\);/);
-assert.match(side, /workdir: WORKDIR, fileDir: brainDir,/, 'the chat passes the folder to its file tools');
+assert.match(side, /const system = \(\) => \(config\.lite \? litePrompt\(\) : stablePrompt\(\)\) \+ secondBrainBlock\(brain\(\), folderPrivacyArgs\(\)\);/);
+assert.match(side, /const hiddenFor = [^;]*folderPrivacyArgs/);
+assert.match(side, /workdir: WORKDIR, fileDir: brainDir, readOnly: rawDirs, hidden: \(\) => hiddenFor\(\),/, 'the chat passes the folder to its file tools');
 assert.match(side, /secondBrain: null,/, 'off by default');
 
 // ---------- relative paths ----------
@@ -125,7 +126,7 @@ assert.notEqual(checkRead(resolveAt('_context/index.md', brain), HOME).level, BL
 // ---------- _raw is read-only (the chat's file tools and commands) ----------
 assert.match(side, /readOnly: rawDirs,/, 'the chat passes _raw as read-only to its tools');
 assert.match(side, /const rawDirs = \(\) => \{ const b = brain\(\); return b\?\.raw \? \[b\.raw\] : \[\]; \};/, 'the raw folder in use, not a guess');
-assert.match(side, /setExtraSkillsDir\(\(\) => brain\(\)\?\.skills \?\? ''\)/, 'skills from <agents>/skills in use');
+assert.match(side, /setExtraSkillsDir\(\(\) => \{ const s = brain\(\)\?\.skills \?\? '';[^}]*hiddenFor/, 'skills from <agents>/skills in use, unless local-only');
 {
   const noop = () => {};
   const made = createTools({ allowActions: () => true, ui: noop, ask: async () => 'yes', openUrl: noop, onCommitments: noop, showList: noop, fmtWhen: String, commitmentsText: () => '', userName: 'Test', fileDir: () => brain, readOnly: () => [path.join(brain, '_raw')], skipAllow: () => true });
@@ -308,5 +309,39 @@ assert.ok(!fs.existsSync(path.join(TMP, 'Out')), 'and nothing made');
 assert.equal(B.createBrain({ root: path.join(HOME, 'X'), raw: TMP }, HOME).ok, false, 'a subfolder outside home: refused');
 assert.ok(!fs.existsSync(path.join(HOME, 'X')), 'and nothing made, not even root');
 assert.equal(B.createBrain({ root: '' }, HOME).ok, false);
+
+// ---------- "local only" places: a cloud model's prompt and tools leave them out ----------
+{
+  const raw = path.join(brain, '_raw'), why = /only a local model may read/;
+  const hiddenBlock = B.secondBrainBlock(brain, { hidden: [raw] });
+  assert.ok(!hiddenBlock.includes(raw) && !/raw evidence/.test(hiddenBlock), 'the prompt does not mention it');
+  assert.ok(hiddenBlock.includes(path.join(brain, '_context')), 'the rest is still there');
+  assert.equal(B.secondBrainBlock(brain, { hidden: [brain] }), '', 'the root itself: nothing');
+  const noop = () => {};
+  const made = createTools({ allowActions: () => true, ui: noop, ask: async () => 'yes', openUrl: noop, onCommitments: noop, showList: noop, fmtWhen: String, commitmentsText: () => '', userName: 'Test', fileDir: () => brain, readOnly: () => [raw], hidden: () => [raw], skipAllow: () => true });
+  const tool = (n) => made.tools.find((t) => t.name === n);
+  await assert.rejects(tool('read_file').execute({ path: '_raw/call.md' }, {}), why, 'no reading');
+  await assert.rejects(tool('list_files').execute({ dir: '_raw' }, {}), why, 'no listing');
+  await assert.rejects(tool('search_files').execute({ pattern: 'x', dir: '.' }, {}), why, 'no searching the brain');
+  await assert.rejects(tool('run_command').execute({ command: 'cat _raw/call.md' }, {}), why, 'no command');
+  assert.ok(!(await tool('list_files').execute({ dir: '.' }, {})).includes('_raw'), 'the listing of the brain leaves it out');
+  assert.match(await tool('read_file').execute({ path: '_context/index.md' }, {}), /# Index/, 'the rest still works');
+}
+
+// ---------- moving to another folder: the old files come along, the old folder stays ----------
+{
+  const old = fresh, neu = path.join(HOME, 'Umzug', 'Gehirn');
+  fs.mkdirSync(neu, { recursive: true });
+  fs.writeFileSync(path.join(neu, 'AGENTS.md'), 'NEUE REGELN');
+  assert.deepEqual(B.copyBrain(old, neu, HOME), { ok: true });
+  assert.equal(fs.readFileSync(path.join(neu, '_raw', 'call.md'), 'utf8'), 'evidence', 'the old raw evidence came along');
+  assert.equal(fs.readFileSync(path.join(neu, '_context', 'index.md'), 'utf8'), 'MY INDEX', 'and the old index');
+  assert.equal(fs.readFileSync(path.join(neu, 'AGENTS.md'), 'utf8'), 'NEUE REGELN', 'what was already in the new folder stays');
+  assert.equal(fs.readFileSync(path.join(old, '_raw', 'call.md'), 'utf8'), 'evidence', 'the old folder is left as it is');
+  assert.match(B.copyBrain(old, path.join(old, 'drin'), HOME).why, /daneben/, 'a folder inside the old one: refused');
+  assert.match(B.copyBrain(old, old, HOME).why, /daneben/, 'the same folder: refused');
+  assert.equal(B.copyBrain(old, path.join(TMP, 'draussen'), HOME).ok, false, 'outside home: refused');
+  assert.equal(B.copyBrain(path.join(HOME, 'gibt-es-nicht'), neu, HOME).ok, false, 'an old folder that is gone: refused');
+}
 
 console.log('secondbrain ok');

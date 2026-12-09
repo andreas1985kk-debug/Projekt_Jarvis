@@ -373,7 +373,7 @@ const setup = ({ tools = [], key = 'k', answer = null, newTurn, now } = {}) => {
   assert.match(src, /m\.type === 'live_toggle'\) \{ if \(voiceModeOf\(config\) === 'live'\)/, 'a tap only calls in Live mode');
   // "Hey Jarvis" in Live (wake word on): the helper reports live_wake, which opens a call like a tap when none is
   // open (and her last words have played out: wakeOk), and is ignored during one (never a hang-up).
-  assert.match(src, /m\.type === 'live_wake'\) \{ if \(voiceModeOf\(config\) === 'live' && liveCall\.wakeOk\(\)\) \{ interruptQuietly\('live'\); speech\.stop\(\); liveCall\.toggle\(\)/, 'the wake word opens a Live call, never hangs one up');
+  assert.match(src, /m\.type === 'live_wake'\) \{ if \(voiceModeOf\(config\) === 'live' && liveCall\.wakeOk\(\)\) \{ (?:wakeFromStandby\([^)]*\);\s*)?interruptQuietly\('live'\); speech\.stop\(\); liveCall\.toggle\(\)/, 'the wake word opens a Live call, never hangs one up');
   const swift = fs.readFileSync(new URL('../../src-tauri/voice/main.swift', import.meta.url), 'utf8');
   assert.match(swift, /private func wakeAllowed[^]{0,300}!\(liveMode && liveWanted\)/, 'the helper listens for the wake word in Live while no call has the mic');
   assert.doesNotMatch(swift.slice(swift.indexOf('private func wakeAllowed'), swift.indexOf('private func startWake')), /&& !liveMode &&/, 'not only in Classic');
@@ -516,6 +516,8 @@ const setup = ({ tools = [], key = 'k', answer = null, newTurn, now } = {}) => {
   const { hasSpeechRepeatLoop } = await import('../livecall.mjs');
   assert.equal(hasSpeechRepeatLoop('Ich stelle Ihnen das Diagramm als Liniendiagramm dar.'), false);
   assert.equal(hasSpeechRepeatLoop('Ich stelle Ihnen das Diagramm als Liniendiagramm dar. Ich stelle Ihnen das Diagramm als Liniendiagramm dar.'), true);
+  assert.equal(hasSpeechRepeatLoop('FC Bayern schlägt Paderborn eins zu null. Bayer Leverkusen gewinnt gegen Gladbach drei zu eins.'), false, 'distinct sports scores are not flagged');
+  assert.equal(hasSpeechRepeatLoop('[apologetic] Bitte verzeihen Sie mir. Ich bringe die Ergebnisse sofort erneut zur Ansicht auf den Schirm. Einen Moment, ich bringe die Ergebnisse jetzt sofort für Sie auf den Bildschirm, Sir.'), true, 'paraphrased apology repeat loop is caught');
 
   const t = fakeTransport();
   const uis = [], logs = [];

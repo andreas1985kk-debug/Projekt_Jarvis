@@ -16,7 +16,11 @@
   R.unit = (env) => env.unit ?? Math.min(env.w, env.h);
   // Screen edges covered by the menu bar / Dock / taskbar, in CSS px. The desktop host keeps it current.
   R.safe = { top: 0, right: 0, bottom: 0, left: 0 };
-  R.setSafe = (s) => { for (const k of ['top', 'right', 'bottom', 'left']) R.safe[k] = Math.max(0, +s?.[k] || 0); R.origin = { x: +s?.ox || 0, y: +s?.oy || 0 };
+  R.setSafe = (s) => {
+    const prev = R.origin;
+    for (const k of ['top', 'right', 'bottom', 'left']) R.safe[k] = Math.max(0, +s?.[k] || 0);
+    R.origin = { x: +s?.ox || 0, y: +s?.oy || 0 };
+    if (prev && (prev.x !== R.origin.x || prev.y !== R.origin.y)) R.prevOrigin = prev;
     // The notch capsule keeps its own space at the top while it's open (notch.js): cards and drawings land below it.
     R.safeTop0 = R.safe.top; R.safe.top = Math.max(R.safe.top, R.notchReserve || 0);
     // The camera notch on this screen (macOS, main.rs safe_js), for the notch capsule (notch.js), or null.
@@ -623,7 +627,11 @@
       else { m.mode = 'rest'; m.rest = 1; }
     };
     canvas.addEventListener('pointerup', release);
-    canvas.addEventListener('pointercancel', () => { if (down) down.o.c.mover.dragging = false; down = null; });
+    addEventListener('pointerup', release);
+    const cancelDrag = () => { if (down) down.o.c.mover.dragging = false; down = null; };
+    canvas.addEventListener('pointercancel', cancelDrag);
+    addEventListener('pointercancel', cancelDrag);
+    addEventListener('blur', cancelDrag);
 
     let last = performance.now(), skip = false, blank = false, nap = 0, lastSig = '';
     R.wake = () => { if (nap) { clearTimeout(nap); nap = 0; requestAnimationFrame(frame); } };

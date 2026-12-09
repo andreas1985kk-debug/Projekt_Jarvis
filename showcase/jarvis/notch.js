@@ -202,6 +202,19 @@
 }
 .nc-sr { position: fixed; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (forced-colors: active) { .nc { border: 2px solid CanvasText; } }
+html[data-ui-style="unibody"] .nc {
+  --ink: #f1f5f9; --ink-2: #cbd5e1; --ink-3: #94a3b8; --accent: #818cf8;
+  --glow-a: #818cf8; --glow-b: #38bdf8;
+  background: rgba(15, 23, 42, 0.9);
+  font: 400 13px/20px "Segoe UI Variable Text", "Inter", system-ui, "Jarvis Arabic", sans-serif;
+}
+html[data-ui-style="unibody"] .nc.drop,
+html[data-ui-style="unibody"] .nc.drop .nc-skin,
+html[data-ui-style="unibody"] .nc.drop .nc-body { background: rgba(15, 23, 42, 0.92); backdrop-filter: blur(22px); }
+html[data-ui-style="unibody"] .nc.drop .nc-body { border-radius: 16px; border: 1px solid rgba(148, 163, 184, 0.24); }
+html[data-ui-style="unibody"] .nc-mark { font: 700 13.5px/1 "Segoe UI Variable Display", "Inter", system-ui, sans-serif; letter-spacing: 0.01em; }
+html[data-ui-style="unibody"] .nc-choices button { border-color: rgba(129, 140, 248, 0.45); }
+html[data-ui-style="unibody"] .nc-choices button:first-child { background: #6366f1; border-color: #818cf8; color: #ffffff; }
 `;
   const style = document.createElement('style');
   style.textContent = css;
