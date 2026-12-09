@@ -128,8 +128,8 @@ if (process.platform !== 'win32') {
   assert.equal(await open.execute({ target: 'example.com/news' }, { toolCallId: 'o1' }), 'Opened https://example.com/news.', 'CP-14 openUrl');
   assert.equal(fs.readFileSync(openLog, 'utf8').trim(), 'https://example.com/news', 'CP-14 the opener got the link');
   // Key failure path: a link that would run something is refused and never reaches the opener.
-  await assert.rejects(open.execute({ target: 'file:///etc/passwd' }, { toolCallId: 'o2' }), /only open web and mail links/);
-  await assert.rejects(open.execute({ target: 'javascript:alert(1)' }, { toolCallId: 'o3' }), /only open web and mail links/);
+  await assert.rejects(open.execute({ target: 'file:///etc/passwd' }, { toolCallId: 'o2' }), /only open web, mail, settings and safe app links/);
+  await assert.rejects(open.execute({ target: 'javascript:alert(1)' }, { toolCallId: 'o3' }), /only open web, mail, settings and safe app links/);
   assert.equal(fs.readFileSync(openLog, 'utf8').trim().split('\n').length, 1, 'CP-14 refused links never opened');
   console.log('CP-14 browser open ok');
 } else console.log('CP-14 browser open: skipped on Windows (opens through the shell, not PATH)');
