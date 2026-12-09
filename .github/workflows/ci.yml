@@ -178,3 +178,4 @@ jobs:
             throw "Jarvis didn't start its sidecar (started: $started, still running: $alive)"
           }
           "Jarvis started its sidecar (pid $($p.Id))"
+          exit 0 # taskkill may find the app already gone; its exit code must not fail the step

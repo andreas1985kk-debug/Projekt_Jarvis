@@ -266,7 +266,7 @@ function program(ws) {
     i++; while (i < ws.length && ws[i].startsWith('-')) i++;
     while (i < ws.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(ws[i])) { i++; assigns = true; }
   }
-  const cleanTok = (tok) => (process.platform === 'win32' ? String(tok ?? '').replace(/[\^"']/g, '') : String(tok ?? ''));
+  const cleanTok = (tok) => String(tok ?? '').replace(/[\^"']/g, ''); // cmd.exe carets and shell quotes vanish before the program starts, on any OS
   return { name: slash(cleanTok(ws[i])).split('/').pop().replace(/\.(exe|com|bat|cmd)$/i, ''), args: ws.slice(i + 1), assigns };
 }
 // "Read-only" programs that still write a file named in their arguments, or run another program they're given.
