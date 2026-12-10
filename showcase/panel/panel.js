@@ -422,7 +422,7 @@
 
   // ---------------------------------------------------------------- pages of a long list
   // As many rows as fit (measured after drawing, see fit()), the rest a page away with the arrows in the footer.
-  const EMPTY = 'Nothing yet…';
+  const EMPTY = 'Noch nichts…';
   // pin: the index of a row that must stay in view (an open key field), whatever page that puts it on.
   function paged(key, items, row, { label, empty = EMPTY, id, pin = -1 } = {}) {
     const per = ui.per[key] ?? 8, pages = Math.max(1, Math.ceil(items.length / per));
@@ -481,8 +481,8 @@
     const on = ui.mtab === 'commits' ? 'commits' : 'facts';
     return [
       el('div', { className: 'mhead' },
-        tabRow('Memory', 'mem-panel', [['facts', 'What I remember'], ['commits', 'Commitments']], on, (id) => { ui.mtab = id; }),
-        link('Get to know me', () => act('intro', true), { k: 'intro', disabled: state.intro })),
+        tabRow('Gedächtnis', 'mem-panel', [['facts', 'Woran ich mich erinnere'], ['commits', 'Zusagen']], on, (id) => { ui.mtab = id; }),
+        link('Lern mich kennen', () => act('intro', true), { k: 'intro', disabled: state.intro })),
       ...(on === 'commits' ? commitList() : factList()),
     ];
   }
@@ -545,7 +545,7 @@
     return el('li', { className: `item mem${open ? ' open' : ''}` },
       el('span', { className: 'text', dir: 'auto', textContent: x.text, title: x.text, role: 'button', tabIndex: 0, 'aria-expanded': String(open),
         on: { click: toggle, keydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } } } }),
-      el('span', { className: 'row-btns icons' }, iconArmed('x', 'Forget', `forget:${x.id}`, `forget:${x.id}`, `Forget: ${x.text}`)),
+      el('span', { className: 'row-btns icons' }, iconArmed('x', 'Vergessen', `forget:${x.id}`, `forget:${x.id}`, `Vergessen: ${x.text}`)),
       open ? el('div', { className: 'fact-detail' },
         el('p', { className: 'full', dir: 'auto', textContent: x.text }),
         stamps ? el('p', { className: 'meta', textContent: stamps }) : null,
@@ -554,17 +554,17 @@
   function factList() {
     const f = state.facts, q = ui.q.trim().toLowerCase();
     const hits = q ? f.filter((x) => x.text.toLowerCase().includes(q)) : f;
-    const { box, nav } = paged('facts', hits, factRow, { label: 'What I remember', empty: q ? `No match for "${ui.q.trim()}".` : EMPTY, id: 'facts-box' });
+    const { box, nav } = paged('facts', hits, factRow, { label: 'Woran ich mich erinnere', empty: q ? `Kein Treffer für "${ui.q.trim()}".` : EMPTY, id: 'facts-box' });
     // Search once there's more than a page: it looks through all of them, and the pages follow the matches.
     const search = f.length > (ui.per.facts ?? 8) || q ? el('div', { className: 'find' }, el('span', { className: 'px field' },
-      el('input', { type: 'search', id: 'find-facts', value: ui.q, placeholder: `Search ${f.length} memories`, 'aria-label': 'Search what I remember', autocomplete: 'off', spellcheck: false,
+      el('input', { type: 'search', id: 'find-facts', value: ui.q, placeholder: `${f.length} Erinnerungen durchsuchen`, 'aria-label': 'Erinnerungen durchsuchen', autocomplete: 'off', spellcheck: false,
         on: { input: (e) => { ui.q = e.target.value; ui.pg.facts = 0; refreshFacts(); }, keydown: (e) => { if (e.key === 'Escape' && ui.q) { e.preventDefault(); e.stopPropagation(); e.target.value = ui.q = ''; refreshFacts(); } } } }))) : null;
     const openMemBtn = el('button', { type: 'button', className: 'btn', title: 'memory.json im Standard-Editor öffnen', onclick: () => act('memory:open', true) }, 'Speicherdatei öffnen…');
     const trMemBtn = el('button', { type: 'button', className: 'btn', title: 'Bestehende Einträge und Fakten auf Deutsch übertragen', onclick: () => act('memory:translate', true) }, 'Auf Deutsch übersetzen');
     return [
       el('div', { className: 'group paged', role: 'tabpanel', id: 'mem-panel', 'aria-labelledby': 'tab-facts' }, search, box),
       foot(el('div', { className: 'row-btns' },
-        f.length ? armed('Forget everything', `Forget all ${f.length}`, 'forget-all', 'forgetall:yes', `Forget all ${f.length} things I remember`) : null,
+        f.length ? armed('Alles vergessen', `Alle ${f.length} vergessen`, 'forget-all', 'forgetall:yes', `Alle ${f.length} Erinnerungen vergessen`) : null,
         openMemBtn,
         f.length ? trMemBtn : null,
       ), nav, 'facts-foot'),
