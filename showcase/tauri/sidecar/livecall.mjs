@@ -28,16 +28,28 @@ export const DRAW_HOLD_MS = 5000;
 export const CUT_IN = { rms: 0.04, holdMs: 150 };
 // Echo suppression tail (ms) after predicted end of speaker audio so loudspeaker mic setups do not cut themselves off or loop.
 export const ECHO_TAIL_MS = 1200;
-/** True when a live voice reply starts repeating the same sentence/clause (18+ chars twice) inside one turn. */
-export function hasSpeechRepeatLoop(text) {
-  const parts = String(text ?? '')
+/** Clauses extracted cleanly from spoken/captioned text (tags removed). */
+function speechClauses(text) {
+  return String(text ?? '')
+    .replace(/\[[^\]]*\]/g, ' ')
     .split(/[.!?\n;]+/)
     .map((s) => s.toLowerCase().replace(/[^\p{L}\p{N}\s]+/gu, ' ').replace(/\s+/g, ' ').trim())
     .filter((s) => s.length >= 18);
-  const seen = new Set();
-  for (const p of parts) {
-    if (seen.has(p)) return true;
-    seen.add(p);
+}
+function wordsOverlap(a, b) {
+  const wa = new Set(a.split(' ').filter((w) => w.length >= 3));
+  const wb = new Set(b.split(' ').filter((w) => w.length >= 3));
+  if (wa.size < 4 || wb.size < 4) return false;
+  let shared = 0;
+  for (const w of wa) if (wb.has(w)) shared++;
+  return shared >= 4 && shared / Math.min(wa.size, wb.size) >= 0.6;
+}
+/** True when a live voice reply repeats or closely paraphrases a sentence already spoken in the turn or current request. */
+export function hasSpeechRepeatLoop(text, prior = []) {
+  const seen = [...prior];
+  for (const p of speechClauses(text)) {
+    if (seen.some((q) => q === p || wordsOverlap(p, q))) return true;
+    seen.push(p);
   }
   return false;
 }
@@ -72,7 +84,7 @@ const frameLevel = (data) => {
  * the tools and what they returned), for the memory pass Classic runs when a conversation ends; only when he said
  * enough (MIN_LEARN_CHARS), and never when the app quits.
  */
-export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () => null, onTool = null, onToolEnd = null, hangUpHint = '', newTurn = () => {}, muteWhileTalking = () => false, log = () => {}, inkStarted = () => {}, onEnd = () => {}, holdMs = DRAW_HOLD_MS, cutIn = CUT_IN, echoTailMs = ECHO_TAIL_MS, now = Date.now }) {
+export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () => null, onTool = null, onToolEnd = null, onUserText = null, hangUpHint = '', newTurn = () => {}, muteWhileTalking = () => false, log = () => {}, inkStarted = () => {}, onEnd = () => {}, holdMs = DRAW_HOLD_MS, cutIn = CUT_IN, echoTailMs = ECHO_TAIL_MS, now = Date.now }) {
   let brain = null, call = 0, capturing = false, opening = false;
   let ready = false, pending = []; // ready: the call is up; pending: crops waiting for it
   let turn = null; // her reply on screen: { shown, speech }
@@ -85,7 +97,7 @@ export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () 
   const held = new Map(); // id → { segs: [ui message], answered, timer }
   // The call's words, for the memory pass at hang-up. A caption is the whole turn so far; kept: how much of it is in
   // messages already (a tool call keeps his words up to it, so his turn comes before the tool it led to).
-  let messages = [], words = { user: { text: '', kept: 0 }, jarvis: { text: '', kept: 0 } };
+  let messages = [], words = { user: { text: '', kept: 0 }, jarvis: { text: '', kept: 0 } }, reqSpoken = [];
   const keep = (who) => {
     const w = words[who], t = w.text.slice(w.kept).trim();
     w.kept = w.text.length;
@@ -120,7 +132,7 @@ export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () 
     capture(false);
     ui({ kind: 'speech', stop: true });
     endTurn();
-    speechId = null;
+    speechId = null; reqSpoken = [];
     ui({ kind: 'live', state: 'closed' });
   };
 
@@ -163,8 +175,8 @@ export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () 
         words[e.who === 'user' ? 'user' : 'jarvis'].text = e.text;
         if (e.done) turnDone(e.who === 'user' ? 'user' : 'jarvis');
         if (e.who === 'user') stats.heard = Math.max(stats.heard, e.text.length);
-        if (e.who === 'user') { loopCut = false; if (!e.done) ui({ kind: 'live', heard: e.text }); return; }
-        if (!loopCut && hasSpeechRepeatLoop(e.text)) {
+        if (e.who === 'user') { if (e.done && e.text.trim().length > 2) reqSpoken = []; loopCut = false; if (!e.done) ui({ kind: 'live', heard: e.text }); onUserText?.(e.text, !!e.done); return; }
+        if (!loopCut && hasSpeechRepeatLoop(e.text, reqSpoken)) {
           loopCut = true;
           cutId = speechId;
           speechId = null; playEnd = 0;
@@ -180,7 +192,7 @@ export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () 
           ui({ kind: 'agent', e: { type: 'text', text: e.text.slice(turn.shown.length) } });
           turn.shown = e.text;
         }
-        if (e.done) { endTurn(); loopCut = false; }
+        if (e.done) { reqSpoken = [...reqSpoken, ...speechClauses(e.text)].slice(-12); endTurn(); loopCut = false; }
         return;
       case 'tool':
         log('tool', toolLog({ turn: request, id: e.id, name: e.name, args: e.args }));
@@ -218,7 +230,7 @@ export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () 
     const b = brain;
     brain = null; call++;
     b.stop();
-    wakeAfter = Math.max(now(), playEnd) + WAKE_SETTLE_MS;
+    wakeAfter = why === 'standby' ? 0 : Math.max(now(), playEnd) + WAKE_SETTLE_MS;
     closed();
     log('live_end', { why, ...callStats() });
     keepAll();
@@ -307,6 +319,10 @@ export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () 
     },
     /** Busy: a call is open and something is going on in it (she's talking or thinking, or a tool runs). */
     busy: () => !!brain && !brain.quiet(),
+    /** Whether Gemini Live itself already has audio playing or spoken for this turn. */
+    hasTurnAudio: () => !!speechId || !!turn?.speech,
+    /** Keeps echo suppression synced when a pre-cached local beat plays during a Live tool launch. */
+    noteExternalAudio(ms) { playEnd = Math.max(playEnd, now()) + Math.max(0, Number(ms) || 0); },
     /** A background agent's news for the open call; false when there's no call to take it. */
     news(text) { if (!brain) return false; brain.news(text); return true; },
   };

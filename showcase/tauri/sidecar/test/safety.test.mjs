@@ -1,6 +1,6 @@
 // The safety rules: what runs on its own, what needs a yes, what never runs. Run: npm test
 import assert from 'node:assert/strict';
-import { ASK, BLOCK, SAFE, checkDrawAction, checkLink, checkOpen, checkRead, checkUrl, checkWrite, classifyCommand, isPrivateAddress, isYes, splitCommand } from '../safety.mjs';
+import { ASK, AUTO_BLOCKED_TOOLS, BLOCK, SAFE, checkHandoff, checkDrawAction, checkInputType, checkLink, checkMcpServer, checkOpen, checkRead, checkTelegramCall, checkUrl, checkWhatsappSend, checkWrite, classifyCommand, isPrivateAddress, isYes, normalizeE164, redactArgs, splitCommand } from '../safety.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import nodePath from 'node:path';
@@ -57,8 +57,37 @@ cases('read', (p) => checkRead(p, HOME), [
   ['~/Library/Containers/com.apple.mail/Data', BLOCK], ['~/Library/Messages/chat.db', BLOCK], ['~/../ken/.ssh/id_rsa', BLOCK],
   ['/Users/ken/.ssh/id_rsa', BLOCK], ['~/Library/Application Support/Google/Chrome/Default/Cookies', BLOCK], ['~/.tauri/jarvis-updater.key', BLOCK],
   ['~/.env.example.md', SAFE], ['~/environment.txt', SAFE],
+  ['~/Documents/Privates-Brain/vertrag.pdf', BLOCK],
 ]);
 assert.equal(checkRead('~', HOME, { recursive: true }).level, BLOCK, 'searching all of home is blocked');
+// Kanban handoff: a known tool and a readable folder only.
+assert.equal(checkHandoff('claude-code', nodePath.join(HOME, 'Jarvis', 'Agents', 'x'), HOME).level, SAFE, 'hand an agent folder to Claude Code');
+assert.equal(checkHandoff('powershell', nodePath.join(HOME, 'Projects'), HOME).level, BLOCK, 'unknown tool is blocked');
+assert.equal(checkHandoff('vscode', 'relative/dir', HOME).level, BLOCK, 'a relative folder is blocked');
+assert.equal(checkHandoff('antigravity', nodePath.join(HOME, '.ssh'), HOME).level, BLOCK, 'a secrets folder is blocked');
+assert.equal(checkHandoff('vscode', nodePath.join(HOME, 'Documents', 'Privates-Brain'), HOME).level, BLOCK, 'private brain folder is blocked');
+
+// WhatsApp message rules
+assert.equal(normalizeE164('0049 170 1234567'), '+491701234567');
+assert.equal(normalizeE164('invalid-phone'), null);
+{
+  const waOk = checkWhatsappSend({ to: '+49 170 9876543', message: 'Hallo', ownerPhone: '+491701112233' });
+  assert.equal(waOk.level, ASK);
+  assert.equal(waOk.always, true);
+  assert.equal(waOk.to, '+491709876543');
+  assert.equal(checkWhatsappSend({ to: '123', message: 'Hi' }).level, BLOCK);
+  assert.equal(checkWhatsappSend({ to: '+491709876543', message: '   ' }).level, BLOCK);
+  assert.equal(checkWhatsappSend({ to: '+491709999999', message: 'Hi', ownerPhone: '+491701112233', allowedRecipients: ['+491701112233'] }).level, BLOCK);
+
+  assert.equal(redactArgs('send_whatsapp', { to: '+491709876543', message: 'Geheim' }).message, '[6 chars]');
+  const callOk = checkTelegramCall({ chatId: '123456', hasToken: true, pairedUser: '@andreas' });
+  assert.equal(callOk.level, ASK);
+  assert.equal(callOk.always, true);
+  assert.equal(callOk.to, '@andreas');
+  assert.equal(checkTelegramCall({ chatId: '', hasToken: true }).level, BLOCK);
+  assert.equal(checkTelegramCall({ chatId: '123456', hasToken: false }).level, BLOCK);
+  assert.equal(redactArgs('place_telegram_call', { reason: 'Telegram-Test' }).reason, '[13 chars]');
+}
 assert.equal(checkRead('/', HOME, { recursive: true }).level, BLOCK, 'searching the whole disk is blocked');
 assert.equal(checkRead('~/projects', HOME, { recursive: true }).level, SAFE, 'searching a project folder is fine');
 assert.equal(checkRead('~', HOME).level, SAFE, 'listing home (not recursing) is fine');
@@ -106,6 +135,7 @@ assert.equal(failures.length, 0, `\n${failures.join('\n')}`);
 
 for (const y of ['y', 'yes', 'Yes please', 'yeah', 'ok', 'go ahead', 'do it', 'ja', 'Ja bitte', 'erlauben', 'einverstanden']) assert.ok(isYes(y), `"${y}" is a yes`);
 for (const n of ['no', 'nope', 'nein', '', 'wait', 'why', 'cancel', 'nah', null]) assert.ok(!isYes(n), `"${n}" is not a yes`);
+for (const n of ['ja, lieber nicht', 'ok, nein', 'Yes, no wait', "ok but don't", "Don't allow", 'klar nicht', 'go away, stop', 'Ja, nö', 'ok, lieber niemals']) assert.ok(!isYes(n), `"${n}" has a no in it`);
 
 assert.deepEqual(splitCommand('a | b && c; d').map((p) => [p.text, !!p.pipeIn]), [['a', false], ['b', true], ['c', false], ['d', false]]);
 assert.deepEqual(splitCommand('echo "a | b"').map((p) => p.text), ['echo "a | b"'], 'quoted pipes are text');
@@ -304,6 +334,17 @@ console.log('sed print tests: all passed');
   assert.equal(lv({ kind: 'button', action: { do: 'run', value: 'rm -rf ~' } }), BLOCK, 'run button');
   assert.equal(lv({ kind: 'handoff' }), SAFE, 'hand off');
   assert.equal(lv({ kind: 'delete' }), BLOCK, 'unknown action');
+  assert.equal(checkInputType({ app: 'WhatsApp', exe: 'whatsapp', text: 'Hallo Anna' }, on).level, SAFE, 'input mode allows regular chat field');
+  assert.equal(checkInputType({ app: 'WhatsApp', exe: 'whatsapp', text: '', submit: true }, on).level, SAFE, 'input mode allows explicit submit');
+  assert.equal(checkInputType({ app: 'WhatsApp', exe: 'whatsapp', text: 'Hallo Anna' }, off).level, BLOCK, 'input mode blocks when actions off');
+  assert.equal(checkInputType({ app: 'Chrome', exe: 'chrome', text: 'secret', password: true }, on).level, BLOCK, 'input mode blocks password fields');
+  for (const exe of ['powershell', 'cmd', 'windowsterminal', '1password', 'code', 'antigravity']) {
+    assert.equal(checkInputType({ app: exe, exe, text: 'hi' }, on).level, BLOCK, `input mode blocks ${exe}`);
+  }
+  assert.equal(checkInputType({ app: 'Notepad', exe: 'notepad', text: 'x'.repeat(4001) }, on).level, BLOCK, 'input mode caps chunk size');
+  for (const t of ['enter_input_mode', 'type_locked_field', 'exit_input_mode']) {
+    assert.equal(AUTO_BLOCKED_TOOLS.has(t), true, `${t} stays blocked in unattended remote mode`);
+  }
   console.log('draw action tests: all passed');
 }
 
@@ -577,6 +618,37 @@ console.log('safety loophole tests: passed');
   console.log('safety (read-only folder) tests: passed');
 }
 
+// "Local only" folders of the second brain: a cloud model's tools neither read nor list them, and no command looks
+// into one, runs in one, or reaches one through a folder that holds it.
+{
+  const T = fs.realpathSync(fs.mkdtempSync(nodePath.join(os.tmpdir(), 'jarvis-hidden-')));
+  try {
+    const H = nodePath.join(T, 'home'), B = nodePath.join(H, 'Brain'), RAW = nodePath.join(B, '_raw'), CTX = nodePath.join(B, '_context');
+    fs.mkdirSync(nodePath.join(RAW, 'calls'), { recursive: true }); fs.mkdirSync(CTX); fs.writeFileSync(nodePath.join(RAW, 'calls', 'a.md'), 'x');
+    const hid = { hidden: [RAW] }, why = 'That folder is private to this computer: only a local model may read it.';
+    assert.equal(checkRead(nodePath.join(RAW, 'calls', 'a.md'), H, hid).level, BLOCK, 'reading a file in it');
+    assert.equal(checkRead(RAW, H, hid).reason, why, 'says why');
+    assert.equal(checkRead(nodePath.join(CTX, 'index.md'), H, hid).level, SAFE, 'the rest of the second brain is readable');
+    assert.equal(checkRead(nodePath.join(B, '_rawish', 'x.md'), H, hid).level, SAFE, 'only it, not a name that starts the same');
+    assert.equal(checkRead(B, H, { ...hid, recursive: true }).level, BLOCK, 'a search of the brain would reach into it');
+    assert.equal(checkRead(B, H, hid).level, SAFE, 'listing the brain is fine');
+    assert.equal(checkRead(CTX, H, { ...hid, recursive: true }).level, SAFE, 'a search of another folder is fine');
+    assert.equal(checkRead(nodePath.join(RAW, 'calls', 'a.md'), H).level, SAFE, 'no local-only folders: as before');
+    const c = (s, o = {}) => classifyCommand(s, H, { exists: fs.existsSync, ...hid, ...o });
+    cases('local-only folder', (s) => c(s), [
+      ['cat ~/Brain/_raw/calls/a.md', BLOCK], ['ls ~/Brain/_raw', BLOCK], ['grep -rn deal ~/Brain/_raw', BLOCK], ['wc -l ~/Brain/_raw/calls/*.md', BLOCK],
+      ['cp ~/Brain/_raw/calls/a.md ~/Brain/_context/a.md', BLOCK], ['tar -czf /tmp/a.tgz ~/Brain', BLOCK], ['cp -r ~/Brain /tmp/brain', BLOCK], ['rsync -a ~/Brain/ /tmp/b/', BLOCK],
+      ['find ~/Brain -name "*.md"', BLOCK], ['find . -name "*.md"', BLOCK], ['cd ~/Brain/_raw && ls', BLOCK], ['cd ~/Brain/_raw/calls && cat a.md', BLOCK],
+      ['bash -c "cat ~/Brain/_raw/calls/a.md"', BLOCK], ['cd $DIR && ls', BLOCK], ['ls ~/Brain', BLOCK],
+      ['cat ~/Brain/_context/index.md', SAFE], ['grep -rn deal ~/Brain/_context', SAFE], ['find _context -name "*.md"', SAFE], ['ls', SAFE],
+    ]);
+    assert.equal(c('cat a.md', { cwd: RAW }).level, BLOCK, 'a command started inside it');
+    assert.equal(classifyCommand('cat ~/Brain/_raw/calls/a.md', H, { exists: fs.existsSync }).level, SAFE, 'no local-only folders: as before');
+  } finally { fs.rmSync(T, { recursive: true, force: true }); }
+  if (failures.length) { console.error(failures.join('\n')); process.exit(1); }
+  console.log('safety (local-only folder) tests: passed');
+}
+
 // Commands start in the second brain (run_command), the folder that holds _raw: a command that changes a whole tree
 // there (or a repo, or the folder it extracts into) would reach _raw without naming it, and with Allow prompts
 // skipped an ASK runs by itself. Those are refused; so is any changing command whose folder can't be told.
@@ -649,4 +721,19 @@ console.log('safety loophole tests: passed');
     fs.rmSync(T, { recursive: true, force: true });
   }
   console.log('safety (board verify + test-diff) tests: passed');
+}
+
+// Caret unescaping, shell wrappers, bare dangerous open targets, ADS & redaction
+{
+  const H = process.platform === 'win32' ? 'C:\\Users\\ken' : '/Users/ken';
+  assert.equal(classifyCommand('c^m^d /c whoami', H).level, ASK, 'caret-obfuscated shell wrapper is never SAFE');
+  assert.equal(classifyCommand('c^m^d /c format D:', H).level, BLOCK, 'caret-obfuscated dangerous shell inner command blocked');
+  assert.equal(classifyCommand('powershell -Command "rm -rf ~"', H).level, BLOCK, 'powershell -Command recursive inner command blocked');
+  assert.equal(classifyCommand('cmd.exe /k reg delete HKCU\\Test', H).level, BLOCK, 'cmd /k dangerous inner command blocked');
+  assert.equal(checkOpen('cmd', H).level, BLOCK, 'bare cmd open blocked');
+  assert.equal(checkOpen('mshta', H).level, BLOCK, 'bare mshta open blocked');
+  assert.equal(checkMcpServer({ name: 'bad', command: 'cmd', args: ['/c', 'whoami'] }).level, BLOCK, 'MCP cmd wrapper blocked');
+  const redacted = redactArgs('run_command', { command: 'curl -H "Authorization: Bearer sk-secret-1234567890" https://example.com' });
+  assert.ok(!String(redacted.command).includes('sk-secret-1234567890'), 'run_command secret redacted from logs');
+  console.log('safety (hardening rules) tests: passed');
 }

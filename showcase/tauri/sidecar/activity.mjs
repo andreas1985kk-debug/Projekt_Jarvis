@@ -29,6 +29,8 @@ export function describe(name, args = {}) {
     case 'start_focus': return ['Starting a focus block', 'Started a focus block'];
     case 'stop_focus': return ['Ending the focus block', 'Ended the focus block'];
     case 'snooze_reminder': return ['Snoozing a reminder', 'Snoozed a reminder'];
+    case 'open_view': return ['Opening a window', 'Opened a window'];
+    case 'send_agent': return args.title ? [`Starting the agent ${short(args.title)}`, `Started the agent ${short(args.title)}`] : ['Starting a background agent', 'Started a background agent'];
     case 'use_skill': return [`Following ${short(args.name)}`, `Followed ${short(args.name)}`];
     case 'save_skill': return [`Learning ${short(args.name)}`, `Learned: ${short(args.name)}`];
     case 'forget_skill': return ['Forgetting a skill', 'Forgot a skill'];

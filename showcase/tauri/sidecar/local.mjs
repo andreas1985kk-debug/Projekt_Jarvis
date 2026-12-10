@@ -18,18 +18,34 @@ export const MIN_CONTEXT = 32_768;
 export const withWindow = (info, contextWindow) => ({ ...info, contextWindow, maxOutputTokens: Math.max(512, Math.min(4096, Math.floor(contextWindow / 4))) });
 
 /** Models Jarvis can run: it reads screenshots and drives tools, so both are needed. `windows`: measured contexts by id. */
-export const localModels = (probes, windows = new Map()) => probes.filter((p) => p.reachable).flatMap((p) => p.models
-  .filter((m) => m.supportsImages && m.supportsTools)
-  .map((m) => { const info = toModelInfo(m, p.endpoint); return !m.contextWindowKnown && windows.has(info.id) ? withWindow(info, windows.get(info.id)) : info; }));
+export const localModels = (probes, windows = new Map()) => probes.filter((p) => p.reachable).flatMap((p) => {
+  const allowText = !!p.endpoint?.allowText;
+  const fallbackIds = Array.isArray(p.endpoint?.modelIds) ? p.endpoint.modelIds : [];
+  const listed = p.models.length ? p.models : fallbackIds.map((rawId) => ({
+    rawId, endpointId: p.endpoint.id, contextWindow: 128_000, contextWindowKnown: true,
+    supportsTools: true, supportsImages: !!p.endpoint?.supportsImages, supportsThinking: false,
+  }));
+  return listed
+    .filter((m) => (m.supportsImages || allowText) && (m.supportsTools || p.endpoint?.custom))
+    .map((m) => {
+      const info = toModelInfo({ ...m, supportsTools: true }, p.endpoint);
+      const out = !m.contextWindowKnown && windows.has(info.id) ? withWindow(info, windows.get(info.id)) : info;
+      return !m.supportsImages && allowText ? { ...out, allowText: true } : out;
+    });
+});
 
 const okServer = (s) => s && typeof s === 'object' && typeof s.id === 'string' && /^[a-z0-9][a-z0-9-]{0,39}$/.test(s.id)
   && !BUILT_IN.some((b) => b.id === s.id) && typeof s.label === 'string' && typeof s.baseUrl === 'string';
 
-/** Ollama, LM Studio, then the servers the user added (`config.localServers`: { id, label, baseUrl, images }). */
+const parseModelIds = (v) => (Array.isArray(v) ? v : String(v ?? '').split(',')).map((x) => String(x).trim()).filter(Boolean).slice(0, 16);
+
+/** Ollama, LM Studio, then the servers the user added (`config.localServers`: { id, label, baseUrl, images, allowText, modelIds }). */
 export const serverList = (saved) => [...BUILT_IN, ...(Array.isArray(saved) ? saved : []).filter(okServer).slice(0, MAX_SERVERS).map((s) => ({
   id: s.id, label: s.label, baseUrl: s.baseUrl, kind: 'custom', custom: true,
   // Off means "let the server say" (llama.cpp reports it), not "never".
   ...(s.images === true ? { supportsImages: true } : {}),
+  ...(s.allowText === true ? { allowText: true } : {}),
+  ...(parseModelIds(s.modelIds).length ? { modelIds: parseModelIds(s.modelIds) } : {}),
 }))];
 
 /** The server a local model id runs on, from the list. */
@@ -40,12 +56,13 @@ export function serverUrl(text) {
   let u;
   try { u = new URL(String(text ?? '').trim()); } catch { return null; }
   if (!/^https?:$/.test(u.protocol) || u.username || u.password) return null;
+  if (/^169\.254\./.test(u.hostname)) return null;
   const path = u.pathname.replace(/\/+$/, '');
   return `${u.origin}${path || '/v1'}`;
 }
 
 /** A new server for `config.localServers`, from the Add a server form. → { server } or { error } in the user's words. */
-export function newServer(saved, { label, baseUrl, images } = {}) {
+export function newServer(saved, { label, baseUrl, images, allowText, modelIds } = {}) {
   const list = Array.isArray(saved) ? saved.filter(okServer) : [];
   const name = String(label ?? '').trim().replace(/\s+/g, ' ').slice(0, 40);
   if (!name) return { error: 'Give the server a name.' };
@@ -57,7 +74,8 @@ export function newServer(saved, { label, baseUrl, images } = {}) {
   const taken = new Set([...BUILT_IN, ...list].map((s) => s.id));
   let id = base;
   for (let n = 2; taken.has(id); n++) id = `${base}-${n}`;
-  return { server: { id, label: name, baseUrl: url, images: images === true } };
+  const ids = parseModelIds(modelIds);
+  return { server: { id, label: name, baseUrl: url, images: images === true, ...(allowText ? { allowText: true } : {}), ...(ids.length ? { modelIds: ids } : {}) } };
 }
 
 /** The key saved for a server, if it has a real one. */

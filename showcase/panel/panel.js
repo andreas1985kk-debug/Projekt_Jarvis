@@ -16,7 +16,7 @@
   let state = null, tab = 'home', deferred = false;
   // What's open in the panel itself: a key field (provider id, 'fish' or 'gemini'), the row action waiting for its
   // Confirm, each long list's page (pg) and how many rows fit on one (per, measured), Memory's tab and its search.
-  const ui = { key: null, kind: {}, arm: null, add: { label: '', url: '', key: '', images: false }, addSent: null, addConn: null, addSkill: false, skillUrl: '', pg: {}, per: {}, base: {}, rec: null, mtab: 'facts', tabs: {}, q: '', bindShown: new Set() };
+  const ui = { key: null, kind: {}, arm: null, add: { label: '', url: '', key: '', images: false, allowText: false, modelIds: '' }, addSent: null, addConn: null, addSkill: false, skillUrl: '', pg: {}, per: {}, base: {}, rec: null, mtab: 'facts', fact: null, tabs: {}, q: '', bindShown: new Set() };
   const brandSpan = (id, size = 16, kind = '') => { const sp = el('span', { 'aria-hidden': 'true' }); if (window.JarvisBrands) sp.innerHTML = window.JarvisBrands.iconSvg(id, size, kind); return sp; };
   let armTimer = 0;
   const disarm = () => { clearTimeout(armTimer); if (ui.arm) { ui.arm = null; return true; } return false; };
@@ -26,6 +26,7 @@
     for (const [k, v] of Object.entries(props)) {
       if (v == null || v === false) continue;
       if (k === 'on') for (const [ev, f] of Object.entries(v)) n.addEventListener(ev, f);
+      else if (k === 'style') { if (typeof v === 'string') n.style.cssText = v; else Object.assign(n.style, v); }
       else if (k.startsWith('aria-') || k === 'role' || k.startsWith('data-')) n.setAttribute(k, String(v));
       else n[k] = v;
     }
@@ -125,8 +126,17 @@
   // The tab picked on a page: the one kept from before when it's still offered, else the first.
   const pageTab = (page, tabs, first = tabs[0][0]) => (tabs.some(([id]) => id === ui.tabs[page]) ? ui.tabs[page] : first);
   const tabPanel = (id, on, ...kids) => el('div', { className: 'tabpanel', role: 'tabpanel', id, 'aria-labelledby': `tab-${on}` }, ...kids);
-  const toggle = (label, hint, on, onflip, k) => el('div', { className: 'setting' },
-    el('span', { id: `lbl-${k}` }, label, hint ? el('small', { textContent: hint, className: hint.length > 52 ? 'wrap' : '' }) : null), // a long hint wraps instead of running off the row
+  const infoTip = (text, label = 'Info') => (text ? el('button', { type: 'button', className: 'info-badge', 'data-tip': text, 'aria-label': `${label}: ${text}`, textContent: '?' }) : null);
+  const withTip = (row, text) => {
+    const lbl = row?.querySelector?.('span[id^="lbl-"]');
+    const first = lbl?.firstChild;
+    if (lbl && first && text) lbl.insertBefore(el('span', { className: 'lbl-line' }, first, infoTip(text, first.textContent || 'Info')), lbl.firstChild);
+    return row;
+  };
+  const toggle = (label, hint, on, onflip, k, tip = null) => el('div', { className: 'setting' },
+    el('span', { id: `lbl-${k}` },
+      tip ? el('span', { className: 'lbl-line' }, label, infoTip(tip, label)) : label,
+      hint ? el('small', { textContent: hint, className: hint.length > 52 ? 'wrap' : '' }) : null),
     el('button', { className: 'px switch', type: 'button', role: 'switch', 'aria-checked': String(!!on), 'aria-labelledby': `lbl-${k}`, 'data-k': k, on: { click: onflip } }));
   // tips: { value: text } shown in a tooltip on hover or keyboard focus, and read out as the option's description.
   const picks = (label, list, value, pick, k, tips = null) => el('div', { className: 'picks', role: 'radiogroup', 'aria-label': label },
@@ -212,6 +222,10 @@
   // ---------------------------------------------------------------- header
   function head() {
     const s = state.status;
+    const isMarvin = state.uiStyle === 'unibody' && state.unibodyModel === 'marvin';
+    const brand = isMarvin ? 'Projekt Marvin' : 'Projekt Jarvis KI-Hub';
+    $('title').textContent = brand;
+    document.title = `${brand} v${state.version || '0.8.0'} Gemini`;
     $('led').className = `led${s.state === 'ready' ? ' on' : s.state === 'busy' ? ' busy' : ''}`;
     const now = $('now');
     now.replaceChildren(el('b', { textContent: s.text }), state.model ? ` · ${state.model.name}` : s.state === 'off' ? ' · Sign in on the Model page' : '');
@@ -234,7 +248,7 @@
       : u.installing ? ['Updating…', `Installing Jarvis ${v}`, 'ghost', true]
       : v ? (u.page ? [`Get ${v}`, `Open the download page for Jarvis ${v}`, 'primary', false] : [`Update to ${v}`, `Install Jarvis ${v} and restart`, 'primary', false])
       : u.checking ? ['Checking…', 'Checking for updates', 'ghost', true]
-      : u.result?.off ? ['Updates off', 'Updates are off in this build', 'ghost', true]
+      : u.result?.off ? ['Updates off', 'Lokaler Build ohne Update-Feed (Updates deaktiviert)', 'ghost', true]
       : fresh ? ['Up to date', `Jarvis ${state.version} is up to date`, 'ghost', true]
       : u.result ? ['Check again', "Couldn't check for updates. Check again", 'ghost', false]
       : ['Check for updates', 'Check for updates', 'ghost', false];
@@ -293,6 +307,7 @@
       safe: { left: 0, right: 0, top: 0, bottom: 0 }, mouse: { x: w / 2, y: h * y, inside: false, active: false }, sleepy: 0, reduced: REDUCED.matches,
     };
     let K = null, clock = 0, actUntil = 0;
+    const webFace = form === 'default' && look === 'jarvis' && window.Jarvis?.unibodyFace?.create ? window.Jarvis.unibodyFace.create(canvas) : null;
     const me = {
       pose: null, look, form,
       kit: Jarvis.ditherKit({
@@ -306,8 +321,16 @@
       appear(v = 'materialize') { me.kit.appear(REDUCED.matches ? 'crt' : v, w / 2, h * y); },
       step(dt) {
         clock += dt; env.t += dt; env.reduced = REDUCED.matches;
-        // Eyes on the cursor, wherever it is in the panel; looking ahead when it's away.
         const r = canvas.getBoundingClientRect();
+        if (webFace && state?.uiStyle === 'unibody') {
+          const gx = pointer ? ((pointer[0] - (r.left + r.width / 2)) / 180) : 0;
+          const gy = pointer ? ((pointer[1] - (r.top + r.height / 2)) / 140) : 0;
+          webFace.setState(me.pose === 'think' ? 'thinking' : me.pose === 'concerned' ? 'error' : 'standby');
+          webFace.setGaze(gx, gy);
+          webFace.draw(dt);
+          return;
+        }
+        // Eyes on the cursor, wherever it is in the panel; looking ahead when it's away.
         if (pointer) Object.assign(env.mouse, { x: (pointer[0] - r.left) / z, y: (pointer[1] - r.top) / z, inside: true, active: true });
         else Object.assign(env.mouse, { x: w * 1.6, y: h * y, inside: true, active: true });
         me.kit.update(dt, env);
@@ -371,7 +394,7 @@
           mac ? null : btn(`Show ${state.name}`, () => act('show', true), { k: 'show' }))),
       (state.workflows?.length ? el('div', { className: 'group' },
         el('div', { className: 'ghead' }, el('h2', { textContent: '1-Click Workflows' })),
-        el('div', { className: 'actions' },
+        el('div', { className: 'actions workflows' },
           el('div', { className: `wf-drop${ui.wfOpen ? ' open' : ''}` },
             btn('Skill profile ▾', () => { ui.wfOpen = !ui.wfOpen; render(); }, { kind: 'primary', k: 'wf-toggle' }),
             el('div', { className: 'wf-menu' },
@@ -379,11 +402,10 @@
                 type: 'button', className: 'wf-opt', textContent: w.label,
                 on: { click: () => { ui.wfOpen = false; send({ type: 'workflow_run', id: w.id, via: 'panel' }); render(); } },
               })))),
-          btn('Connectors', () => send({ type: 'workflow_run', id: 'viz_connectors', via: 'panel' }), { k: 'viz-conn' }),
+          // Data access and plugins are part of the Connectors window.
           btn('Brain', () => send({ type: 'workflow_run', id: 'viz_brain', via: 'panel' }), { k: 'viz-brain' }),
-          btn('Data Access', () => send({ type: 'workflow_run', id: 'viz_data', via: 'panel' }), { k: 'viz-data' }),
           btn('Kanban Board', () => send({ type: 'workflow_run', id: 'command_center', via: 'panel' }), { k: 'kanban-board' }),
-          btn('Plugins & Skills', () => send({ type: 'workflow_run', id: 'viz_plugins', via: 'panel' }), { k: 'viz-plugins', wide: true }))) : null),
+          btn('Connectors', () => send({ type: 'workflow_run', id: 'viz_connectors', via: 'panel' }), { k: 'viz-conn' }))) : null),
       recentList(),
     ].flat();
   }
@@ -442,7 +464,12 @@
       let base = Math.floor((h - over(shut)) / unit);
       if (seen?.h === h && seen.unit === unit) base = Math.min(base, seen.n);
       ui.base[k] = { h, unit, n: base };
-      const per = Math.max(3, base - Math.ceil(over(rows.filter(open)) / unit));
+      let per = Math.max(3, base - Math.ceil(over(rows.filter(open)) / unit));
+      // The sums can miss (rows of mixed heights, wrapped tabs): a row cut off at the bottom means one fewer, for good.
+      if (rows.at(-1).getBoundingClientRect().bottom > box.getBoundingClientRect().bottom + 1 && rows.length <= per) {
+        per = Math.max(3, rows.length - 1);
+        ui.base[k].n = Math.min(ui.base[k].n, per);
+      }
       if (per !== ui.per[box.dataset.pager]) { ui.per[box.dataset.pager] = per; changed = true; }
     }
     return changed;
@@ -491,25 +518,56 @@
           on: { input: (e) => { ui.skillUrl = e.target.value; } } })),
         btn('Install', () => { if (!ui.skillUrl.trim()) return; send({ type: 'skill_install', source: ui.skillUrl.trim() }); ui.skillUrl = ''; ui.addSkill = false; render(); }, { kind: 'primary', k: 'skill:url:go' }))) : null;
     return {
-      body: [el('div', { className: 'group paged' }, box), addBox].filter(Boolean),
+      body: [el('div', { className: 'group paged' }, box), ...(state.liveGadgets?.length ? [el('div', { className: 'group' },
+        el('div', { className: 'ghead' }, el('h2', { textContent: 'Live-Gadgets' }), el('p', { textContent: 'Add-ons · kostenlos ohne Token-Verbrauch' })),
+        el('ul', { className: 'list' },
+          ...state.liveGadgets.map((g) => el('li', { className: 'item mem' },
+            el('span', { className: 'text', title: g.description },
+              el('span', { className: 'acct-name' }, brandSpan(g.brand || g.id, 15, 'gadget'), g.name,
+                el('small', { textContent: g.enabled ? ' (Aktiv)' : ' (Aus)' })),
+              el('small', { textContent: g.description })),
+            el('span', { className: 'row-btns' },
+              link('Test: Tor!', () => act(`gadget:test:${g.id}:bayern`, true), { k: `gadget:test:${g.id}` }),
+              el('button', { className: 'px switch', type: 'button', role: 'switch', 'aria-checked': String(!!g.enabled), 'data-k': `gadget:sw:${g.id}`,
+                on: { click: () => act(`gadget:${g.enabled ? 'off' : 'on'}:${g.id}`) } }))))))] : []), addBox].filter(Boolean),
       foot: foot(el('span', { className: 'row-btns' },
         btn(ui.addSkill ? 'Schließen' : '+ Skill installieren', () => { ui.addSkill = !ui.addSkill; render(); }, { k: 'skill:add:toggle' }),
         k.length ? el('p', { className: 'usage', textContent: `${k.length} skill${k.length === 1 ? '' : 's'}` }) : null), nav),
     };
   }
+  // One remembered fact. Clicking it opens the whole text (the row cuts long ones), when it was learned, changed
+  // and last used, and the file it is kept in.
+  const when = (ms) => new Date(ms).toLocaleString();
+  function factRow(x) {
+    const open = ui.fact === x.id;
+    const toggle = () => { ui.fact = open ? null : x.id; refresh(); };
+    const stamps = [x.createdAt ? `Gelernt: ${when(x.createdAt)}` : null, x.updatedAt ? `Geändert: ${when(x.updatedAt)}` : null, x.usedAt ? `Zuletzt benutzt: ${when(x.usedAt)}` : null].filter(Boolean).join(' · ');
+    return el('li', { className: `item mem${open ? ' open' : ''}` },
+      el('span', { className: 'text', dir: 'auto', textContent: x.text, title: x.text, role: 'button', tabIndex: 0, 'aria-expanded': String(open),
+        on: { click: toggle, keydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } } } }),
+      el('span', { className: 'row-btns icons' }, iconArmed('x', 'Forget', `forget:${x.id}`, `forget:${x.id}`, `Forget: ${x.text}`)),
+      open ? el('div', { className: 'fact-detail' },
+        el('p', { className: 'full', dir: 'auto', textContent: x.text }),
+        stamps ? el('p', { className: 'meta', textContent: stamps }) : null,
+        el('p', { className: 'meta' }, `Datei: ${state.memoryFile ?? ''} `, link('Datei öffnen', () => act('memory:open', true), { k: 'memory:open' }))) : null);
+  }
   function factList() {
     const f = state.facts, q = ui.q.trim().toLowerCase();
     const hits = q ? f.filter((x) => x.text.toLowerCase().includes(q)) : f;
-    const { box, nav } = paged('facts', hits, (x) => el('li', { className: 'item mem' },
-      el('span', { className: 'text', dir: 'auto', textContent: x.text, title: x.text }),
-      el('span', { className: 'row-btns icons' }, iconArmed('x', 'Forget', `forget:${x.id}`, `forget:${x.id}`, `Forget: ${x.text}`))), { label: 'What I remember', empty: q ? `No match for "${ui.q.trim()}".` : EMPTY, id: 'facts-box' });
+    const { box, nav } = paged('facts', hits, factRow, { label: 'What I remember', empty: q ? `No match for "${ui.q.trim()}".` : EMPTY, id: 'facts-box' });
     // Search once there's more than a page: it looks through all of them, and the pages follow the matches.
     const search = f.length > (ui.per.facts ?? 8) || q ? el('div', { className: 'find' }, el('span', { className: 'px field' },
       el('input', { type: 'search', id: 'find-facts', value: ui.q, placeholder: `Search ${f.length} memories`, 'aria-label': 'Search what I remember', autocomplete: 'off', spellcheck: false,
         on: { input: (e) => { ui.q = e.target.value; ui.pg.facts = 0; refreshFacts(); }, keydown: (e) => { if (e.key === 'Escape' && ui.q) { e.preventDefault(); e.stopPropagation(); e.target.value = ui.q = ''; refreshFacts(); } } } }))) : null;
+    const openMemBtn = el('button', { type: 'button', className: 'btn', title: 'memory.json im Standard-Editor öffnen', onclick: () => act('memory:open', true) }, 'Speicherdatei öffnen…');
+    const trMemBtn = el('button', { type: 'button', className: 'btn', title: 'Bestehende Einträge und Fakten auf Deutsch übertragen', onclick: () => act('memory:translate', true) }, 'Auf Deutsch übersetzen');
     return [
       el('div', { className: 'group paged', role: 'tabpanel', id: 'mem-panel', 'aria-labelledby': 'tab-facts' }, search, box),
-      foot(f.length ? armed('Forget everything', `Forget all ${f.length}`, 'forget-all', 'forgetall:yes', `Forget all ${f.length} things I remember`) : null, nav, 'facts-foot'),
+      foot(el('div', { className: 'row-btns' },
+        f.length ? armed('Forget everything', `Forget all ${f.length}`, 'forget-all', 'forgetall:yes', `Forget all ${f.length} things I remember`) : null,
+        openMemBtn,
+        f.length ? trMemBtn : null,
+      ), nav, 'facts-foot'),
     ];
   }
   // Searching redraws just the list and its footer, so the search field keeps its focus and caret.
@@ -522,11 +580,24 @@
     if (fit()) refreshFacts();
   }
   function commitList() {
-    const { box, nav } = paged('commits', state.commitments, (x) => el('li', { className: 'item mem' },
-      el('span', { className: 'text', dir: 'auto', title: x.text }, x.text, x.when ? el('small', { className: x.overdue ? 'late' : '', textContent: x.overdue ? `Overdue · ${x.when}` : x.when }) : null),
-      el('span', { className: 'row-btns icons' },
-        iconArmed('tick', 'Done', `done:${x.id}`, `done:${x.id}`, `Done: ${x.text}`),
-        iconArmed('x', 'Drop', `drop:${x.id}`, `drop:${x.id}`, `Drop: ${x.text}`))), { label: 'Commitments' });
+    const { box, nav } = paged('commits', state.commitments, (x) => {
+      const li = el('li', { className: 'item mem', tabindex: '0', role: 'button', title: 'Klicken zum Aufklappen des vollständigen Eintrags' },
+        el('span', { className: 'text', dir: 'auto', title: x.text },
+          x.text,
+          x.when ? el('small', { className: x.overdue ? 'late' : '', textContent: x.overdue ? `Overdue · ${x.when}` : x.when }) : null,
+          el('span', { className: 'fact-detail hidden', textContent: `Eintrag: ${x.text}${x.when ? ` (${x.when})` : ''}` }),
+        ),
+        el('span', { className: 'row-btns icons' },
+          iconArmed('tick', 'Done', `done:${x.id}`, `done:${x.id}`, `Done: ${x.text}`),
+          iconArmed('x', 'Drop', `drop:${x.id}`, `drop:${x.id}`, `Drop: ${x.text}`)));
+      li.addEventListener('click', (e) => {
+        if (e.target.closest('button')) return;
+        const open = li.classList.toggle('open');
+        li.querySelector('.fact-detail')?.classList.toggle('hidden', !open);
+      });
+      li.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); li.click(); } });
+      return li;
+    }, { label: 'Commitments' });
     const n = state.commitments.length;
     return [el('div', { className: 'group paged', role: 'tabpanel', id: 'mem-panel', 'aria-labelledby': 'tab-commits' }, box), foot(n ? el('p', { className: 'usage', textContent: `${n} open` }) : null, nav)];
   }
@@ -561,20 +632,60 @@
 
   // Settings, one page per concern.
   const SIZE_TIPS = { default: 'My full size.', small: 'Half my size, so I take less of your screen.', cursor: 'I become a little arrow pointer, like your cursor.' };
-  // The runnable models, one optgroup per signed-in provider, values 'provider:modelId'; `current` is the selected one ('' for none).
-  const modelOptgroups = (current) => state.providers.filter((p) => p.on).map((p) => el('optgroup', { label: p.label },
-    p.models.map((m) => el('option', { value: `${p.id}:${m.id}`, textContent: m.name, selected: `${p.id}:${m.id}` === current }))));
+
   // The model a 'provider:modelId' names (undefined when it isn't listed), and its display name (the raw id when it isn't).
   const findModel = (v) => {
     const i = v.indexOf(':');
     return i < 0 ? undefined : state.providers.find((p) => p.id === v.slice(0, i))?.models.find((x) => x.id === v.slice(i + 1));
   };
   const modelName = (v) => findModel(v)?.name ?? v;
-  // A model select with a first option `first` (value ''), for the value `current`; onpick gets the select element.
-  const modelSelect = (aria, k, current, first, onpick) => el('span', { className: 'px field select' },
-    el('select', { 'aria-label': aria, 'data-k': k, on: { change: (e) => onpick(e.target) } },
-      el('option', { value: '', textContent: first, selected: !current }),
-      modelOptgroups(current)));
+  // The signed-in providers' models as groups for listPick: { label, items: [[value, name]] }.
+  const modelGroups = () => state.providers.filter((p) => p.on).map((p) => ({ label: p.label, items: p.models.map((m) => [`${p.id}:${m.id}`, m.name]) }));
+  // A model pick with a first entry `first` (value ''), for the value `current`; onpick gets { value }. `extra`: more groups.
+  const modelSelect = (aria, k, current, first, onpick, extra = []) => listPick(aria, k, current, [['', first]], [...modelGroups(), ...extra], (v) => onpick({ value: v }));
+  // A dropdown drawn in the panel: the native one opened past the bottom of the screen and cut its last row in half.
+  // It opens down or up, wherever there is more room, and scrolls. top: entries before the groups; an item's third
+  // value marks it as not pickable.
+  function listPick(aria, k, current, top, groups, onpick) {
+    const all = [...top, ...groups.flatMap((g) => g.items)];
+    const name = all.find(([v]) => v === current)?.[1] ?? (current ? modelName(current) : 'Pick a model');
+    const open = ui.pick === k;
+    const shut = () => { ui.pick = null; render(k); };
+    const choose = (v) => { ui.pick = null; render(k); if (v !== current) onpick(v); };
+    const opt = ([v, text, off]) => el('li', { role: 'presentation' }, el('button', {
+      type: 'button', role: 'option', className: 'popt', disabled: !!off, 'aria-selected': String(v === current), 'data-k': `${k}=${v}`,
+      on: { click: () => choose(v) },
+    }, text));
+    const move = (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); return shut(); }
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+      e.preventDefault();
+      const opts = [...e.currentTarget.querySelectorAll('.popt:not(:disabled)')], i = opts.indexOf(document.activeElement);
+      opts[Math.min(opts.length - 1, Math.max(0, i + (e.key === 'ArrowDown' ? 1 : -1)))]?.focus();
+    };
+    if (open) setTimeout(placePick);
+    return el('span', { className: `px field select pick${open ? ' open' : ''}` },
+      el('button', { type: 'button', className: 'pbtn', 'aria-label': aria, 'aria-haspopup': 'listbox', 'aria-expanded': String(open), 'data-k': k,
+        on: { click: () => { ui.pick = open ? null : k; render(k); } } }, name),
+      open ? el('ul', { className: 'plist', role: 'listbox', 'aria-label': aria, on: { keydown: move } },
+        top.map(opt), groups.flatMap((g) => [el('li', { className: 'pgroup', role: 'presentation', textContent: g.label }), ...g.items.map(opt)])) : null);
+  }
+  // The open list: moved to the page itself (the field's pixel frame clips what sticks out), below its button or above
+  // when there's more room there. render() takes it away again.
+  function placePick() {
+    const list = document.querySelector('.pick > .plist');
+    if (!list) return;
+    const r = list.parentElement.getBoundingClientRect();
+    document.body.append(list);
+    const below = innerHeight - r.bottom - 6, above = r.top - 6;
+    const up = below < 180 && above > below, w = Math.max(r.width, 210);
+    Object.assign(list.style, {
+      left: `${Math.max(6, Math.min(r.left, innerWidth - w - 6))}px`, width: `${w}px`, maxHeight: `${Math.max(90, up ? above : below)}px`,
+      top: up ? '' : `${r.bottom + 2}px`, bottom: up ? `${innerHeight - r.top + 2}px` : '',
+    });
+    (list.querySelector('.popt[aria-selected="true"]') ?? list.querySelector('.popt:not(:disabled)'))?.focus();
+  }
+  document.addEventListener('mousedown', (e) => { if (ui.pick && !e.target.closest?.('.pick, .plist')) { ui.pick = null; render(); } });
   // Effort: how hard a model thinks before it answers. A model's `levels` are the thinking levels it supports (none: it
   // can't think). The stops are Off, then those levels; the automatic value ('') starts at the app default, 'low'.
   const EFFORT_NAMES = { off: 'Off', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra', max: 'Max', ultra: 'Ultra' };
@@ -613,13 +724,10 @@
   function modelPage() {
     const on = state.providers.filter((p) => p.on);
     const model = state.model ? `${state.model.provider}:${state.model.id}` : '';
-    const select = on.length ? el('span', { className: 'px field select' },
-      el('select', { 'aria-label': 'Model', 'data-k': 'model', on: { change: (e) => act(`model:${e.target.value}`) } },
-        model ? null : el('option', { value: '', textContent: 'Pick a model', disabled: true, selected: true }),
-        modelOptgroups(model))) : null;
+    const select = on.length ? listPick('Model', 'model', model, [], modelGroups(), (v) => act(`model:${v}`)) : null;
     // The accounts, then each local server (Ollama, LM Studio, the ones added) and the Add a server row.
     const servers = state.localServers ?? [];
-    if (ui.addSent != null && servers.length > ui.addSent) { ui.addSent = null; ui.add = { label: '', url: '', key: '', images: false }; if (ui.key === ADD) ui.key = null; }
+    if (ui.addSent != null && servers.length > ui.addSent) { ui.addSent = null; ui.add = { label: '', url: '', key: '', images: false, allowText: false, modelIds: '' }; if (ui.key === ADD) ui.key = null; }
     const accounts = [...state.providers.filter((p) => p.id !== 'local' && (p.on || p.method)), ...servers.map((x) => ({ ...x, server: true })), { id: ADD, add: true }];
     const { box, nav } = paged('accounts', accounts, (p) => (p.add ? addServerRow() : p.server ? serverRow(p) : el('li', { className: `acct${ui.key === p.id ? ' open' : ''}` },
       el('div', { className: 'setting' },
@@ -636,14 +744,35 @@
     // Tabs, so each part fits the window: the model you talk to, hybrid models, subagents, backups and the accounts. The
     // middle three need a signed-in account; with none, the page opens on Accounts.
     const hybrid = hybridGroup(), crew = subagentGroup(), backups = fallbackGroup();
-    const tabs = [['default', 'Default'], hybrid ? ['hybrid', 'Hybrid'] : null, crew ? ['crew', 'Subagents'] : null, backups ? ['backups', 'Backups'] : null, ['accounts', 'Accounts']].filter(Boolean);
+    const tabs = [['default', 'Default'], hybrid ? ['hybrid', 'Hybrid'] : null, crew ? ['crew', 'Subagents'] : null, backups ? ['backups', 'Backups'] : null, ['accounts', 'Accounts'], state.providers.some((p) => p.id === 'gemini' && p.on) ? ['google', 'Google'] : null].filter(Boolean);
     const t = pageTab('model', tabs, on.length ? 'default' : 'accounts');
     const head = el('div', { className: 'mhead' }, tabRow('Model', 'model-panel', tabs, t, (id) => { ui.tabs.model = id; }));
     if (t === 'accounts') return [head, tabPanel('model-panel', t, el('div', { className: 'group paged' }, el('div', { className: 'ghead' }, el('p', { textContent: 'Sign in to use their models.' })), box)), foot(null, nav)];
-    return [head, tabPanel('model-panel', t, ...(t === 'hybrid' ? [hybrid] : t === 'crew' ? [crew] : t === 'backups' ? [backups] : [group(null, 'Which AI answers you.', null,
+    return [head, tabPanel('model-panel', t, ...(t === 'hybrid' ? [hybrid] : t === 'crew' ? [crew] : t === 'backups' ? [backups] : t === 'google' ? [googleGroup()] : [group(null, 'Which AI answers you.', null,
       select ?? el('p', { className: 'empty', textContent: 'Sign in on the Accounts tab first.' }),
       effortRow('default', model, true),
       toggle('Lite mode', 'For small or local models. Fewer features.', state.lite, () => act('lite'), 'lite'))]))];
+  }
+  // Google accounts: one Gemini key each, switched by hand before one runs out. Gemini can't say how much is left, so
+  // each shows what Jarvis used on it today and until when it's at its limit. The first one saved is the key in use.
+  function googleGroup() {
+    const list = state.geminiAccounts ?? [];
+    const time = (ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const rows = list.map((a) => el('div', { className: 'setting gacc-row' },
+      el('span', { className: 'gacc-name' }, el('b', { textContent: a.label }),
+        el('small', { textContent: `${a.active ? 'In use · ' : ''}Today ${a.requests} requests, ${Math.round(a.tokens / 1000)}k tokens${a.limitedUntil ? ` · at its limit until ${time(a.limitedUntil)}` : ''}` })),
+      el('span', { className: 'row-btns' },
+        a.active ? null : btn('Use', () => send({ type: 'gemini_account_use', id: a.id }), { k: `gacc-use:${a.id}`, aria: `Use ${a.label}` }),
+        link('Remove', () => send({ type: 'gemini_account_remove', id: a.id }), { k: `gacc-rm:${a.id}`, danger: true, aria: `Remove ${a.label}` }))));
+    const name = el('input', { type: 'text', id: 'gacc-label', placeholder: 'Name (e.g. Privat)', 'aria-label': 'Account name', maxLength: 40 });
+    const key = el('input', { type: 'password', id: 'gacc-key', autocomplete: 'off', spellcheck: false, placeholder: 'Gemini API key', 'aria-label': 'Gemini API key of this account', maxLength: 1000 });
+    const save = () => { const v = key.value.trim(); if (!v) return key.focus(); send({ type: 'gemini_account_add', label: name.value.trim(), key: v }); key.value = name.value = ''; };
+    key.addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); });
+    return el('div', { className: 'group' },
+      el('div', { className: 'ghead' }, el('p', { className: 'wrap', textContent: 'Google accounts: switch before one runs out.' })),
+      rows,
+      list.length < 5 ? el('div', { className: 'gacc-add' }, el('p', { className: 'sub', textContent: 'Add an account' }), el('span', { className: 'px field' }, name), el('span', { className: 'px field' }, key), btn('Add', save, { k: 'gacc-add', wide: true })) : null,
+      list.length ? null : el('p', { className: 'why wrap', textContent: 'One account per row: a name, then its key. Press Use on a row to switch.' }));
   }
   // Hybrid models: a fast default for chatting, and the jobs that switch to a model picked here, then back. Shown once
   // an account is signed in. Each job's value is '' (the default model) or 'provider:modelId'.
@@ -694,14 +823,12 @@
   // Subagents: specialists the chat hands background work to. Each runs on the model picked here; one with no model
   // follows the model hybrid models set for its kind of job (when those are on), else it is not on the crew.
   // The Codex (headless) engine for a subagent: its models, or one disabled option that says why it can't run here.
-  const codexOptgroup = (cx, current) => el('optgroup', { label: 'Codex (headless)' }, cx?.ok
-    ? cx.models.map((m) => el('option', { value: `codex:${m.id}`, textContent: `${m.name} (Codex)`, selected: `codex:${m.id}` === current }))
-    : [el('option', { value: '', disabled: true, textContent: `Codex unavailable: ${cx?.reason ?? 'not checked yet.'}` })]);
+  const codexGroup = (cx) => ({ label: 'Codex (headless)', items: cx?.ok
+    ? cx.models.map((m) => [`codex:${m.id}`, `${m.name} (Codex)`])
+    : [['', `Codex unavailable: ${cx?.reason ?? 'not checked yet.'}`, true]] });
   // A subagent's engine and model in one pick: a signed-in provider's model (API or Claude Code), or Codex.
   const crewSelect = (c, first, cx) => {
-    const sel = modelSelect(`${c.label} engine and model`, `crew_${c.id}`, c.value, first, (x) => act(`crew_${c.id}:${x.value}`));
-    sel.querySelector('select').append(codexOptgroup(cx, c.value));
-    return sel;
+    return modelSelect(`${c.label} engine and model`, `crew_${c.id}`, c.value, first, (x) => act(`crew_${c.id}:${x.value}`), [codexGroup(cx)]);
   };
   function subagentGroup() {
     const sa = state.subagents;
@@ -738,30 +865,123 @@
   function addServerRow() {
     const a = ui.add, open = ui.key === ADD;
     const field = (id, prop, label, o = {}) => el('span', { className: 'px field' }, el('input', {
-      id, value: a[prop], 'aria-label': label, placeholder: o.placeholder ?? label, type: o.type ?? 'text', autocomplete: 'off', spellcheck: false, maxLength: o.max ?? 200,
+      id, value: a[prop] ?? '', 'aria-label': label, placeholder: o.placeholder ?? label, type: o.type ?? 'text', autocomplete: 'off', spellcheck: false, maxLength: o.max ?? 200,
       on: { input: (e) => { a[prop] = e.target.value; }, keydown: (e) => { if (e.key === 'Enter') save(); else if (e.key === 'Escape') { e.stopPropagation(); closeKey(); } } } }));
     const save = () => {
       const label = a.label.trim(), url = a.url.trim();
-      if (!label) return $(`${ADD}-name`)?.focus() ?? $(`key-${ADD}`)?.focus();
+      if (!label) return $(`key-${ADD}`)?.focus() ?? $(`${ADD}-name`)?.focus();
       if (!url) return $(`${ADD}-url`)?.focus();
       ui.addSent = (state.localServers ?? []).length;
-      send({ type: 'panel_local_add', label, baseUrl: url, key: a.key.trim(), images: a.images });
+      send({
+        type: 'panel_local_add',
+        label,
+        baseUrl: url,
+        key: a.key.trim(),
+        images: !!a.images,
+        allowText: !!a.allowText,
+        modelIds: (a.modelIds ?? '').trim(),
+      });
     };
     return el('li', { className: `acct${open ? ' open' : ''}` },
       el('div', { className: 'setting' },
-        el('span', { className: 'acct-label', 'data-tip': 'llama.cpp, vLLM, oMLX or any OpenAI-compatible server.' }, 'Another server'),
+        el('span', { className: 'acct-label' },
+          el('span', { className: 'lbl-line' }, 'Another server', infoTip('OpenAI-kompatible lokale Server (Ollama, llama.cpp, vLLM) oder eigene Remote-APIs via https://…', 'Another server'))),
         el('span', { className: 'row-btns' }, link(open ? 'Cancel' : 'Add server', () => toggleKey(ADD), { k: `addkey:${ADD}`, aria: open ? 'Cancel adding a server' : 'Add a server' }))),
       open ? el('div', { className: 'addserver', 'data-anim': `key-${ADD}` },
-        el('div', { className: 'keyform' }, field(`key-${ADD}`, 'label', 'Server name', { placeholder: 'Name', max: 40 }), field(`${ADD}-url`, 'url', 'Server address', { placeholder: 'http://127.0.0.1:8080', max: 500 })),
-        el('div', { className: 'keyform' }, field(`${ADD}-key`, 'key', 'API key (optional)', { type: 'password', max: 1000 }), btn('Save', save, { k: `save:${ADD}` })),
-        toggle('Its models can see images', 'Most servers don\'t say, so tell me.', a.images, () => { a.images = !a.images; render(`img:${ADD}`); }, `img:${ADD}`)) : null);
+        el('div', { className: 'addserver-grid' },
+          el('div', { className: 'addserver-row' },
+            el('span', { className: 'addserver-label', textContent: 'Server name' }),
+            field(`key-${ADD}`, 'label', 'Server name', { placeholder: 'Name (z. B. DeepSeek / vLLM)', max: 40 })),
+          el('div', { className: 'addserver-row' },
+            el('span', { className: 'addserver-label', textContent: 'Server address' }),
+            field(`${ADD}-url`, 'url', 'Server address', { placeholder: 'https://api.example.com/v1 oder http://127.0.0.1:8080', max: 500 }))),
+        el('div', { className: 'addserver-row' },
+          el('span', { className: 'addserver-label' },
+            el('span', { className: 'lbl-line' }, 'Modell-IDs (optional)', infoTip('Kommagetrennt eintragen (z. B. glm-5.3, deepseek-chat), falls die API keine /models-Liste zurückgibt.', 'Modell-IDs'))),
+          field(`${ADD}-models`, 'modelIds', 'Modell-IDs (optional, kommagetrennt)', { placeholder: 'z. B. glm-5.3, deepseek-chat (leer lassen für Auto-Erkennung)', max: 500 })),
+        el('div', { className: 'addserver-row' },
+          el('span', { className: 'addserver-label', textContent: 'API key (optional)' }),
+          el('div', { className: 'keyform' },
+            field(`${ADD}-key`, 'key', 'API key (optional)', { type: 'password', placeholder: 'API-Key (optional für lokale Server)', max: 1000 }),
+            btn('Save', save, { kind: 'primary', k: `save:${ADD}` }))),
+        toggle('Text- & Coding-Modelle ohne Vision erlauben', 'Nutzt auch reine Sprach-/Code-Modelle ohne Screenshot-Erkennung.', a.allowText, () => { a.allowText = !a.allowText; render(`allowtext:${ADD}`); }, `allowtext:${ADD}`),
+        toggle('Its models can see images', "Most servers don't say, so tell me.", a.images, () => { a.images = !a.images; render(`img:${ADD}`); }, `img:${ADD}`)) : null);
   }
+  let studioMount = null, studioBox = null, studioModel = null;
   function appearancePage() {
-    const tabs = [['look', 'Look'], ['size', 'Size']], t = pageTab('appearance', tabs);
+    const ed = window.JarvisEdition;
+    const avail = state.uiEdition?.availableStyles ?? ed?.manifest?.availableStyles ?? ['unibody', 'classic'];
+    const multi = avail.length > 1;
+    const styleNow = state.uiStyle ?? ed?.coerceStyle('unibody') ?? 'unibody';
+    const hasUni = avail.includes('unibody');
+    const modelNow = state.unibodyModel === 'head' ? 'head' : 'marvin';
+    const finishNow = state.unibodyFinish ?? 'spaceblack';
+    const sizeVal = state.unibodySize ?? 78;
+    const tabs = [...(hasUni ? [['studio', '3D-Studio']] : []), ['look', 'Look'], ['size', 'Size']];
+    const t = pageTab('appearance', tabs, hasUni && styleNow === 'unibody' ? 'studio' : 'look');
+
+    const editionBlock = multi
+      ? group('UI-Edition & Design', 'Zwischen Unibody MK-IV (3D + Glass) und Original Pixel-LED wechseln.', null,
+        picks('UI-Edition', [['unibody', 'Unibody MK-IV (3D-Roboter)'], ['classic', 'Original (Pixel-LED)']], styleNow, (x) => act(`setstyle:${x}`), 'uistyle',
+          { unibody: 'Kompakter 3D-Roboter (J.A.R.V.I.S. Kopf oder depressiver Marvin) mit Maus-Tracking & Apple-Glass UI.', classic: 'Klassischer Roamies Pixel-LED Sidekick & Retro-UI.' }))
+      : group('Installierte UI-Edition', `Dieses Paket enthält ausschließlich: ${styleNow === 'unibody' ? 'Unibody MK-IV (3D-Roboter)' : 'Original (Pixel-LED)'}.`, null);
+
+    let studioTab = [];
+    if (hasUni && t === 'studio') {
+      if (!studioBox) {
+        studioBox = el('div', { className: 'ub-preview-box' });
+        studioBox.addEventListener('pointermove', (e) => {
+          const r = studioBox.getBoundingClientRect();
+          if (r.width && r.height) studioMount?.setGaze?.(((e.clientX - r.left) / r.width) * 2 - 1, ((e.clientY - r.top) / r.height) * 2 - 1);
+        });
+        studioBox.addEventListener('pointerleave', () => studioMount?.setGaze?.(0, 0));
+      }
+      const box = studioBox;
+      if (studioMount && studioModel !== modelNow) { studioMount.dispose?.(); studioMount = null; }
+      if (!studioMount) {
+        studioModel = modelNow;
+        requestAnimationFrame(() => {
+          if (!box.isConnected || studioMount) return;
+          studioMount = globalThis.Jarvis?.unibody3d?.mount?.(box, { model: modelNow, finish: finishNow, distance: modelNow === 'marvin' ? 4.35 : 5.1, autoSpin: false });
+        });
+      } else studioMount?.setFinish?.(finishNow);
+      const summonKey = state.shortcuts?.keys?.find((k) => k.id === 'summon')?.words || 'Strg+Umschalt+S';
+      studioTab = [
+        editionBlock,
+        group(modelNow === 'marvin' ? 'Marvin — 3D-Roboter' : 'Unibody MK-IV (3D-Kopf)',
+          modelNow === 'marvin' ? 'Weißer 3D-Roboter mit schwermütigem Charakter & tiefer Stimme.' : 'Finish, Größe und OLED-Gesicht mit Maus-Tracking (100 % offline).', null,
+          el('div', { className: 'ub-studio-split' },
+            box,
+            el('div', { className: 'ub-studio-controls' },
+              el('p', { className: 'sub', textContent: '3D-Roboter-Modus' }),
+              picks('3D-Roboter-Modus', [['marvin', 'Marvin (Roboter)'], ['head', 'J.A.R.V.I.S. (Kopf)']], modelNow, (m) => act(`unibody_model:${m}`), 'ubmodel'),
+              el('p', { className: 'sub', textContent: modelNow === 'marvin' ? 'Marvin-Stil' : 'Gehäuse-Finish' }),
+              picks(modelNow === 'marvin' ? 'Marvin-Stil' : 'Gehäuse-Finish',
+                modelNow === 'marvin'
+                  ? [['titanium', 'Keramik-Weiß'], ['spaceblack', 'Anthrazit-Invers'], ['crimson', 'Karmesin-Rot'], ['silver', 'Silber'], ['gold', 'Gold']]
+                  : [['spaceblack', 'Space Black'], ['titanium', 'Titan Natur'], ['crimson', 'Karmesin-Rot'], ['silver', 'Silber'], ['gold', 'Gold']],
+                finishNow, (f) => { studioMount?.setFinish(f); act(`unibody_finish:${f}`); }, 'ubfinish'),
+              el('div', { className: 'ub-range-row' },
+                el('span', { className: 'sub', textContent: `Größe: ${sizeVal} px` }),
+                el('input', { type: 'range', min: 56, max: 104, step: 2, value: sizeVal, on: { change: (e) => act(`unibody_size:${e.target.value}`) } })),
+              el('div', { className: 'row-btns' },
+                btn('3D-Hardware-Studio öffnen', () => send({ type: 'hardware_studio_open' }), { kind: 'primary', k: 'hwstudio' }),
+                multi && styleNow !== 'unibody' ? btn('Unibody jetzt aktivieren', () => act('setstyle:unibody'), { k: 'enableub' }) : null))),
+        ),
+        group('Sichtbarkeit auf dem Desktop', null, null,
+          toggle('3D-Figur auf Desktop komplett ausblenden', 'Nur Stimme, Live-Modus & Desktop-HUD bleiben aktiv.', !!state.unibodyHideBot, () => act('unibody_hidebot'), 'ubhidebot',
+            `Versteckt den 3D-Roboter dauerhaft (auch beim Sprechen). Kürzel „${summonKey}“ bleibt aktiv.`),
+          toggle('Bei Ruhe automatisch ausblenden', 'Erscheint nur beim Zuhören, Sprechen oder per Tastenkürzel.', state.unibodyIdleShow === false, () => act('unibody_idleshow'), 'ubidleshow')),
+      ];
+    }
+
     const head = el('div', { className: 'mhead' }, tabRow('Appearance', 'look-panel', tabs, t, (id) => { ui.tabs.appearance = id; }));
-    return [head, tabPanel('look-panel', t, t === 'look'
-      ? group(null, 'Each look has its own name and voice.', null, lookTiles())
-      : group(null, 'How big I am on your screen.', null, picks('Size', state.sizes, state.size, (x) => act(`size:${x}`), 'size', SIZE_TIPS)))];
+    const body = t === 'studio'
+      ? studioTab
+      : t === 'look'
+        ? [...(!hasUni ? [editionBlock] : []), group(null, 'Each look has its own name and voice.', null, lookTiles())]
+        : [group(null, 'How big I am on your screen.', null, picks('Size', state.sizes, state.size, (x) => act(`size:${x}`), 'size', SIZE_TIPS))];
+    return [head, tabPanel('look-panel', t, ...body)];
   }
   // The looks as live tiles: each one's character, playing, at the size picked below. Kept between renders (a state update mustn't restart
   // them); hovering or focusing one makes it wave; picking it makes it cheer.
@@ -810,13 +1030,60 @@
       ) : null,
     ];
   }
-  const TTS_NAMES = { fish: 'Fish Audio', gemini: 'Gemini', voicestudio: 'VoiceStudio' };
+  function piperRows() {
+    const p = state.piper ?? { checking: true };
+    const status = p.checking ? 'Prüfe Piper CPU-TTS…' : p.ok ? `Bereit · 0 MB VRAM · ${p.voices?.length || 0} deutsche Modelle` : p.message || 'Piper CPU-TTS ist nicht eingerichtet.';
+    const voices = p.voices ?? [];
+    return [
+      el('div', { className: 'setting' },
+        el('span', {}, 'Piper (Lokal CPU · 0 MB VRAM)', el('small', { className: p.ok || p.checking ? '' : 'bad', textContent: status, role: p.ok || p.checking ? null : 'alert' })),
+        el('span', { className: 'row-btns' }, link('Check again', () => act('piper_check'), { k: 'piper_check', aria: 'Piper erneut prüfen' }))),
+      p.ok ? el('div', { className: 'reveal', 'data-anim': 'piper-voice' },
+        el('p', { className: 'sub', textContent: `Stimmprofil für ${state.name}` }),
+        el('span', { className: 'px field select' },
+          el('select', { 'aria-label': 'Piper Stimme', 'data-k': 'pipervoice', on: { change: (e) => act(`pipervoice:${e.target.value}`) } },
+            el('option', { value: 'auto', textContent: 'Auto (Jarvis: Thorsten High · Marvin: Melancholisch)', selected: !p.voice || !voices.some((x) => x.id === p.voice) }),
+            voices.map((x) => el('option', { value: x.id, textContent: x.name, selected: x.id === p.voice })))),
+        el('p', { className: 'why wrap', textContent: 'Läuft komplett offline über CPU & RAM (~100 MB). Jarvis nutzt Thorsten High; Marvin nutzt tiefes, langsameres Thorsten Emotional.' }),
+      ) : null,
+    ];
+  }
+  const TTS_NAMES = { fish: 'Fish Audio', gemini: 'Gemini', voicestudio: 'VoiceStudio', piper: 'Piper (CPU)' };
   function speakingPage() {
-    // The service that speaks, each with its own key: Fish Audio's voice is the look's and it has models to pick
-    // from; Gemini has a list of voices and two models; VoiceStudio runs on this computer and needs no key.
-    const tts = TTS_NAMES[state.tts] ? state.tts : 'fish', T = TTS_NAMES[tts], local = tts === 'voicestudio', hasKey = local || !!state[`${tts}Key`];
-    // Gemini can speak with the key the AI already has (the Model page), until the voice gets one of its own.
+    const tts = TTS_NAMES[state.tts] ? state.tts : 'fish', T = TTS_NAMES[tts], local = tts === 'voicestudio' || tts === 'piper', hasKey = local || !!state[`${tts}Key`];
     const shared = tts === 'gemini' && hasKey && !!state.geminiShared;
+    const providerDetails = [
+      tts === 'voicestudio' ? el('div', { className: 'reveal', 'data-anim': 'studio' }, studioRows()) : null,
+      tts === 'piper' ? el('div', { className: 'reveal', 'data-anim': 'piper' }, piperRows()) : null,
+      tts === 'voicestudio' ? el('div', { className: 'reveal', 'data-anim': 'studio-speak' },
+        el('p', { className: 'sub', textContent: 'How much it speaks' }),
+        picks('How much it speaks', [['short', 'Short'], ['medium', 'Medium'], ['full', 'Everything']], state.voice?.studioSpeak ?? 'short', (x) => act(`studiospeak_${x}`), 'studiospeak'),
+        el('p', { className: 'why wrap', textContent: 'VoiceStudio is slow. The full answer always shows as text.' })) : null,
+      tts === 'gemini' && hasKey && state.geminiVoices?.length ? el('div', { className: 'reveal', 'data-anim': 'gemini-voice' },
+        el('p', { className: 'sub', textContent: `Voice for ${state.name}` }),
+        el('span', { className: 'px field select' },
+          el('select', { 'aria-label': 'Gemini voice', 'data-k': 'geminivoice', on: { change: (e) => act(`geminivoice:${e.target.value}`) } },
+            state.geminiVoices.map((g) => el('option', { value: g.id, textContent: `${g.id} · ${g.style}`, selected: g.id === state.geminiVoice })))),
+      ) : null,
+      tts === 'gemini' && hasKey && state.geminiModels?.length ? el('div', { className: 'reveal', 'data-anim': 'gemini-model' },
+        el('p', { className: 'sub', textContent: 'Voice model' }),
+        picks('Voice model', state.geminiModels.map((c) => [c.id, c.name]), state.geminiModel, (x) => act(`geminimodel:${x}`), 'geminimodel',
+          Object.fromEntries(state.geminiModels.map((c) => [c.id, `${GEMINI_WHY_LONG[c.id] ?? ''} ${geminiPrice(c)}`.trim()]))),
+        el('p', { className: 'why', textContent: GEMINI_WHY[state.geminiModel] ?? '' }),
+      ) : null,
+      tts === 'fish' && state.replies === 'voice' && state.fishModels?.length ? el('div', { className: 'reveal', 'data-anim': 'fish-model' },
+        el('p', { className: 'sub', textContent: 'Voice model' }),
+        picks('Voice model', state.fishModels.map((c) => [c.id, c.name]), state.fishModel, (x) => act(`fishmodel:${x}`), 'fishmodel',
+          Object.fromEntries(state.fishModels.map((c) => [c.id, `${WHY_LONG[c.id] ?? ''} ${price(c)}`.trim()]))),
+        el('p', { className: `why${state.fishFree ? ' late' : ''}`, textContent: state.fishFree ? "No credit left, so it's on Fish's free tier" : WHY[state.fishModel] ?? '' }),
+      ) : null,
+      local ? null : el('div', { className: 'setting' },
+        el('span', {}, `${T} key`, el('small', { textContent: shared ? 'Shared with the Model page' : hasKey ? `Saved in ${where()}` : 'Needed for spoken replies' })),
+        el('span', { className: 'row-btns' },
+          link(ui.key === tts ? 'Cancel' : shared ? 'Use another' : hasKey ? 'Change' : 'Add', () => toggleKey(tts), { k: `addkey:${tts}`, aria: hasKey ? `Change the ${T} key` : `Add a ${T} key` }),
+          hasKey && !shared && ui.key !== tts ? armed('Remove', 'Confirm', `${tts}key-remove`, `${tts}key_remove`, `Remove the ${T} key`) : null)),
+      local ? null : keyForm(tts, T, (key) => send({ type: `panel_${tts}key`, key })),
+    ].filter(Boolean);
     return [
       group('Voice mode', 'How I talk with you.', null,
         picks('Voice mode', [['classic', 'Classic'], ['live', 'Live']], state.voiceMode ?? 'classic', (x) => act(`voicemode_${x}`), 'voicemode',
@@ -826,41 +1093,15 @@
           if (x === 'voice' && !hasKey) { ui.key = tts; render(`key-${tts}`); note(`Add a ${T} key to hear me talk.`); return; }
           act(`replies:${x}`);
         }, 'replies', { text: 'I answer in writing only.', voice: `I say my answers out loud too, in the voice below${hasKey ? '' : `. Needs a ${T} key`}.` }),
+        state.replyText != null ? withTip(toggle('Show reply text bubbles', 'Antworten als Textkarte neben dem Bot anzeigen.', state.replyText, () => send({ type: 'panel_prefs', replyText: !state.replyText }), 'replytext'),
+          'Shows what I answer as a floating text card beside me. Turn off to hear answers by voice only without text popups.') : null,
         el('p', { className: 'sub', textContent: 'Voice provider' }),
         picks('Voice provider', Object.entries(TTS_NAMES), tts, (x) => {
-          if (x !== 'voicestudio' && !state[`${x}Key`]) { ui.key = x; note(`Add a ${TTS_NAMES[x]} key to hear me talk.`); } // its key field opens with it
+          if (x !== 'voicestudio' && x !== 'piper' && !state[`${x}Key`]) { ui.key = x; note(`Add a ${TTS_NAMES[x]} key to hear me talk.`); }
           act(`tts:${x}`);
-        }, 'tts', { fish: 'A voice for each look, acted out with feeling. Billed to your Fish Audio account.', gemini: "Google's voices: pick one of 30. Billed to your Google AI Studio account.", voicestudio: 'The free VoiceStudio app on this computer, in the engine and voices you set up there. Nothing leaves your computer.' }),
-        local ? el('div', { className: 'reveal', 'data-anim': 'studio' }, studioRows()) : null,
-        local ? el('div', { className: 'reveal', 'data-anim': 'studio-speak' },
-          el('p', { className: 'sub', textContent: 'How much it speaks' }),
-          picks('How much it speaks', [['short', 'Short'], ['medium', 'Medium'], ['full', 'Everything']], state.voice?.studioSpeak ?? 'short', (x) => act(`studiospeak_${x}`), 'studiospeak'),
-          el('p', { className: 'why wrap', textContent: 'VoiceStudio is slow. The full answer always shows as text.' })) : null,
-        tts === 'gemini' && hasKey && state.geminiVoices?.length ? el('div', { className: 'reveal', 'data-anim': 'gemini-voice' },
-          el('p', { className: 'sub', textContent: `Voice for ${state.name}` }),
-          el('span', { className: 'px field select' },
-            el('select', { 'aria-label': 'Gemini voice', 'data-k': 'geminivoice', on: { change: (e) => act(`geminivoice:${e.target.value}`) } },
-              state.geminiVoices.map((g) => el('option', { value: g.id, textContent: `${g.id} · ${g.style}`, selected: g.id === state.geminiVoice })))),
-        ) : null,
-        tts === 'gemini' && hasKey && state.geminiModels?.length ? el('div', { className: 'reveal', 'data-anim': 'gemini-model' },
-          el('p', { className: 'sub', textContent: 'Voice model' }),
-          picks('Voice model', state.geminiModels.map((c) => [c.id, c.name]), state.geminiModel, (x) => act(`geminimodel:${x}`), 'geminimodel',
-            Object.fromEntries(state.geminiModels.map((c) => [c.id, `${GEMINI_WHY_LONG[c.id] ?? ''} ${geminiPrice(c)}`.trim()]))),
-          el('p', { className: 'why', textContent: GEMINI_WHY[state.geminiModel] ?? '' }),
-        ) : null,
-        tts === 'fish' && state.replies === 'voice' && state.fishModels?.length ? el('div', { className: 'reveal', 'data-anim': 'fish-model' },
-          el('p', { className: 'sub', textContent: 'Voice model' }),
-          picks('Voice model', state.fishModels.map((c) => [c.id, c.name]), state.fishModel, (x) => act(`fishmodel:${x}`), 'fishmodel',
-            Object.fromEntries(state.fishModels.map((c) => [c.id, `${WHY_LONG[c.id] ?? ''} ${price(c)}`.trim()]))),
-          el('p', { className: `why${state.fishFree ? ' late' : ''}`, textContent: state.fishFree ? "No credit left, so it's on Fish's free tier" : WHY[state.fishModel] ?? '' }),
-        ) : null,
-        local ? null : el('div', { className: 'setting' },
-          el('span', {}, `${T} key`, el('small', { textContent: shared ? 'Shared with the Model page' : hasKey ? `Saved in ${where()}` : 'Needed for spoken replies' })),
-          el('span', { className: 'row-btns' },
-            link(ui.key === tts ? 'Cancel' : shared ? 'Use another' : hasKey ? 'Change' : 'Add', () => toggleKey(tts), { k: `addkey:${tts}`, aria: hasKey ? `Change the ${T} key` : `Add a ${T} key` }),
-            hasKey && !shared && ui.key !== tts ? armed('Remove', 'Confirm', `${tts}key-remove`, `${tts}key_remove`, `Remove the ${T} key`) : null)),
-        local ? null : keyForm(tts, T, (key) => send({ type: `panel_${tts}key`, key }))),
-    ];
+        }, 'tts', { fish: 'A voice for each look, acted out with feeling. Billed to your Fish Audio account.', gemini: "Google's voices: pick one of 30. Billed to your Google AI Studio account.", voicestudio: 'The free VoiceStudio app on this computer, in the engine and voices you set up there. Nothing leaves your computer.', piper: '100 % offline CPU-Neural-TTS (0 MB VRAM, ~100 MB RAM) mit angepassten deutschen Profilen für Jarvis & Marvin.' })),
+      providerDetails.length ? group(T, null, null, ...providerDetails) : null,
+    ].filter(Boolean);
   }
   // Which mic I listen on (from #59, by overspend1): automatic (the system's default, or on a Mac the built-in mic while
   // that's a Bluetooth headset, which would drop to call-quality sound), or one picked here, kept while it's unplugged.
@@ -1019,14 +1260,25 @@
   }
   // What I may do, and when I start.
   function generalPage() {
-    return [
-      group('General', 'What I may do, and when I start.', null,
+    const tabs = [['system', 'General'], ['persona', 'Language & Personality'], ['channels', 'Telegram & WhatsApp']];
+    const t = pageTab('general', tabs, 'system');
+    const head = el('div', { className: 'mhead' }, tabRow('General', 'gen-panel', tabs, t, (id) => { ui.tabs.general = id; }));
+
+    const systemCards = [
+      group('Audio & Darstellung', null, null,
         toggle('Sound effects', null, state.sound, () => act('sound'), 'sound'),
-        state.notch != null ? group('Where I appear', 'Beside your cursor, or from the top of the screen.', null,
-          picks('Where I appear', [['off', 'Beside the cursor'], ['drop', 'Capsule'], ...(state.notchReal ? [['spread', 'Notch']] : [])], state.notch, (x) => act(`notch_${x}`), 'notch',
-            { off: 'Everything beside your cursor, as usual.', spread: 'Everything in the notch, widening sideways.', drop: state.notchReal ? 'Everything in a capsule that drops from the notch.' : 'Everything in a capsule at the top of the screen.' })) : null,
-        state.gameMode != null ? toggle('Game mode', 'In a fullscreen game, I move to a panel at the edge of the screen.', state.gameMode, () => act('gamemode'), 'gamemode') : null,
-        state.liveWallpaper != null ? toggle('Desktop Live-Wallpaper', 'Always stays on your Windows desktop even on Win+D and dodges icons automatically.', state.liveWallpaper, () => send({ type: 'panel_prefs', liveWallpaper: !state.liveWallpaper }), 'livewallpaper') : null,
+        state.backgroundMusic != null ? toggle('Thinking background music', 'Dezente Melodie beim Nachdenken (duckt beim Sprechen).', state.backgroundMusic, () => send({ type: 'panel_prefs', backgroundMusic: !state.backgroundMusic }), 'music',
+          'Plays a subtle sci-fi melody for a few seconds while thinking and ducks underneath speech.') : null,
+        state.replyText != null ? withTip(toggle('Show reply text bubbles', 'Antworten als Textkarte neben dem Bot anzeigen.', state.replyText, () => send({ type: 'panel_prefs', replyText: !state.replyText }), 'replytext'),
+          'Shows what I answer as a floating text card beside me. Turn off to hear answers by voice only without text popups.') : null,
+        state.gameMode != null ? toggle('Game mode', 'In Vollbild-Spielen dezent an den Bildschirmrand ausweichen.', state.gameMode, () => act('gamemode'), 'gamemode') : null,
+        state.liveWallpaper != null ? toggle('Desktop Live-Wallpaper', 'Bleibt auch bei Win+D dauerhaft hinter Desktop-Icons.', state.liveWallpaper, () => send({ type: 'panel_prefs', liveWallpaper: !state.liveWallpaper }), 'livewallpaper') : null,
+        state.desktopHud != null ? toggle('Desktop HUD without live background', 'Status-HUD anzeigen, wenn Live-Wallpaper aus ist.', state.desktopHud, () => send({ type: 'panel_prefs', desktopHud: !state.desktopHud }), 'desktophud',
+          'Shows the Jarvis HUD (status, background agents, what Jarvis is doing) on your normal desktop when the live wallpaper is off.') : null),
+      state.notch != null ? group('Where I appear', 'Beside your cursor, or from the top of the screen.', null,
+        picks('Where I appear', [['off', 'Beside the cursor'], ['drop', 'Capsule'], ...(state.notchReal ? [['spread', 'Notch']] : [])], state.notch, (x) => act(`notch_${x}`), 'notch',
+          { off: 'Everything beside your cursor, as usual.', spread: 'Everything in the notch, widening sideways.', drop: state.notchReal ? 'Everything in a capsule that drops from the notch.' : 'Everything in a capsule at the top of the screen.' })) : null,
+      group('Berechtigungen & Sync', null, null,
         toggle('Allow file edits and commands', 'Change files and run commands', state.actions, () => act('actions'), 'actions'),
         state.actions ? toggle('Skip Allow prompts', 'Go ahead without asking first. Blocked steps stay blocked.', state.skipAllow, () => act('skipallow'), 'skipallow') : null,
         state.learnSkills != null ? toggle('Learn skills', 'After a long task that worked, I keep the how-to for next time.', state.learnSkills, () => act('learnskills'), 'learnskills') : null,
@@ -1035,6 +1287,9 @@
           el('span', {}, 'Sync memory', el('small', { title: state.sync.dir, textContent: !state.sync.dir ? 'Share reminders and memory with your other computer' : state.sync.error ? `Not syncing: ${state.sync.error}` : `Via ${state.sync.dir.split(/[\\/]/).filter(Boolean).pop()}${state.sync.at ? ` · ${new Date(state.sync.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''}` })),
           state.sync.dir ? [state.sync.paused ? link('Sync anyway', () => act('syncallow'), { k: 'syncallow', danger: true, aria: 'Sync anyway, removing those items on every computer' }) : null,
             link('Stop', () => act('syncstop'), { k: 'syncstop', aria: 'Stop syncing memory' })] : link('Set up', () => act('syncsetup'), { k: 'syncsetup', aria: 'Set up memory sync' })) : null),
+    ].filter(Boolean);
+
+    const personaCards = [
       group('Language & Personality', 'Output language for texts/files and Jarvis character tone.', null,
         el('p', { className: 'sub', textContent: 'Text & file output language' }),
         picks('Text & file output language', [['de', 'Deutsch (Standard)'], ['en', 'English'], ['ru', 'Русский'], ['auto', 'Auto (match user)']], state.outputLang ?? 'de', (x) => send({ type: 'panel_prefs', outputLang: x }), 'outputlang'),
@@ -1044,14 +1299,97 @@
             el('span', { className: 'px field' }, el('input', { id: 'sb-persona', value: state.personality ?? '', maxlength: 400, placeholder: 'Britischer Butler mit sarkastischem Humor (Iron Man J.A.R.V.I.S.)' })),
             el('button', { className: 'px btn primary', type: 'submit', textContent: 'Save' }),
             btn('Reset', () => send({ type: 'panel_prefs', personality: '' }), { k: 'persona-reset' })))),
-      // Help (it was on the About page): the setup guide, the logs and a diagnostics file to send.
-      group('Help', null, null,
-        el('div', { className: 'links' },
-          link('Setup guide', () => act('setup', true), { k: 'setup' }),
-          link('Show logs', () => act('logs'), { k: 'logs' }),
-          link('Save diagnostics', () => act('diagnostics'), { k: 'diagnostics', aria: 'Save a diagnostics file to send when something goes wrong' }),
-          // Only once there is one: the latest error anyone saw, in full, for pasting into a report.
-          state.problem ? link('Copy last error', copyProblem, { k: 'copy-problem' }) : null)),
+    ];
+
+    const channelsCard = () => {
+      const ch = state.channels ?? {};
+      const waOn = !!ch.enabled;
+      const tgOn = !!ch.tgEnabled;
+      const webOn = !!ch.webCallEnabled;
+      const tunOn = ch.webCallTunnel !== false;
+      const tgBotLabel = ch.tgBotUsername ? `@${ch.tgBotUsername}` : 'Bot';
+      const tgState = !tgOn ? null
+        : ch.tgPaired ? `Telegram aktiv (${tgBotLabel} ↔ ${ch.tgPairedUser || ch.tgChatId})`
+        : ch.tgHasToken ? `Telegram wartet auf /pair ${ch.tgPairingCode || '…'}`
+        : `Telegram (${ch.tgError || 'Bot-Token fehlt'})`;
+      const parts = [
+        tgState,
+        (webOn || tgOn) ? (ch.tunnelUrl ? 'Handy-Link bereit (HTTPS)' : ch.tunnelState === 'missing' ? 'cloudflared wird bei Bedarf installiert' : 'Live-Anruf lokal') : null,
+        waOn && ch.listeningPort ? `WhatsApp Port ${ch.listeningPort}` : null,
+      ].filter(Boolean);
+      const statusTxt = parts.length ? parts.join(' · ') : '0 € Telefonie via Telegram-Bot, Browser-Live-Anruf & WhatsApp.';
+      const saveForm = (form, overrides = {}) => {
+        const q = (s) => form?.querySelector(s)?.value ?? '';
+        const portVal = Number(q('#ch-port'));
+        send({
+          type: 'channels_save',
+          enabled: waOn,
+          tgEnabled: tgOn,
+          webCallEnabled: webOn,
+          webCallTunnel: tunOn,
+          port: Number.isInteger(portVal) && portVal > 1023 && portVal < 65536 ? portVal : 49800,
+          ownerPhone: q('#ch-owner'),
+          publicBaseUrl: q('#ch-baseurl'),
+          tgBotToken: q('#ch-tg-token'),
+          tgOwnerUser: q('#ch-tg-owner'),
+          waPhoneNumberId: q('#ch-wa-id'),
+          waAccessToken: q('#ch-wa-token'),
+          waAppSecret: q('#ch-wa-secret'),
+          waVerifyToken: q('#ch-wa-verify'),
+          ...overrides,
+        });
+        note('Telefonie & Kanäle werden gespeichert…');
+      };
+      return [group('Kostenlose Telefonie & WhatsApp', statusTxt, null,
+        el('form', { className: 'inline', on: { submit: (e) => { e.preventDefault(); saveForm(e.target); } } },
+          el('div', { className: 'setting' },
+            el('span', {},
+              el('span', { className: 'lbl-line' }, el('strong', { textContent: '1. Telegram-Bot & Live-Anruf' }), infoTip('Bei @BotFather /newbot erstellen, Token hier einfügen & Code an den Bot senden — keine Zweit-SIM nötig!', 'Telegram')),
+              el('small', { textContent: ch.tgPaired ? `Gekoppelt mit ${ch.tgPairedUser || ch.tgChatId} über ${tgBotLabel}.` : 'Text, Sprachnachrichten & /anruf direkt über Telegram.' })),
+            el('button', { className: 'px switch', type: 'button', role: 'switch', 'aria-checked': String(tgOn), 'aria-label': 'Telegram-Bot aktivieren', 'data-k': 'ch:tg-sw', on: { click: (e) => { const next = !tgOn; saveForm(e.currentTarget.closest('form'), { tgEnabled: next }); note(next ? 'Telegram-Bot aktiviert.' : 'Telegram-Bot deaktiviert.'); } } })),
+          el('div', { className: 'field-row' },
+            el('span', { className: 'px field' }, el('input', { id: 'ch-tg-token', type: 'password', autocomplete: 'off', placeholder: ch.tgHasToken ? 'Bot-Token (gespeichert)' : 'Bot-Token von @BotFather (123456:ABC...)' })),
+            el('span', { className: 'px field' }, el('input', { id: 'ch-tg-owner', value: ch.tgOwnerUser ?? '', maxlength: 120, placeholder: 'Dein @Username (optional)' }))),
+          (!ch.tgPaired && ch.tgPairingCode) || ch.tgPaired ? el('div', { className: 'field-row' },
+            !ch.tgPaired && ch.tgPairingCode ? btn(`Code kopieren: /pair ${ch.tgPairingCode}`, () => send({ type: 'channels_copy_pair_code' }), { k: 'ch:tg-pair' }) : null,
+            ch.tgPaired ? btn('Test-Anruf an Telegram senden', () => send({ type: 'channels_tg_test' }), { k: 'ch:tg-test', kind: 'primary' }) : null,
+            ch.tgPaired ? btn('Kopplung lösen', () => send({ type: 'channels_tg_unpair' }), { k: 'ch:tg-unpair' }) : null) : null,
+          el('div', { className: 'setting ch-sep' },
+            el('span', {}, el('strong', { textContent: '2. Browser-Live-Anruf unterwegs' }), el('small', { textContent: ch.tunnelUrl ? `Aktiver Link: ${ch.tunnelUrl}/call` : 'Direkte Sprache im Handybrowser über Cloudflare Tunnel.' })),
+            el('button', { className: 'px switch', type: 'button', role: 'switch', 'aria-checked': String(webOn), 'aria-label': 'Browser-Live-Anruf aktivieren', 'data-k': 'ch:web-sw', on: { click: () => { send({ type: 'channels_save', webCallEnabled: !webOn }); note(webOn ? 'Browser-Anruf aus.' : 'Browser-Anruf aktiviert.'); } } })),
+          el('div', { className: 'field-row' },
+            btn('Handy-Anruf-Link kopieren', () => send({ type: 'channels_copy_call_url' }), { k: 'ch:copy-url', kind: 'primary' }),
+            ch.tunnelState === 'missing' ? btn('Tunnel installieren (cloudflared)', () => { send({ type: 'channels_install_tunnel' }); note('Installiere cloudflared…'); }, { k: 'ch:tunnel' }) : null,
+            btn(tunOn ? 'Tunnel: An' : 'Tunnel: Aus', () => { send({ type: 'channels_save', webCallTunnel: !tunOn }); note(tunOn ? 'Tunnel pausiert.' : 'Tunnel aktiviert.'); }, { k: 'ch:tun-sw' })),
+          el('details', { className: 'more-panel' },
+            el('summary', { textContent: '3. Meta WhatsApp Cloud API (erweitert)' }),
+            el('div', { className: 'setting' },
+              el('span', {}, el('strong', { textContent: 'WhatsApp-Webhook aktivieren' }), el('small', { textContent: 'Lokal auf 127.0.0.1 — braucht öffentliche Webhook-URL' })),
+              el('button', { className: 'px switch', type: 'button', role: 'switch', 'aria-checked': String(waOn), 'aria-label': 'WhatsApp Cloud API aktivieren', 'data-k': 'ch:sw', on: { click: () => { send({ type: 'channels_save', enabled: !waOn }); note(waOn ? 'WhatsApp aus.' : 'WhatsApp an.'); } } })),
+            el('div', { className: 'field-row', style: 'margin-top:8px' },
+              el('span', { className: 'px field' }, el('input', { id: 'ch-owner', value: ch.ownerPhone ?? '', maxlength: 40, placeholder: 'Deine Nummer (+49151...)' })),
+              el('span', { className: 'px field' }, el('input', { id: 'ch-baseurl', value: ch.publicBaseUrl ?? '', maxlength: 300, placeholder: 'https://dein-webhook.example.com' })),
+              el('span', { className: 'px field', style: 'max-width:96px' }, el('input', { id: 'ch-port', type: 'number', min: 1024, max: 65535, value: String(ch.port ?? 49800), title: 'Lokaler Loopback-Port' })),
+              el('span', { className: 'px field' }, el('input', { id: 'ch-wa-id', value: ch.waPhoneNumberId ?? '', maxlength: 60, placeholder: 'Phone Number ID' }))),
+            el('div', { className: 'field-row', style: 'margin-top:8px' },
+              el('span', { className: 'px field' }, el('input', { id: 'ch-wa-token', type: 'password', autocomplete: 'off', placeholder: 'Access Token' })),
+              el('span', { className: 'px field' }, el('input', { id: 'ch-wa-secret', type: 'password', autocomplete: 'off', placeholder: 'App Secret' })),
+              el('span', { className: 'px field' }, el('input', { id: 'ch-wa-verify', type: 'password', autocomplete: 'off', placeholder: 'Verify Token' })))),
+          el('div', { className: 'field-row' },
+            el('button', { className: 'px btn primary', type: 'submit', textContent: 'Einstellungen speichern' }))))];
+    };
+
+    const helpCard = group('Help', null, null,
+      el('div', { className: 'links' },
+        link('Setup guide', () => act('setup', true), { k: 'setup' }),
+        link('Show logs', () => act('logs'), { k: 'logs' }),
+        link('Save diagnostics', () => act('diagnostics'), { k: 'diagnostics', aria: 'Save a diagnostics file to send when something goes wrong' }),
+        state.problem ? link('Copy last error', copyProblem, { k: 'copy-problem' }) : null));
+
+    return [
+      head,
+      tabPanel('gen-panel', t, ...(t === 'persona' ? personaCards : t === 'channels' ? channelsCard() : systemCards)),
+      helpCard,
     ];
   }
   // ---------------------------------------------------------------- Second brain
@@ -1075,7 +1413,7 @@
     const b = state.secondBrain ?? {}, saved = b.saved ?? {}, using = b.using ?? {};
     const form = Object.fromEntries(SB_LOCS.map(([k]) => [k, saved[k] || using[k] || '']));
     // A new one starts as ~/Desktop/<First> OS (the sidecar's name for it, the setup guide's default too); both can be changed.
-    ui.sb = { savedKey: JSON.stringify(b.saved ?? null), mode: 'existing', form, over: new Set(SB_LOCS.map(([k]) => k).filter((k) => k !== 'root' && saved[k])), parent: b.home ? joinPath(b.home, 'Desktop') : '', name: b.name || 'Second Brain', status: null, found: {}, seq: 0, fill: false };
+    ui.sb = { savedKey: JSON.stringify(b.saved ?? null), mode: 'existing', form, over: new Set(SB_LOCS.map(([k]) => k).filter((k) => k !== 'root' && saved[k])), parent: b.home ? joinPath(b.home, 'Desktop') : '', name: b.name || 'Second Brain', status: null, found: {}, seq: 0, fill: false, copy: false, localOnly: new Set(b.localOnly ?? []) };
     if (form.root) sbCheck();
   }
   function sbCheck(fill = false) {
@@ -1135,28 +1473,50 @@
   function sbRow(k, label, hint) {
     const sb = ui.sb, st = sb.status?.[k], p = sb.form[k];
     const create = sb.mode === 'create', over = sb.over.has(k);
-    const line = !p ? (k === 'root' ? (create ? 'Choose a parent folder and a name' : 'Choose a folder') : create ? 'Not made' : 'None found in the root. I look again at each new chat.')
+    const statusText = !p ? (k === 'root' ? (create ? 'Choose a parent folder and a name' : 'Choose a folder') : create ? 'Not made' : 'None found in the root. I look again at each new chat.')
       : st ? (st.status === 'bad' ? st.why : `${SB_STATUS[st.status] ?? ''}${over ? ' · chosen by hand' : ''}`) : 'Checking…';
     const bad = st && p && (st.status === 'bad' || st.status === 'missing');
     return el('div', { className: 'setting' },
-      el('span', { id: `lbl-sb-${k}` }, label, el('small', { title: p || hint, textContent: p || hint }),
-        el('small', { className: `wrap${bad ? ' late' : st?.status === 'found' || st?.status === 'will create' ? ' ok' : ''}`, textContent: line }),
+      el('span', { id: `lbl-sb-${k}` },
+        el('span', { className: 'lbl-line' }, label, infoTip(hint, label)),
+        p ? el('small', { title: p, textContent: `${p} · ${statusText}`, className: bad ? 'wrap late' : st?.status === 'found' || st?.status === 'will create' ? 'ok' : '' })
+          : el('small', { className: bad ? 'wrap late' : '', textContent: statusText }),
         st?.warn && p ? el('small', { className: 'wrap late', textContent: st.warn }) : null),
       el('span', { className: 'links' },
+        link(sb.localOnly.has(k) ? 'Nur lokal ✓' : 'Nur lokal', () => { if (sb.localOnly.has(k)) sb.localOnly.delete(k); else sb.localOnly.add(k); render(`sblocal:${k}`); }, { k: `sblocal:${k}`, aria: `${label}: only a local model may see it` }),
         over ? link(create ? 'Default' : 'Auto', () => sbAuto(k), { k: `sbauto:${k}`, aria: `${label}: back to ${create ? 'the default name' : 'what is found in the root'}` }) : null,
         create && k === 'root' ? null : link('Choose folder…', () => sbChoose(k), { k: `sbpick:${k}`, aria: `Choose the ${label} folder` })));
   }
   function secondBrainPage() {
-    // Saved, cleared or made (the saved setting changed): start again from it.
     if (!ui.sb || ui.sb.savedKey !== JSON.stringify(state.secondBrain?.saved ?? null)) sbInit();
     const sb = ui.sb, b = state.secondBrain ?? {}, create = sb.mode === 'create';
     const nameField = el('span', { className: 'px field' }, el('input', {
       id: 'sb-name', value: sb.name, placeholder: 'Second brain', 'aria-label': 'Name of the new second brain folder', type: 'text', autocomplete: 'off', spellcheck: false, maxLength: 80,
       on: { input: (e) => { sb.name = e.target.value.replace(/[\\/:]/g, ''); sbDefaults(); clearTimeout(sbTimer); sbTimer = setTimeout(() => sbCheck(), 250); } } }));
     const using = b.using?.root;
-    const save = () => send({ type: 'secondbrain', op: create ? 'create' : 'save', form: sb.form });
-    return [
-      group('Second brain', 'A folder of your notes I work from: its rules, files and skills.', null,
+    const save = () => send({ type: 'secondbrain', op: create ? 'create' : 'save', form: sb.form, copy: !!sb.copy, localOnly: [...sb.localOnly] });
+    const norm = (p) => p.replace(/[\\/]+$/, '').toLowerCase();
+    const old = b.saved?.root && !b.missing ? b.saved.root : '';
+    const canCopy = !!old && !!sb.form.root && norm(old) !== norm(sb.form.root);
+    const shareLocal = b.shareLocalData !== false, shareCloud = b.shareCloudData !== false;
+    const infoList = Array.isArray(b.infoFolders) ? b.infoFolders : [];
+    const privList = Array.isArray(b.privateFolders) ? b.privateFolders : [];
+    const pickPrivacy = async (opKey, title) => {
+      const dir = await pickFor(title, b.using?.root || b.home);
+      if (dir) send({ type: 'secondbrain', op: 'privacy', [opKey]: dir });
+    };
+    const folderChips = (list, opKey, isPriv) => list.length
+      ? el('div', { className: 'sb-folders' }, ...list.map((d) => el('span', { className: `sb-chip${isPriv ? ' private' : ''}`, title: d },
+        d.split(/[\\/]/).filter(Boolean).pop() || d,
+        el('button', { type: 'button', 'aria-label': `${d} entfernen`, onclick: () => send({ type: 'secondbrain', op: 'privacy', [opKey]: d }) }, '×'))))
+      : el('p', { className: 'sub', textContent: isPriv ? 'Noch keine streng privaten Admin-Ordner hinterlegt.' : 'Noch keine zusätzlichen Info-/Projekt-Ordner hinterlegt.' });
+
+    const tabs = [['folders', 'Locations'], ['privacy', 'KI-Datenfreigabe']];
+    const t = pageTab('secondbrain', tabs, 'folders');
+    const head = el('div', { className: 'mhead' }, tabRow('Second brain', 'sb-panel', tabs, t, (id) => { ui.tabs.secondbrain = id; }));
+
+    const foldersBody = [
+      group('Second brain', 'A folder of their notes I work from: its rules, files and skills.', null,
         el('div', { className: 'setting' },
           el('span', {}, 'In use', el('small', { title: using || '', textContent: using || (b.missing ? `Can't find ${b.saved?.root}` : 'None yet') }),
             b.found?.length ? el('small', { className: 'wrap', textContent: `Found: ${b.found.join(', ')}` }) : null),
@@ -1168,8 +1528,28 @@
           el('span', {}, 'Parent folder', el('small', { title: sb.parent, textContent: sb.parent || 'Where to make it' })),
           link('Choose folder…', sbParent, { k: 'sbparent', aria: 'Choose the folder to make the second brain in' })),
         el('div', { className: 'keyform' }, nameField)) : null,
-      group('Locations', 'Outside the root is fine while it is in your home folder.', null, SB_LOCS.map(([k, label, hint]) => sbRow(k, label, hint))),
+      group('Locations', 'Outside the root is fine while it is in your home folder.', null,
+        ...SB_LOCS.map(([k, label, hint]) => sbRow(k, label, hint)),
+        canCopy ? toggle('Vorhandene Daten beim Pfadwechsel mit übernehmen', `Kopiert Inhalte aus "${old}" in den neuen Ordner.`, !!sb.copy, () => { sb.copy = !sb.copy; render('sbcopy'); }, 'sbcopy') : null),
+    ].filter(Boolean);
+
+    const privacyBody = [
+      group('KI-Datenfreigabe & Kontext-Ordner', 'Steuere getrennt, ob lokale KI (Ollama) und Cloud-KIs auf deine Ordner zugreifen dürfen.', null,
+        toggle('Daten für lokale KI (Ollama) freigeben', 'Lesezugriff auf Second Brain, Info-Brain & Privat-Brain.', shareLocal, () => send({ type: 'secondbrain', op: 'privacy', shareLocalData: !shareLocal }), 'sblocalshare'),
+        toggle('Daten für normale Cloud-KI freigeben', 'Lesezugriff auf Info-/Projekt-Ordner (Privat bleibt immer gesperrt).', shareCloud, () => send({ type: 'secondbrain', op: 'privacy', shareCloudData: !shareCloud }), 'sbcloudshare'),
+        el('div', { className: 'setting' },
+          el('span', {}, 'Info-Brain & Projekt-Ordner', folderChips(infoList, 'removeInfo', false)),
+          link('Info-Ordner +', () => pickPrivacy('addInfo', 'Info-Brain / Projekt-Ordner wählen'), { k: 'sbaddinfo' })),
+        el('div', { className: 'setting' },
+          el('span', {}, 'Admin-/Privat-Brain (streng vertraulich · nur lokal)', folderChips(privList, 'removePrivate', true)),
+          link('Privat-Ordner +', () => pickPrivacy('addPrivate', 'Admin-/Privat-Brain Ordner wählen'), { k: 'sbaddpriv' }))),
+    ];
+
+    return [
+      head,
+      tabPanel('sb-panel', t, ...(t === 'privacy' ? privacyBody : foldersBody)),
       foot(el('span', { className: 'links' },
+        canCopy ? link(sb.copy ? 'Daten mitkopieren ✓' : 'Daten mitkopieren', () => { sb.copy = !sb.copy; render('sbcopy'); }, { k: 'sbcopy', aria: `Copy the files from ${old} into the new folder` }) : null,
         btn(create ? 'Create' : 'Save', save, { k: 'sbsave', kind: 'primary', disabled: !sb.form.root || SB_LOCS.some(([k]) => sb.status?.[k]?.status === 'bad') })), null),
     ];
   }
@@ -1214,6 +1594,8 @@
   // focusKey: what to focus after (a data-k, or an element id); otherwise whatever had focus keeps it.
   function render(focusKey, animate = false) {
     if (!state) return;
+    window.JarvisEdition?.applyDocumentStyle?.(state.uiStyle, state.unibodyFinish, state.unibodyModel);
+    for (const n of document.querySelectorAll('body > .plist')) n.remove(); // an open model list (listPick)
     const active = document.activeElement;
     // Never rebuild under someone typing a key: catch up when they leave the field.
     if (!focusKey && !animate && active?.tagName === 'INPUT' && active.closest('.pane')) { deferred = true; return; }
@@ -1223,14 +1605,17 @@
     const scroll = $('pane-' + tab).closest('.body').scrollTop;
     head();
     const pane = $(`pane-${tab}`);
-    const same = render.tab === tab; render.tab = tab;
+    const same = render.tab === tab;
+    if (!same && render.tab === 'appearance') { studioMount?.dispose?.(); studioMount = null; studioBox = null; }
+    render.tab = tab;
     const before = new Set([...pane.querySelectorAll('[data-anim]')].filter(shown).map((n) => n.dataset.anim));
     // A page with a list fits it to the room left and pages it; any other page scrolls.
     const draw = () => { pane.replaceChildren(...PANES[tab]().flat().filter(Boolean));
     pane.classList.toggle('paged', !!pane.querySelector('.pagebox')); keepGone(); };
     draw();
-    // Lists show as many rows as fit: drawn once to measure, again if a different number fits.
-    if (fit()) draw();
+    // Lists show as many rows as fit: drawn once to measure, again if a different number fits, and checked again
+    // after that (an open key field's estimate can be one row off, which cut the last row in half).
+    for (let i = 0; i < 3 && fit(); i++) draw();
     pane.closest('.body').scrollTop = scroll;
     if (same && !animate) for (const n of pane.querySelectorAll('[data-anim]')) if (shown(n) && !before.has(n.dataset.anim)) grow(n, true);
     // Rows fill in one after another (a page's worth; the rest come with the last), only when it opens or
@@ -1363,6 +1748,11 @@
   }, true);
 
   window.__panel = (m) => {
+    if (m.kind === 'ui_style') {
+      if (state) { state.uiStyle = m.style; state.unibodyFinish = m.finish; if (typeof m.replyText === 'boolean') state.replyText = m.replyText; if (m.model) state.unibodyModel = m.model; if (m.size) state.unibodySize = m.size; render(); }
+      else window.JarvisEdition?.applyDocumentStyle?.(m.style, m.finish, m.model);
+      return;
+    }
     if (m.kind === 'state') {
       const first = !state; state = m.state;
       if (ui.arm && !document.querySelector(`[data-k="${CSS.escape(ui.arm)}"]`)) ui.arm = null;
@@ -1428,6 +1818,7 @@
         { name: 'everything', remote: false, where: 'npx -y @modelcontextprotocol/server-everything', enabled: true, state: 'error', toolCount: 0, error: 'spawn npx ENOENT' },
         { name: 'files', remote: false, where: 'npx -y @modelcontextprotocol/server-filesystem ~/Desktop', enabled: false, state: 'off', toolCount: 0, error: null }],
       name: 'JARVIS', look: 'jarvis', looks: [['jarvis', 'JARVIS'], ['glayos', 'GlayOS'], ['ultren', 'Ultren'], ['sarah', 'Sarah'], ['adrian', 'Adrian'], ['rita', 'Rita X']],
+      uiStyle: 'unibody', uiEdition: { edition: 'both', availableStyles: ['unibody', 'classic'] }, unibodyModel: 'marvin', unibodyFinish: 'spaceblack', unibodySize: 78,
       size: 'default', sizes: [['default', 'Default'], ['small', 'Small'], ['cursor', 'Cursor']],
       replies: 'voice', fishKey: true, fishModel: 'drama-3', fishFree: false,
       // ?tts=gemini: Gemini as the voice, its key saved.
@@ -1435,6 +1826,7 @@
       geminiVoices: [['Zephyr', 'Bright'], ['Puck', 'Upbeat'], ['Charon', 'Informative'], ['Kore', 'Firm']].map(([id, style]) => ({ id, style })),
       // &shared: speaking with the AI's Gemini key, none saved for the voice.
       geminiShared: new URLSearchParams(location.search).has('shared'), geminiModel: 'gemini-3.8-flash-lite-tts',
+      geminiAccounts: [{ id: 'g1', label: 'Privat', active: true, requests: 42, tokens: 812000, limitedUntil: at + 5 * 3600e3 }, { id: 'g2', label: 'Arbeit (zweites Google-Konto)', active: false, requests: 0, tokens: 0, limitedUntil: 0 }],
       geminiModels: [{ id: 'gemini-3.8-flash-lite-tts', name: 'Flash Lite', per10s: 0.0015 }, { id: 'gemini-3.8-flash-tts', name: 'Flash', per10s: 0.00225 }],
       fishModels: [{ id: 'drama-3', name: 'Drama 3', perM: 50, promo: { perM: 10, until: '2026-12-01T08:00:00Z' } }, { id: 's2.1-pro', name: 'S2.1 Pro', perM: 15 }],
       // Hybrid models: a job on a model picked here (the sidecar sends these; active is the one a heavy job is on right now).
@@ -1494,6 +1886,10 @@
       if (args.msg?.type === 'copy_problem') setTimeout(() => window.__panel({ kind: 'copied', which: 'problem', ok: q.get('copy') !== 'fail' }), 150);
       const id = args.msg?.id ?? '';
       if (id.startsWith('size:')) { s.size = id.slice(5); setTimeout(() => window.__panel({ kind: 'state', state: s }), 120); }
+      if (id.startsWith('setstyle:')) { s.uiStyle = id.slice(9); setTimeout(() => window.__panel({ kind: 'state', state: s }), 120); }
+      if (id.startsWith('unibody_model:')) { s.unibodyModel = id.slice(14); setTimeout(() => window.__panel({ kind: 'state', state: s }), 120); }
+      if (id.startsWith('unibody_finish:')) { s.unibodyFinish = id.slice(15); setTimeout(() => window.__panel({ kind: 'state', state: s }), 120); }
+      if (id.startsWith('unibody_size:')) { s.unibodySize = Number(id.slice(13)); setTimeout(() => window.__panel({ kind: 'state', state: s }), 120); }
       if (id.startsWith('tts:')) { s.tts = id.slice(4); s.studio = s.tts === 'voicestudio' ? STUDIO[q.get('studio')] ?? STUDIO.on : null; setTimeout(() => window.__panel({ kind: 'state', state: s }), 120); }
       if (id.startsWith('studiovoice:') && s.studio) { s.studio.voice = id.slice(12) === 'default' ? null : id.slice(12); setTimeout(() => window.__panel({ kind: 'state', state: s }), 120); }
       if (id === 'secondbrainclear') { s.secondBrain = { saved: null, using: null, missing: false, found: [] }; setTimeout(() => window.__panel({ kind: 'state', state: s }), 120); }

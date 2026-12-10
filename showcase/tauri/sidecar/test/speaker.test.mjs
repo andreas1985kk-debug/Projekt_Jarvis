@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createSpeaker, BEATS, bundledBeats, PROVIDERS, trimSilence, voiceProblemText } from '../speaker.mjs';
+import { createSpeaker, BEATS, BEATS_DE, MARVIN_BEATS_DE, beatsForProfile, bundledBeats, PROVIDERS, trimSilence, voiceProblemText } from '../speaker.mjs';
 import { FISH_MODELS } from '../fish.mjs';
 import { readFileSync } from 'node:fs';
 
@@ -276,9 +276,11 @@ console.log('speaker tests: passed');
 }
 
 { // At least 30 short beats, one or two words each, picked at random with no repeat among the last few.
-  assert.ok(BEATS.length >= 30, 'plenty of beats');
-  assert.equal(new Set(BEATS).size, BEATS.length, 'no duplicates');
-  for (const b of BEATS) assert.ok(b.replace(/[.,!]/g, '').trim().split(/\s+/).length <= 2, `${b} is one or two words`);
+  for (const list of [BEATS, BEATS_DE]) {
+  assert.ok(list.length >= 30, 'plenty of beats');
+  assert.equal(new Set(list).size, list.length, 'no duplicates');
+  for (const b of list) assert.ok(b.replace(/[.,!]/g, '').trim().split(/\s+/).length <= 2, `${b} is one or two words`);
+  }
   const { sp, out } = setup(undefined, BEATS);
   sp.setKey('k'); await tick();
   for (let i = 0; i < BEATS.length; i++) { const w = made.at(-1); w.onAudio(new Uint8Array([i, 1])); w.onEnd(); await tick(); await tick(); }
@@ -286,6 +288,11 @@ console.log('speaker tests: passed');
   for (let i = 0; i < 40; i++) { const r = sp.start(); r.beat(); seen.push(out.at(-1).pcm); r.abort(); }
   for (let i = 0; i < seen.length; i++) assert.ok(!seen.slice(Math.max(0, i - 8), i).includes(seen[i]), 'no repeat within 8');
   assert.ok(new Set(seen).size > 12, 'they vary');
+  assert.ok(MARVIN_BEATS_DE.sigh.length >= 15, 'plenty of Marvin sigh click quotes');
+  const mSp = createSpeaker({ emit: () => {}, FishVoiceImpl: FakeVoice, account: async () => ({ ok: true, credit: 4.5 }), beatPhrases: beatsForProfile({ lang: 'de', marvin: true }), bundled: () => null });
+  const clicks = [];
+  for (let i = 0; i < 12; i++) clicks.push(mSp.playStandaloneBeat('sigh').text);
+  assert.equal(new Set(clicks).size, 12, '12 consecutive sigh clicks produce 12 distinct Marvin quotes');
 }
 console.log('speaker beat variety: passed');
 

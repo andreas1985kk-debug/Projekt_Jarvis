@@ -16,6 +16,7 @@
 //      .tool(label) .text(chunk) .done({ speech }) .fail(message) .say(text) .prompt(question, choices, onChoose)
 //      .close() .rect()
 (() => {
+  const jt = (s) => globalThis.jarvisT?.(s) ?? s; // the UI language (i18n.js); tests and old pages keep the English
   const R = window.Jarvis;
   if (typeof document === 'undefined' || !R) return;
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -201,6 +202,19 @@
 }
 .nc-sr { position: fixed; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (forced-colors: active) { .nc { border: 2px solid CanvasText; } }
+html[data-ui-style="unibody"] .nc {
+  --ink: #f1f5f9; --ink-2: #cbd5e1; --ink-3: #94a3b8; --accent: #818cf8;
+  --glow-a: #818cf8; --glow-b: #38bdf8;
+  background: rgba(15, 23, 42, 0.9);
+  font: 400 13px/20px "Segoe UI Variable Text", "Inter", system-ui, "Jarvis Arabic", sans-serif;
+}
+html[data-ui-style="unibody"] .nc.drop,
+html[data-ui-style="unibody"] .nc.drop .nc-skin,
+html[data-ui-style="unibody"] .nc.drop .nc-body { background: rgba(15, 23, 42, 0.92); backdrop-filter: blur(22px); }
+html[data-ui-style="unibody"] .nc.drop .nc-body { border-radius: 16px; border: 1px solid rgba(148, 163, 184, 0.24); }
+html[data-ui-style="unibody"] .nc-mark { font: 700 13.5px/1 "Segoe UI Variable Display", "Inter", system-ui, sans-serif; letter-spacing: 0.01em; }
+html[data-ui-style="unibody"] .nc-choices button { border-color: rgba(129, 140, 248, 0.45); }
+html[data-ui-style="unibody"] .nc-choices button:first-child { background: #6366f1; border-color: #818cf8; color: #ffffff; }
 `;
   const style = document.createElement('style');
   style.textContent = css;
@@ -790,26 +804,26 @@
     },
     get active() { return st.open; },
     listen() {
-      fresh(); setMode('listen', 'Listening'); render(); show();
+      fresh(); setMode('listen', jt('Listening')); render(); show();
     },
     level(v) { st.mic = clamp(+v || 0, 0, 1); },
     heard(text) { st.heard = String(text ?? ''); if (!st.text) render(); },
     // Where replies show: 'capsule' (default) or 'cursor' (the sidekick's bubble; the capsule shows the state only).
     replies: 'capsule',
     // Replies at the cursor: the capsule shows it's answering, the words are elsewhere.
-    replying() { st.tokAt = performance.now(); st.lingerAt = 0; if (st.mode !== 'talk') setMode('reply', 'Answering'); show(); },
+    replying() { st.tokAt = performance.now(); st.lingerAt = 0; if (st.mode !== 'talk') setMode('reply', jt('Answering')); show(); },
     // The answer is being drawn on screen: the capsule folds its text away (one place for the answer) and says so.
     // A click on the pill still opens the text.
-    yieldTo(words) { st.folded = true; st.lingerAt = 0; setMode('tool', words || 'Showing you'); show(); refit(); },
+    yieldTo(words) { st.folded = true; st.lingerAt = 0; setMode('tool', words || jt('Showing you')); show(); refit(); },
     // A new request: clears the last reply, then thinks.
     begin() { fresh(); this.think(); },
     think(text) {
       if (closing() || st.lingerAt) fresh();
       st.lingerAt = 0;
-      if (st.mode !== 'tool' || text == null) setMode('think', 'Thinking');
+      if (st.mode !== 'tool' || text == null) setMode('think', jt('Thinking'));
       show();
     },
-    tool(words) { if (closing() || st.lingerAt) fresh(); st.lingerAt = 0; setMode('tool', words || 'Working'); show(); },
+    tool(words) { if (closing() || st.lingerAt) fresh(); st.lingerAt = 0; setMode('tool', words || jt('Working')); show(); },
     text(chunk) {
       if (closing()) fresh();
       st.lingerAt = 0;
@@ -830,7 +844,7 @@
     fail(message) {
       if (st.mode === 'listen' && st.open) return;
       if (closing()) fresh();
-      st.text = String(message ?? 'Something went wrong.'); st.speech = null;
+      st.text = String(message ?? jt('Something went wrong.')); st.speech = null;
       setMode('error', 'Couldn’t finish'); render(); show(); linger(); announce(st.text);
     },
     // A line on its own (a reminder, a greeting): out, said, back in.
@@ -844,7 +858,7 @@
       st.prompt = me; st.lingerAt = 0; st.folded = false;
       st.reply = st.text; // the reply so far comes back once it's answered
       st.text = String(question ?? '');
-      setMode('ask', 'Needs your OK');
+      setMode('ask', jt('Needs your OK'));
       announce(st.text);
       choicesEl.textContent = '';
       choices.forEach((c, i) => {
@@ -854,7 +868,7 @@
         choicesEl.appendChild(b);
       });
       const keys = document.createElement('span');
-      keys.className = 'nc-keys'; keys.textContent = 'Y or N';
+      keys.className = 'nc-keys'; keys.textContent = choices.length > 2 ? 'Click to pick' : 'Y or N';
       choicesEl.appendChild(keys);
       choicesEl.hidden = false;
       render(); show();

@@ -5,6 +5,7 @@
 // The overlay is click-through, so the host asks Jarvis.homeHit(x, y) (and on Linux Jarvis.homeRects()).
 // API: Jarvis.agentHome.event(e, { from }) .hatch([x, y]) .hatchOff() .send (set by host.js)
 (() => {
+  const jt = (s) => globalThis.jarvisT?.(s) ?? s; // the UI language (i18n.js); tests and old pages keep the English
   const R = window.Jarvis;
   const INSET = 12;
   // Its top-left for its size [w, h] inside the safe area { top, right, bottom, left } of a [w, h] viewport.
@@ -15,13 +16,13 @@
   // The made panel's open button: where it worked (a folder, a file, a page), else its files; null for neither.
   R.agentOpenLabel = (result) => {
     const kind = result?.place?.kind;
-    if (kind) return { folder: 'Open folder', file: 'Open file', url: 'Open page' }[kind] ?? null;
-    return result?.files?.length ? 'Open folder' : null;
+    if (kind) return jt({ folder: 'Open folder', file: 'Open file', url: 'Open page' }[kind] ?? null);
+    return result?.files?.length ? jt('Open folder') : null;
   };
   if (typeof document === 'undefined') return;
 
   const css = `
-.ah-col { position: fixed; left: 0; top: 0; z-index: 5; width: 300px; display: flex; flex-direction: column; gap: 8px; pointer-events: none; will-change: transform; }
+.ah-col { position: fixed; left: 0; top: 0; z-index: 470; width: 300px; display: flex; flex-direction: column; gap: 8px; pointer-events: none; will-change: transform; }
 .ah, .ahs { --ink: #e8fffa; --ink-2: #b4d8d1; --ink-3: #8ab8b0; --accent: #78ffe2; --line-hi: #2f7c74; --line-hot: #4fbfa9; --note: #e9a196;
   --s: 2px; --ease: cubic-bezier(.2, .8, .2, 1);
   --notch: polygon(
@@ -75,14 +76,14 @@
 @keyframes ah-arm { 50% { background: #ff8a78; } }
 /* Waiting for a yes: the question and two buttons, under the row's text. */
 /* The question opens like a row (height, then the words fade in) and closes the other way round. */
-.ah-ask { display: grid; grid-template-rows: 0fr; opacity: 0; visibility: hidden;
+.ah-ask { display: grid; grid-template-rows: 0fr; opacity: 0; visibility: hidden; pointer-events: none;
   transition: opacity .2s ease-out, grid-template-rows .18s var(--ease) .2s, visibility 0s linear .38s; }
-.ah-ask.open { grid-template-rows: 1fr; opacity: 1; visibility: visible;
+.ah-ask.open { grid-template-rows: 1fr; opacity: 1; visibility: visible; pointer-events: auto;
   transition: grid-template-rows .18s var(--ease), opacity .2s var(--ease) .12s, visibility 0s; }
 .ah-ask-in { min-height: 0; overflow: hidden; }
 .ah-ask-pad { padding: 0 12px 10px 54px; }
 .ah-q { margin: 0 0 8px; font-size: 11.5px; line-height: 1.45; color: var(--ink-2); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.ah-btns { display: flex; gap: 8px; }
+.ah-btns { display: flex; flex-wrap: wrap; gap: 6px 8px; }
 .ah-chip, .ahs-chip { all: unset; box-sizing: border-box; height: 26px; padding: 0 11px; display: inline-grid; place-items: center; cursor: pointer;
   font: 700 11px/1.25 "Martian Mono", "Jarvis Arabic", ui-monospace, Menlo, monospace; white-space: nowrap;
   --c: 4px; clip-path: polygon(var(--c) 0, calc(100% - var(--c)) 0, 100% var(--c), 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, var(--c) 100%, 0 calc(100% - var(--c)), 0 var(--c));
@@ -118,7 +119,7 @@
 .ahs-tile.pop { animation: ahs-pop .22s var(--ease) both; }
 @keyframes ahs-pop { from { opacity: 0; transform: scale(.82); } to { opacity: 1; transform: none; } }
 .ahs-foot { padding: 0 10px 12px; }
-.ah-fly { position: fixed; left: 0; top: 0; z-index: 6; transform-origin: 50% 50%; width: 40px; height: 40px; pointer-events: none; will-change: transform, opacity; transition: opacity .2s var(--ease); }
+.ah-fly { position: fixed; left: 0; top: 0; z-index: 471; transform-origin: 50% 50%; width: 40px; height: 40px; pointer-events: none; will-change: transform, opacity; transition: opacity .2s var(--ease); }
 .ah-fly.out { opacity: 0; }
 .ah-live { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 @media (prefers-reduced-motion: reduce) {
@@ -132,6 +133,79 @@
   .ah-dot { background: CanvasText; box-shadow: none; }
   .ah-chip, .ahs-chip { clip-path: none; border: 1px solid ButtonText; }
 }
+html[data-ui-style="unibody"] .ah, html[data-ui-style="unibody"] .ahs {
+  --ink: #f1f5f9; --ink-2: #cbd5e1; --ink-3: #94a3b8; --accent: #818cf8; --line-hi: rgba(148, 163, 184, 0.28); --line-hot: rgba(129, 140, 248, 0.45); --note: #fda4af;
+  clip-path: none; padding: 0; border-radius: 14px;
+  background: rgba(15, 23, 42, 0.86); border: 1px solid rgba(148, 163, 184, 0.24);
+  backdrop-filter: blur(24px) saturate(165%); -webkit-backdrop-filter: blur(24px) saturate(165%);
+  filter: none; box-shadow: 0 22px 48px rgba(2, 6, 23, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  font: 400 12.5px/1.45 "Segoe UI Variable Text", "Inter", system-ui, "Jarvis Arabic", sans-serif;
+}
+html[data-ui-style="unibody"] .ah-in, html[data-ui-style="unibody"] .ahs-in { clip-path: none; background: transparent; }
+html[data-ui-style="unibody"] .ah-head { border-bottom-color: rgba(148, 163, 184, 0.16); }
+html[data-ui-style="unibody"] .ah-dot { width: 8px; height: 8px; border-radius: 999px; background: #818cf8; box-shadow: 0 0 8px rgba(129, 140, 248, 0.85); }
+html[data-ui-style="unibody"] .ah-row + .ah-row .ah-row-in { border-top-color: rgba(148, 163, 184, 0.14); }
+html[data-ui-style="unibody"] .ah-x, html[data-ui-style="unibody"] .ahs-x { border-radius: 8px; }
+html[data-ui-style="unibody"] .ah-x:hover, html[data-ui-style="unibody"] .ahs-x:hover,
+html[data-ui-style="unibody"] .ahs-tile:hover { background: rgba(148, 163, 184, 0.14); border-radius: 10px; }
+html[data-ui-style="unibody"] .ah-chip, html[data-ui-style="unibody"] .ahs-chip {
+  clip-path: none; border-radius: 9px; height: 28px; padding: 0 12px;
+  font: 600 12px/1.2 "Segoe UI Variable Text", "Inter", system-ui, sans-serif;
+  background: rgba(30, 41, 59, 0.85); color: #f8fafc; box-shadow: inset 0 0 0 1px rgba(148, 163, 184, 0.3);
+}
+html[data-ui-style="unibody"] .ah-chip:hover, html[data-ui-style="unibody"] .ahs-chip:hover {
+  background: rgba(51, 65, 85, 0.92); color: #ffffff;
+}
+html[data-ui-style="unibody"] .ah-chip.yes { background: #6366f1; color: #ffffff; box-shadow: none; }
+html[data-ui-style="unibody"] .ah-chip.yes:hover { background: #818cf8; }
+html[data-ui-style="unibody"][data-unibody-model="marvin"] .ah, html[data-ui-style="unibody"][data-unibody-model="marvin"] .ahs {
+  --ink: #f3efe6; --ink-2: #d8d3c8; --ink-3: #b8b5ab; --accent: #f5b841; --line-hi: rgba(94, 242, 214, 0.3); --line-hot: rgba(245, 184, 65, 0.65); --note: #fda4af;
+  background: rgba(19, 23, 32, 0.94); border: 1.5px solid rgba(245, 184, 65, 0.65);
+  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.56), inset 0 0 0 1px rgba(94, 242, 214, 0.25);
+}
+html[data-ui-style="unibody"][data-unibody-model="marvin"][data-unibody-finish="titanium"] .ah,
+html[data-ui-style="unibody"][data-unibody-model="marvin"][data-unibody-finish="titanium"] .ahs {
+  --ink: #171a21; --ink-2: #2c313d; --ink-3: #575e6d; --accent: #9c6a12; --line-hi: rgba(12, 124, 107, 0.28); --line-hot: rgba(156, 106, 18, 0.45);
+  background: rgba(251, 246, 235, 0.96); border-color: rgba(156, 106, 18, 0.45);
+  box-shadow: 0 20px 44px rgba(23, 26, 33, 0.2), inset 0 0 0 1px rgba(12, 124, 107, 0.28);
+}
+html[data-ui-style="unibody"][data-unibody-model="marvin"][data-unibody-finish="crimson"] .ah,
+html[data-ui-style="unibody"][data-unibody-model="marvin"][data-unibody-finish="crimson"] .ahs {
+  --ink: #fdf2ee; --ink-2: #f1dcd7; --ink-3: #dfb9c2;
+  background: rgba(36, 13, 21, 0.95); border-color: rgba(245, 184, 65, 0.72);
+}
+html[data-ui-style="unibody"][data-unibody-model="marvin"][data-unibody-finish="silver"] .ah,
+html[data-ui-style="unibody"][data-unibody-model="marvin"][data-unibody-finish="silver"] .ahs {
+  --ink: #161b24; --ink-2: #28303d; --ink-3: #4b5566; --accent: #475569; --line-hi: rgba(2, 132, 199, 0.34); --line-hot: rgba(100, 116, 139, 0.55);
+  background: rgba(232, 237, 245, 0.96); border-color: #64748b;
+  box-shadow: 0 20px 44px rgba(15, 23, 42, 0.22), inset 0 0 0 1px rgba(2, 132, 199, 0.28);
+}
+html[data-ui-style="unibody"][data-unibody-model="marvin"][data-unibody-finish="gold"] .ah,
+html[data-ui-style="unibody"][data-unibody-model="marvin"][data-unibody-finish="gold"] .ahs {
+  --ink: #fcf5e3; --ink-2: #f3e5c0; --ink-3: #dfd0a8; --accent: #fbbf24;
+  background: rgba(34, 26, 11, 0.95); border-color: rgba(251, 191, 36, 0.78);
+}
+html[data-ui-style="unibody"][data-unibody-model="marvin"] .ah-dot { background: #f5b841; box-shadow: 0 0 8px rgba(245, 184, 65, 0.72); }
+html[data-ui-style="unibody"][data-unibody-model="marvin"] .ah-chip,
+html[data-ui-style="unibody"][data-unibody-model="marvin"] .ahs-chip { background: rgba(255, 255, 255, 0.08); color: var(--ink); box-shadow: inset 0 0 0 1px rgba(245, 184, 65, 0.35); }
+html[data-ui-style="unibody"][data-unibody-model="marvin"] .ah-chip:hover,
+html[data-ui-style="unibody"][data-unibody-model="marvin"] .ahs-chip:hover { background: rgba(255, 255, 255, 0.16); color: var(--ink); }
+html[data-ui-style="unibody"][data-unibody-model="marvin"][data-unibody-finish="titanium"] .ah-chip,
+html[data-ui-style="unibody"][data-unibody-model="marvin"][data-unibody-finish="titanium"] .ahs-chip,
+html[data-ui-style="unibody"][data-unibody-model="marvin"][data-unibody-finish="silver"] .ah-chip,
+html[data-ui-style="unibody"][data-unibody-model="marvin"][data-unibody-finish="silver"] .ahs-chip {
+  background: rgba(15, 23, 42, 0.08); color: var(--ink); box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.22);
+}
+html[data-ui-style="unibody"][data-unibody-model="marvin"][data-unibody-finish="titanium"] .ah-chip:hover,
+html[data-ui-style="unibody"][data-unibody-model="marvin"][data-unibody-finish="titanium"] .ahs-chip:hover,
+html[data-ui-style="unibody"][data-unibody-model="marvin"][data-unibody-finish="silver"] .ah-chip:hover,
+html[data-ui-style="unibody"][data-unibody-model="marvin"][data-unibody-finish="silver"] .ahs-chip:hover {
+  background: rgba(15, 23, 42, 0.14); color: var(--ink);
+}
+html[data-ui-style="unibody"][data-unibody-model="marvin"] .ah-chip.yes { background: #f5b841; color: #17140b; box-shadow: none; }
+html[data-ui-style="unibody"][data-unibody-model="marvin"][data-unibody-finish="silver"] .ah-chip.yes { background: #475569; color: #ffffff; }
+html[data-ui-style="unibody"][data-unibody-model="marvin"] .ah-chip.yes:hover { background: #f7c966; color: #17140b; }
+html[data-ui-style="unibody"][data-unibody-model="marvin"][data-unibody-finish="silver"] .ah-chip.yes:hover { background: #334155; color: #ffffff; }
 `;
   const style = document.createElement('style');
   style.textContent = css;
@@ -147,7 +221,7 @@
   // ---------- the DOM ----------
   const col = mk('div', 'ah-col');
   const home = mk('section', 'ah gone');
-  home.setAttribute('role', 'region'); home.setAttribute('aria-label', 'Agents');
+  home.setAttribute('role', 'region'); home.setAttribute('aria-label', jt('Agents'));
   const homeIn = mk('div', 'ah-in'), head = mk('div', 'ah-head'), dot = mk('span', 'ah-dot'), count = mk('span', 'ah-count');
   dot.setAttribute('aria-hidden', 'true');
   // The region is named "Agents"; the header itself is just the counts, on one line.
@@ -190,7 +264,7 @@
   const refit = () => { for (const s of shelves) fitNames(s.el); };
   document.fonts?.load('400 11px "Martian Mono"').then(refit, () => {});
   document.fonts?.addEventListener?.('loadingdone', refit);
-  const statusOf = (a) => (a.state === 'waiting' ? 'Waiting for your yes' : a.state === 'failed' ? `Couldn't finish: ${a.reason ?? 'something went wrong'}` : a.step || 'Starting');
+  const statusOf = (a) => jt(a.state === 'waiting' ? 'Waiting for your yes' : a.state === 'failed' ? `Couldn't finish: ${a.reason ?? 'something went wrong'}` : a.step || 'Starting');
   function makeRow(a) {
     const el = mk('li', 'ah-row shut'), inner = mk('div', 'ah-row-in'), line = mk('div', 'ah-line');
     const mini = mk('canvas', 'ah-mini'); mini.setAttribute('aria-hidden', 'true');
@@ -199,29 +273,32 @@
     x.innerHTML = `<span class="no" aria-hidden="true">${X_SVG}</span><span class="yes" aria-hidden="true">Confirm</span>`;
     x.setAttribute('aria-pressed', 'false');
     const ask = mk('div', 'ah-ask'), q = mk('p', 'ah-q'), btns = mk('div', 'ah-btns');
-    const yes = mk('button', 'ah-chip yes', 'Allow'), no = mk('button', 'ah-chip', "Don't allow");
-    yes.type = no.type = 'button';
+    const yes = mk('button', 'ah-chip yes', jt('Allow')), no = mk('button', 'ah-chip', jt("Don't allow"));
+    // Auto: yes now and to everything this agent asks later (blocked steps stay blocked).
+    const auto = mk('button', 'ah-chip', jt('Auto (allow all)'));
+    yes.type = no.type = auto.type = 'button';
     const askIn = mk('div', 'ah-ask-in'), askPad = mk('div', 'ah-ask-pad');
-    btns.append(yes, no); askPad.append(q, btns); askIn.append(askPad); ask.append(askIn);
+    btns.append(yes, auto, no); askPad.append(q, btns); askIn.append(askPad); ask.append(askIn);
     text.append(title, status); line.append(mini, text, x); inner.append(line, ask); el.append(inner);
-    const row = { id: a.id, el, mini, ctx: mini.getContext('2d'), title, status, x, ask, q, yes, no, agent: a, pose: 'work', poseAt: now(), hidden: false, seed: Math.random() * 6 };
+    const row = { id: a.id, el, mini, ctx: mini.getContext('2d'), title, status, x, ask, q, yes, no, auto, agent: a, pose: 'work', poseAt: now(), hidden: false, seed: Math.random() * 6 };
     row.d = sizeCanvas(mini, 32);
     x.addEventListener('click', () => {
       if (row.agent.state === 'failed') { send({ type: 'agent_dismiss', id: row.id }); removeRow(row, 'stop'); return; }
       if (armed !== row) { arm(row); return; }
       disarm();
-      x.disabled = true; row.status.textContent = 'Stopping…';
+      x.disabled = true; row.status.textContent = jt('Stopping…');
       send({ type: 'agent_stop', id: row.id });
     });
-    const answer = (allow) => {
-      yes.disabled = no.disabled = true;
-      send({ type: 'agent_answer', id: row.id, allow });
+    const answer = (allow, all = false) => {
+      yes.disabled = no.disabled = auto.disabled = true;
+      send({ type: 'agent_answer', id: row.id, allow, ...(all ? { auto: true } : {}) });
       // Shown at once; the next update confirms it.
       row.agent = { ...row.agent, state: 'working', ask: null, step: allow ? 'Carrying on' : 'Carrying on without that' };
       paint(row);
     };
     yes.addEventListener('click', () => answer(true));
     no.addEventListener('click', () => answer(false));
+    auto.addEventListener('click', () => answer(true, true));
     rows.set(a.id, row);
     list.prepend(el);
     paint(row);
@@ -236,10 +313,10 @@
     row.status.title = row.status.textContent;
     const failed = a.state === 'failed';
     if (failed && armed === row) disarm();
-    row.x.setAttribute('aria-label', armed === row ? `Confirm: stop ${a.title}` : `${failed ? 'Dismiss' : 'Stop'} ${a.title}`);
+    row.x.setAttribute('aria-label', armed === row ? jt(`Confirm: stop ${a.title}`) : jt(`${failed ? 'Dismiss' : 'Stop'} ${a.title}`));
     if (failed) row.x.disabled = false;
     const waiting = a.state === 'waiting' && !!a.ask;
-    if (waiting) { row.q.textContent = a.ask.question; row.yes.disabled = row.no.disabled = false; }
+    if (waiting) { row.q.textContent = a.ask.question; row.yes.disabled = row.no.disabled = row.auto.disabled = false; }
     row.ask.classList.toggle('open', waiting);
     const pose = failed ? 'fail' : waiting ? 'wait' : 'work';
     if (pose !== row.pose && row.pose !== 'done' && row.pose !== 'stop') { row.pose = pose; row.poseAt = now(); }
@@ -259,7 +336,7 @@
     if (!row) return;
     armed = null; clearTimeout(row.armTimer);
     row.x.setAttribute('aria-pressed', 'false');
-    row.x.setAttribute('aria-label', `${row.agent.state === 'failed' ? 'Dismiss' : 'Stop'} ${row.agent.title}`);
+    row.x.setAttribute('aria-label', jt(`${row.agent.state === 'failed' ? 'Dismiss' : 'Stop'} ${row.agent.title}`));
   }
   document.addEventListener('pointerdown', (e) => { if (armed && !e.target.closest?.('.ah-x[aria-pressed="true"]')) disarm(); }, true);
   function countLine() {
@@ -484,7 +561,7 @@
       if (e.type === 'done') {
         S('done');
         say(`${a.title} is done. ${a.result?.outcome ?? ''}`);
-        if (row) { if (armed === row) disarm(); row.agent = a; row.x.style.visibility = 'hidden'; row.ask.classList.remove('open'); row.status.textContent = 'Done'; removeRow(row, 'done');
+        if (row) { if (armed === row) disarm(); row.agent = a; row.x.style.visibility = 'hidden'; row.ask.classList.remove('open'); row.status.textContent = jt('Done'); removeRow(row, 'done');
           // The last one out: its shelf takes the home's place as the home goes, so older shelves move just once.
           if (anyLive()) setTimeout(() => addShelf(a), reduce() ? 300 : 1100);
           else { nextShelves.push(a); setTimeout(() => glide(flushShelves), reduce() ? 700 : 1800); } }
@@ -502,22 +579,25 @@
       if (e.type === 'gone') {
         S('poof');
         say(`${a.title} stopped.`);
-        if (row) { if (armed === row) disarm(); row.status.textContent = 'Stopped'; row.ask.classList.remove('open'); removeRow(row, 'stop'); }
+        if (row) { if (armed === row) disarm(); row.status.textContent = jt('Stopped'); row.ask.classList.remove('open'); removeRow(row, 'stop'); }
       }
     },
   };
   R.agentHome = api;
 
   // ---------- clicks on a click-through overlay ----------
-  let rects = null, rectsAt = 0;
   const visibleRects = () => {
-    if (rects && performance.now() - rectsAt < 100) return rects;
-    rects = []; rectsAt = performance.now();
-    if (!home.classList.contains('gone')) { const r = home.getBoundingClientRect(); if (r.width) rects.push([r.left, r.top, r.width, r.height]); }
-    for (const s of shelves) { const r = s.el.getBoundingClientRect(); if (r.width) rects.push([r.left, r.top, r.width, r.height]); }
-    return rects;
+    const out = [];
+    if (!home.classList.contains('gone')) { const r = home.getBoundingClientRect(); if (r.width) out.push([r.left, r.top, r.width, r.height]); }
+    for (const s of shelves) { const r = s.el.getBoundingClientRect(); if (r.width) out.push([r.left, r.top, r.width, r.height]); }
+    return out;
   };
   R.homeHit = (x, y) => visibleRects().some(([l, t, w, h]) => x >= l && x <= l + w && y >= t && y <= t + h);
+  R.homeWaiting = () => {
+    if (home.classList.contains('gone')) return false;
+    for (const r of rows.values()) if (!r.leaving && (r.pose === 'wait' || r.ask.classList.contains('open'))) return true;
+    return false;
+  };
   // Linux: part of the window's click shape (host.js).
   R.homeRects = () => visibleRects();
   // Top right of the screen this overlay is on, inside its safe area; again when it moves to another screen.

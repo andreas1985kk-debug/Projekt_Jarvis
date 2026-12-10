@@ -76,6 +76,18 @@ fn cached_str(el: &IUIAutomationElement, p: UIA_PROPERTY_ID) -> String {
     let _ = unsafe { VariantClear(&mut v) };
     s
 }
+fn cur_bool(el: &IUIAutomationElement, p: UIA_PROPERTY_ID) -> bool {
+    let mut v = unsafe { el.GetCurrentPropertyValue(p) }.unwrap_or_default();
+    let b = var_bool(&v);
+    let _ = unsafe { VariantClear(&mut v) };
+    b
+}
+fn cur_str(el: &IUIAutomationElement, p: UIA_PROPERTY_ID) -> String {
+    let mut v = unsafe { el.GetCurrentPropertyValue(p) }.unwrap_or_default();
+    let s = var_str(&v).unwrap_or_default();
+    let _ = unsafe { VariantClear(&mut v) };
+    s
+}
 pub fn i4(n: i32) -> VARIANT {
     let mut v = VARIANT::default();
     unsafe {
@@ -467,6 +479,28 @@ pub fn focused() -> Option<(IUIAutomationElement, u32, i32)> {
         let ct = el.CurrentControlType().map_or(0, |c| c.0);
         Some((el, pid, ct))
     }
+}
+
+pub struct FocusedInfo {
+    pub pid: u32,
+    pub ct: i32,
+    pub editable: bool,
+    pub password: bool,
+    pub name: String,
+    pub bounds: Option<Rect>,
+}
+
+/// Snapshot of the currently focused input control (pid, type, editable/password flags, name, screen bounds).
+pub fn focused_info() -> Option<FocusedInfo> {
+    let (el, pid, ct) = focused()?;
+    Some(FocusedInfo {
+        pid,
+        ct,
+        editable: editable_now(&el, ct),
+        password: cur_bool(&el, UIA_IsPasswordPropertyId),
+        name: cur_str(&el, UIA_NamePropertyId),
+        bounds: live_rect(&el),
+    })
 }
 /// Somewhere typing goes into text: a field, or anything whose value can be edited.
 pub fn editable_now(el: &IUIAutomationElement, ct: i32) -> bool {

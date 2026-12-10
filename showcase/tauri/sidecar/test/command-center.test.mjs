@@ -5,6 +5,15 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { applyBusEventToGraph, computeRadialPositions, effectiveNodeHealth } from '../../../jarvis/command-graph.js';
 import { KANBAN_COLUMNS, buildBoardCommand, buildCardViewModel, groupCardsByStatus } from '../../../jarvis/command-kanban.js';
+{ // A background agent's card (live): no blocked banner, no approve, flagged so it isn't draggable.
+  const vm = buildCardViewModel({ id: 'Agent 3', title: 'x', status: 'blocked', live: true });
+  assert.equal(vm.isBlocked, false); assert.equal(vm.live, true);
+  assert.equal(buildCardViewModel({ id: 'Agent 4', title: 'y', status: 'review', live: true }).canApprove, false);
+  assert.deepEqual(buildBoardCommand('hide', { id: 'TASK-001' }), { type: 'board_pass', id: 'TASK-001', to: 'done' }, '✕ hides a card');
+  assert.equal(buildCardViewModel({ id: 'Agent 5', status: 'in_progress', live: true, mine: true }).canStop, true, 'a working Jarvis agent can be stopped');
+  assert.equal(buildCardViewModel({ id: 'Claude 1', status: 'in_progress', live: true }).canStop, false, 'a Claude Code session is not stopped from here');
+  assert.deepEqual(buildBoardCommand('pass', { id: 'Agent 4' }, { to: 'antigravity' }), { type: 'board_pass', id: 'Agent 4', to: 'antigravity' }, 'Übergeben an… sends board_pass');
+}
 import { buildMediaPlaylist } from '../../../jarvis/command-media.js';
 import { auditModuleSizes } from '../repo-map.mjs';
 

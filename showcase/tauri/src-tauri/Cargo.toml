@@ -3,9 +3,8 @@ name = "jarvis"
 version = "0.8.0"
 edition = "2021"
 license = "AGPL-3.0-only"
-description = "Projekt Jarvis KI-Hub v0.8 Gemini: Multi-KI Desktop Plattform"
+description = "Projekt Marvin and Jarvis v0.8 Gemini: Multi-KI Desktop Plattform"
 repository = "https://github.com/andreas1985kk-debug/Projekt_Jarvis"
-homepage = "https://github.com/andreas1985kk-debug/Projekt_Jarvis"
 
 [build-dependencies]
 tauri-build = { version = "=2.7.6", features = [] }

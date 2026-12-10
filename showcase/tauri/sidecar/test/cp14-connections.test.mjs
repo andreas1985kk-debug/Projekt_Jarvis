@@ -22,7 +22,7 @@ const win = { id: 7, app: 'TextEdit', title: 'notes.txt', bounds: [0, 0, 800, 60
 let o = { ok: true, window: win };
 if (a[0] === 'act') o = { ok: true, done: JSON.parse(a[1]).steps.map((s) => s.do), window: win };
 if (a[0] === 'ui') o = { ok: true, window: win, controls: [], texts: [], note: 'Nothing to list.' };
-if (a[0] === 'windows') o = { ok: true, windows: [{ id: 8, exe: 'Antigravity', app: 'Antigravity', title: 'Projekt' }] };
+if (a[0] === 'locate' && a[1] === 'app:Antigravity') o = { ok: true, window: { id: 8, exe: 'Antigravity', app: 'Antigravity', title: 'Projekt' } };
 console.log(JSON.stringify(o));
 `);
 process.env.JARVIS_HANDS = handsFake;
@@ -128,8 +128,8 @@ if (process.platform !== 'win32') {
   assert.equal(await open.execute({ target: 'example.com/news' }, { toolCallId: 'o1' }), 'Opened https://example.com/news.', 'CP-14 openUrl');
   assert.equal(fs.readFileSync(openLog, 'utf8').trim(), 'https://example.com/news', 'CP-14 the opener got the link');
   // Key failure path: a link that would run something is refused and never reaches the opener.
-  await assert.rejects(open.execute({ target: 'file:///etc/passwd' }, { toolCallId: 'o2' }), /only open web and mail links/);
-  await assert.rejects(open.execute({ target: 'javascript:alert(1)' }, { toolCallId: 'o3' }), /only open web and mail links/);
+  await assert.rejects(open.execute({ target: 'file:///etc/passwd' }, { toolCallId: 'o2' }), /only open web, mail, settings and safe app links/);
+  await assert.rejects(open.execute({ target: 'javascript:alert(1)' }, { toolCallId: 'o3' }), /only open web, mail, settings and safe app links/);
   assert.equal(fs.readFileSync(openLog, 'utf8').trim().split('\n').length, 1, 'CP-14 refused links never opened');
   console.log('CP-14 browser open ok');
 } else console.log('CP-14 browser open: skipped on Windows (opens through the shell, not PATH)');
@@ -207,17 +207,21 @@ if (['darwin', 'win32'].includes(process.platform)) {
   assert.ok(!fs.readFileSync(handsLog, 'utf8').includes('"act"'), 'CP-14 helper never acted');
 
   // Antigravity handoff: always asks first (even with skipAllow: true), respects actions off, and sends via hands helper on yes.
-  const agAsked = []; let agReply = 'ja';
+  const agAsked = []; let agReply = 'nein';
   const { tools: agTools } = createTools({ ...base, allowActions: () => allow, skipAllow: () => true, ask: async (q) => { agAsked.push(q); return agReply; } });
   const handoffAg = agTools.find((t) => t.name === 'handoff_antigravity');
+  // Actions off: the inline "Einmal / Dauerhaft / Abbrechen" prompt comes first; refusing it never reaches the handoff.
   await assert.rejects(handoffAg.execute({ prompt: 'Teste Projekt' }, { toolCallId: 'ag1' }), /Allow File Edits & Commands/);
-  allow = true; agReply = null;
+  assert.equal(agAsked.length, 1, 'CP-14 actions off asks once: the inline approval, not the handoff');
+  assert.ok(!fs.readFileSync(handsLog, 'utf8').includes('"act"'), 'CP-14 helper never acted');
+  allow = true; agReply = null; agAsked.length = 0;
   await assert.rejects(handoffAg.execute({ prompt: 'Teste Projekt' }, { toolCallId: 'ag2' }), /said no/);
   assert.equal(agAsked.length, 1, 'handoff_antigravity always asks even when skipAllow is on');
   agReply = 'ja'; fs.writeFileSync(handsLog, '');
   const agOut = await handoffAg.execute({ prompt: 'Teste Projekt', new_conversation: true, submit: true }, { toolCallId: 'ag3' });
   assert.match(agOut, /In Antigravity/);
   assert.ok(fs.readFileSync(handsLog, 'utf8').includes('"act"'), 'confirmed Antigravity handoff ran act steps');
+  assert.ok(fs.readFileSync(handsLog, 'utf8').includes('["locate","app:Antigravity"]'), 'found by locate, which also brings a minimised window back');
   console.log('CP-14 computer control ok');
 } else console.log('CP-14 computer control: skipped (macOS and Windows only)');
 console.log('cp14 connections ok');

@@ -50,7 +50,7 @@ assert.equal((await S.loadLatestSession()).id, s.id, 'a conversation quiet for d
 // Regression: a reply still running when the app restarted (an update) wasn't saved.
 {
   const side = fs.readFileSync(new URL('../sidekick.mjs', import.meta.url), 'utf8'), close = side.slice(side.indexOf(".on('close', () => {"));
-  assert.ok(/if \(busy\) syncSession\(\);[\s\S]*flushWrites\(\)/.test(close.slice(0, 400)), 'closing saves a running reply before flushing');
+  assert.ok(/if \(busy\) syncSession\(\);[\s\S]*flushWrites\(\)/.test(close.slice(0, 1200)), 'closing saves a running reply before flushing');
 }
 
 // corrupt newest session → skipped, kept aside, older one still loads
@@ -74,6 +74,7 @@ assert.equal(fit[0].role, 'system');
 assert.equal(fit[1].role, 'user', 'cut lands on a user message');
 assert.ok(fit.length < many.length, 'trimmed');
 assert.ok(fit[1].content.startsWith('[Older parts'), 'trim is noted');
+assert.match(fit[1].content, /^\[Older parts[^\n]*\n\[Vorherige gekürzte Schritte:.*"q\d+ .* -> \[take_screenshot\]/, 'trimmed turns leave newest compact topic + tool breadcrumbs');
 const ids = new Set(fit.filter((m) => m.role === 'assistant' && Array.isArray(m.content)).flatMap((m) => m.content.map((p) => p.id)));
 for (const m of fit.filter((m) => m.role === 'tool')) for (const r of m.content) assert.ok(ids.has(r.toolCallId), 'every tool result has its call');
 

@@ -186,6 +186,27 @@ try {
     assert.equal(c.secondBrain.context, path.join(customDir, '_context'));
     await s.stop();
   }
+  // Moving to another folder on the panel page: with copy the old files come along (the old folder stays), without it nothing is copied.
+  {
+    const home = tmp(); homes.push(home);
+    const old = path.join(home, 'Desktop', NAME), neu = path.join(home, 'Documents', 'Brain2'), third = path.join(home, 'Documents', 'Brain3');
+    const s = start(home);
+    await s.hello();
+    assert.equal((await s.brain({ choice: 'desktop' })).ok, true);
+    fs.writeFileSync(path.join(old, '_raw', 'beleg.md'), 'Beleg');
+    fs.mkdirSync(neu, { recursive: true }); fs.mkdirSync(third, { recursive: true });
+    s.send({ type: 'secondbrain', op: 'save', form: { root: neu }, copy: true, localOnly: ['raw', 'nonsense'] });
+    const c = await saved(s, (x) => x.secondBrain?.root === neu, 'the new root is saved');
+    assert.equal(fs.readFileSync(path.join(neu, '_raw', 'beleg.md'), 'utf8'), 'Beleg', 'the old data came along');
+    assert.equal(c.secondBrain.raw, '', 'and the sub-locations are found in the new root from now on');
+    assert.deepEqual(c.brainLocalOnly, ['raw'], 'the local-only switches are saved, kept to the places there are');
+    assert.equal(fs.readFileSync(path.join(old, '_raw', 'beleg.md'), 'utf8'), 'Beleg', 'the old folder is left as it is');
+    s.send({ type: 'secondbrain', op: 'save', form: { root: third }, localOnly: [] });
+    const c3 = await saved(s, (x) => x.secondBrain?.root === third, 'the third root is saved');
+    assert.deepEqual(c3.brainLocalOnly, [], 'and switched off again');
+    assert.ok(!fs.existsSync(path.join(third, '_raw')), 'without copy nothing comes along');
+    await s.stop();
+  }
 } finally {
   for (const h of homes) fs.rmSync(h, { recursive: true, force: true });
 }

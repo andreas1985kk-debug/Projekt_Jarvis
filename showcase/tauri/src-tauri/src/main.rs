@@ -40,8 +40,13 @@ static ONBOARDING: AtomicBool = AtomicBool::new(false);
 const ONBOARDING_LABEL: &str = "onboarding";
 const PANEL_LABEL: &str = "panel";
 const COMMAND_CENTER_LABEL: &str = "command_center";
+/// The radial graph world in its own window: the Command Center page with `?view=graph`, fed the same messages.
+const GRAPH_WORLD_LABEL: &str = "graph_world";
+const HARDWARE_STUDIO_LABEL: &str = "hardware_studio";
 /// When the panel last hid because it lost focus: a click on the icon that caused it mustn't reopen it.
 static PANEL_BLURRED: Mutex<Option<Instant>> = Mutex::new(None);
+/// When the panel was last asked to show: ignore immediate OS focus bounce (e.g. Explorer double-click).
+static PANEL_SHOWN_AT: Mutex<Option<Instant>> = Mutex::new(None);
 /// Counts opens, so a close that's still playing its animation can tell it was opened again and stay up.
 static PANEL_GEN: AtomicUsize = AtomicUsize::new(0);
 /// The close animation is playing (the window is still on screen, but on its way out).
@@ -92,8 +97,21 @@ pub(crate) static OVERLAY_HOT: AtomicBool = AtomicBool::new(false);
 /// True while the floating Jarvis / Live overlay is active so `pump_cursor` follows monitor switches immediately.
 static SIDEKICK_UP: AtomicBool = AtomicBool::new(false);
 static LIVE_UP: AtomicBool = AtomicBool::new(false);
+/// True when the active overlay is in `unibody` mode so Windows `Ctrl+Right-Click` opens Jarvis's menu cleanly without triggering the OS context menu.
+#[cfg(target_os = "windows")]
+static UNIBODY_ACTIVE: AtomicBool = AtomicBool::new(false);
+#[cfg(target_os = "windows")]
+static SWALLOW_RBUTTON_UP: AtomicBool = AtomicBool::new(false);
+#[cfg(target_os = "windows")]
+static CTRL_RCLICK_PENDING: AtomicBool = AtomicBool::new(false);
+#[cfg(target_os = "windows")]
+static MOUSE_HOOK_ON: AtomicBool = AtomicBool::new(false);
 /// Bounds of the screen currently holding `SIDEKICK_OVERLAY`, in `cursor_global` units, to skip no-op moves.
 static SIDEKICK_BOUNDS: Mutex<(i32, i32, i32, i32)> = Mutex::new((0, 0, 0, 0));
+/// Physical monitor rect `(x, y, w, h, scale)` of `SIDEKICK_OVERLAY` for mixed-DPI / triple-screen transitions.
+static SIDEKICK_MON_PHYS: Mutex<Option<(i32, i32, i32, i32, f64)>> = Mutex::new(None);
+/// Generation bumped after every `move_sidekick_to` so `pump_cursor` refreshes cursor coordinates immediately even while stationary.
+static MON_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
 fn is_overlay(label: &str) -> bool {
     label.starts_with("overlay-")
@@ -110,6 +128,10 @@ fn to_overlays(app: &AppHandle, msg: &Value) {
         if let Some(st) = msg.get("state").and_then(Value::as_str) {
             LIVE_UP.store(st != "closed", Ordering::Relaxed);
         }
+    }
+    #[cfg(target_os = "windows")]
+    if msg.get("kind").and_then(Value::as_str) == Some("ui_style") {
+        UNIBODY_ACTIVE.store(msg.get("style").and_then(Value::as_str) == Some("unibody"), Ordering::Relaxed);
     }
     if let Some([x, y, w, h]) = point_target(msg) {
         // A drawing: go to the screen the marked thing is on, even if the cursor is elsewhere.
@@ -142,24 +164,62 @@ fn to_onboarding(app: &AppHandle, msg: &Value) {
 
 /// Forward live board/A2A-bus payloads into the dedicated Command Center window (never touches the Orb overlay).
 fn to_command_center(app: &AppHandle, msg: &Value) {
-    if let Some(w) = app.get_webview_window(COMMAND_CENTER_LABEL) {
-        let _ = w.eval(format!("window.__commandCenter&&window.__commandCenter({msg})"));
+    for label in [COMMAND_CENTER_LABEL, GRAPH_WORLD_LABEL] {
+        if let Some(w) = app.get_webview_window(label) {
+            let _ = w.eval(format!("window.__commandCenter&&window.__commandCenter({msg})"));
+        }
     }
 }
 
 /// Open or focus the dedicated multi-agent Command Center window (`showcase/jarvis/command-center.html`).
 fn open_command_center(app: &AppHandle) {
+    open_board_window(app, COMMAND_CENTER_LABEL, "jarvis/command-center.html", "Projekt Jarvis KI-Hub v0.8 Gemini — Command Center", (1520.0, 880.0));
+}
+
+fn open_graph_world(app: &AppHandle) {
+    open_board_window(app, GRAPH_WORLD_LABEL, "jarvis/command-center.html?view=graph", "Projekt Jarvis KI-Hub v0.8 Gemini — Radiale Graph-Welt", (1100.0, 760.0));
+}
+
+fn open_hardware_studio(app: &AppHandle, state: Option<&Value>) {
+    open_board_window(app, HARDWARE_STUDIO_LABEL, "jarvis/hardware-studio.html", "Projekt Jarvis — 3D-Hardware-Studio (Unibody MK-IV)", (1140.0, 760.0));
+    if let (Some(w), Some(st)) = (app.get_webview_window(HARDWARE_STUDIO_LABEL), state) {
+        let _ = w.eval(format!("window.__hardwareStudioState&&window.__hardwareStudioState({st})"));
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn toggle_windows_desktop() {
+    #[link(name = "user32")]
+    extern "system" {
+        fn keybd_event(vk: u8, scan: u8, flags: u32, extra: usize);
+    }
+    const KEYUP: u32 = 0x0002;
+    unsafe {
+        // Release held modifier keys (e.g. Ctrl/Alt/Shift) before Win+D so Ctrl+Win+D doesn't spawn a new virtual desktop.
+        for vk in [0x11u8, 0xA2, 0xA3, 0x12, 0xA4, 0xA5, 0x10, 0xA0, 0xA1] {
+            if vk_down(vk as i32) {
+                keybd_event(vk, 0, KEYUP, 0);
+            }
+        }
+        keybd_event(0x5B, 0, 0, 0);      // VK_LWIN down
+        keybd_event(0x44, 0, 0, 0);      // 'D' down
+        keybd_event(0x44, 0, KEYUP, 0);  // 'D' up
+        keybd_event(0x5B, 0, KEYUP, 0);  // VK_LWIN up
+    }
+}
+
+fn open_board_window(app: &AppHandle, label: &str, url: &str, title: &str, size: (f64, f64)) {
     set_dock(app, true);
-    if let Some(w) = app.get_webview_window(COMMAND_CENTER_LABEL) {
+    if let Some(w) = app.get_webview_window(label) {
         let _ = w.show();
         let _ = w.set_focus();
-        activate_window(app, COMMAND_CENTER_LABEL);
+        activate_window(app, label);
         return;
     }
-    let b = WebviewWindowBuilder::new(app, COMMAND_CENTER_LABEL, WebviewUrl::App("jarvis/command-center.html".into()))
-        .title("Projekt Jarvis KI-Hub v0.8 Gemini — Command Center")
-        .inner_size(1520.0, 880.0)
-        .min_inner_size(960.0, 600.0)
+    let b = WebviewWindowBuilder::new(app, label, WebviewUrl::App(url.into()))
+        .title(title)
+        .inner_size(size.0, size.1)
+        .min_inner_size(760.0, 520.0)
         .resizable(true)
         .center()
         .focused(true)
@@ -172,18 +232,13 @@ fn open_command_center(app: &AppHandle) {
                     set_dock(&app2, false);
                 }
             });
-            activate_window(app, COMMAND_CENTER_LABEL);
+            activate_window(app, label);
         }
         Err(e) => {
             set_dock(app, false);
-            eprintln!("command center failed to open: {e}");
+            eprintln!("{label} failed to open: {e}");
         }
     }
-}
-
-#[tauri::command]
-fn open_command_center_cmd(app: AppHandle) {
-    open_command_center(&app);
 }
 
 #[tauri::command]
@@ -197,6 +252,22 @@ fn set_wallpaper_buttons(buttons: Value) {
     wallpaper::update_buttons(buttons);
     #[cfg(not(target_os = "windows"))]
     let _ = buttons;
+}
+
+#[tauri::command]
+fn set_wallpaper_collapsed(app: AppHandle, collapsed: bool) {
+    #[cfg(target_os = "windows")]
+    wallpaper::set_hud_collapsed(&app, collapsed);
+    #[cfg(not(target_os = "windows"))]
+    let _ = (app, collapsed);
+}
+
+#[tauri::command]
+fn wallpaper_ready(app: AppHandle) {
+    #[cfg(target_os = "windows")]
+    wallpaper::sync_ready(&app);
+    #[cfg(not(target_os = "windows"))]
+    let _ = app;
 }
 
 fn viz_label_title(view: &str) -> (&'static str, &'static str, &'static str) {
@@ -252,11 +323,6 @@ fn to_viz_window(app: &AppHandle, msg: &Value) {
             let _ = w.eval(format!("window.__viz3d&&__viz3d({msg})"));
         }
     }
-}
-
-#[tauri::command]
-fn open_viz_cmd(app: AppHandle, view: String) {
-    open_viz_window(&app, &view);
 }
 
 // ---------- commands called by the page ----------
@@ -795,6 +861,7 @@ fn intro_at_tray(app: &AppHandle, tray: Option<tauri::Rect>, text: &str) {
 // ---------- menu bar icon ----------
 
 /// The "Wave" icon: the Sidekick waving a floating mitt, as a 12×12 LED grid.
+#[cfg(target_os = "macos")]
 const TRAY_ART: [&str; 12] = [
     "............",
     "..........#.",
@@ -812,6 +879,7 @@ const TRAY_ART: [&str; 12] = [
 
 /// Renders the grid as LED dots (2 px on a 3 px pitch, 36 px = 18 pt at 2x). Black on transparent, used
 /// as a template image so macOS tints it for light, dark and highlighted menu bars.
+#[cfg(target_os = "macos")]
 fn tray_image() -> tauri::image::Image<'static> {
     const PITCH: usize = 3;
     const DOT: usize = 2;
@@ -835,9 +903,9 @@ fn tray_image() -> tauri::image::Image<'static> {
 
 // ---------- panel ----------
 
-// Wide enough for the sidebar beside a page as roomy as the old one-column panel.
-const PANEL_W: f64 = 560.0;
-const PANEL_H: f64 = 560.0;
+// Wide enough for the sidebar beside an airy, un-squished settings workbench.
+const PANEL_W: f64 = 860.0;
+const PANEL_H: f64 = 700.0;
 
 /// Plays the panel's close animation, then hides it (unless it was opened again meanwhile). why: what closed it,
 /// for the log (blur, icon, esc, panel).
@@ -871,10 +939,20 @@ fn show_panel(app: &AppHandle, rect: Option<tauri::Rect>, toggle: bool) {
         if w.is_visible().unwrap_or(false) {
             // On its way out: a toggle lets it go, an open brings it back.
             let closing = PANEL_CLOSING.load(Ordering::SeqCst);
-            if toggle || !closing {
-                if toggle && !closing {
+            if toggle {
+                if !closing {
                     hide_panel(app, "icon");
                 }
+                return;
+            }
+            if !closing {
+                let rect = rect.or_else(|| app.tray_by_id("jarvis").and_then(|t| t.rect().ok().flatten()));
+                *PANEL_SHOWN_AT.lock().unwrap() = Some(Instant::now());
+                PANEL_FROM_BOTTOM.store(place_panel(app, w, rect), Ordering::SeqCst);
+                let _ = w.show();
+                let _ = w.set_focus();
+                activate_window(app, PANEL_LABEL);
+                to_sidecar(app, &json!({ "type": "panel_open" }));
                 return;
             }
             PANEL_GEN.fetch_add(1, Ordering::SeqCst);
@@ -892,7 +970,7 @@ fn show_panel(app: &AppHandle, rect: Option<tauri::Rect>, toggle: bool) {
         Some(w) => w,
         None => {
             let b = WebviewWindowBuilder::new(app, PANEL_LABEL, WebviewUrl::App("panel/index.html".into()))
-                .title("Projekt Jarvis KI-Hub v0.8 Gemini")
+                .title("Projekt Marvin and Jarvis v0.8 Gemini")
                 .inner_size(PANEL_W, PANEL_H)
                 .resizable(false)
                 .maximizable(false)
@@ -907,6 +985,7 @@ fn show_panel(app: &AppHandle, rect: Option<tauri::Rect>, toggle: bool) {
                 // No native shadow: macOS works it out from the drawn pixels and would trail the animation.
                 .transparent(true)
                 .shadow(false)
+                .disable_drag_drop_handler()
                 .visible(false);
             match b.build() {
                 Ok(w) => {
@@ -915,6 +994,9 @@ fn show_panel(app: &AppHandle, rect: Option<tauri::Rect>, toggle: bool) {
                     let app2 = app.clone();
                     w.on_window_event(move |e| {
                         if let tauri::WindowEvent::Focused(false) = e {
+                            if PANEL_SHOWN_AT.lock().unwrap().is_some_and(|t| t.elapsed() < Duration::from_millis(450)) {
+                                return;
+                            }
                             *PANEL_BLURRED.lock().unwrap() = Some(Instant::now());
                             hide_panel(&app2, "blur");
                         }
@@ -923,12 +1005,14 @@ fn show_panel(app: &AppHandle, rect: Option<tauri::Rect>, toggle: bool) {
                 }
                 Err(e) => {
                     eprintln!("panel failed to open: {e}");
+                    to_sidecar(app, &json!({ "type": "panel_error", "error": e.to_string() }));
                     return;
                 }
             }
         }
     };
     let rect = rect.or_else(|| app.tray_by_id("jarvis").and_then(|t| t.rect().ok().flatten()));
+    *PANEL_SHOWN_AT.lock().unwrap() = Some(Instant::now());
     PANEL_FROM_BOTTOM.store(place_panel(app, &w, rect), Ordering::SeqCst);
     PANEL_GEN.fetch_add(1, Ordering::SeqCst);
     PANEL_CLOSING.store(false, Ordering::SeqCst);
@@ -964,9 +1048,9 @@ fn place_panel(app: &AppHandle, w: &WebviewWindow, rect: Option<tauri::Rect>) ->
     let pw = PANEL_W * s;
     set_panel_size(w, pw, h, s);
     let (cx, y, above) = match icon {
-        Some((x, y, iw, ih)) if y + ih / 2.0 < ay + ah / 2.0 => (x + iw / 2.0, (y + ih).max(ay) + gap, false),
-        Some((x, y, iw, _)) => (x + iw / 2.0, y.min(ay + ah) - h - gap, true),
-        None => (ax + aw - pw / 2.0 - margin, ay + gap, false),
+        Some((x, y, iw, ih)) if iw > 0.0 && ih > 0.0 && y + ih / 2.0 < ay + ah / 2.0 => (x + iw / 2.0, (y + ih).max(ay) + gap, false),
+        Some((x, y, iw, ih)) if iw > 0.0 && ih > 0.0 => (x + iw / 2.0, y.min(ay + ah) - h - gap, true),
+        _ => (ax + aw - pw / 2.0 - margin, if cfg!(windows) { (ay + ah - h - margin).max(ay + margin) } else { ay + gap }, cfg!(windows)),
     };
     let x = (cx - pw / 2.0).clamp(ax + margin, (ax + aw - pw - margin).max(ax + margin));
     let y = y.clamp(ay + margin.min(gap), (ay + ah - h - margin).max(ay));
@@ -1049,6 +1133,7 @@ fn open_onboarding(app: &AppHandle, mode: Option<&str>) {
         return;
     }
     let url = if chat { "onboarding/index.html?mode=chat" } else { "onboarding/index.html" };
+    #[cfg_attr(not(target_os = "macos"), allow(unused_mut))] // macOS adds its title bar style below
     let mut b = WebviewWindowBuilder::new(app, ONBOARDING_LABEL, WebviewUrl::App(url.into()))
         .title(if chat { "Kennenlernen — Projekt Jarvis KI-Hub v0.8 Gemini" } else { "Willkommen — Projekt Jarvis KI-Hub v0.8 Gemini" })
         .inner_size(780.0, 540.0)
@@ -1189,6 +1274,7 @@ fn cache_sidekick_bounds(mon: &tauri::Monitor) {
     #[cfg(not(target_os = "macos"))]
     let rect = (mon.position().x, mon.position().y, mon.size().width as i32, mon.size().height as i32);
     *SIDEKICK_BOUNDS.lock().unwrap() = rect;
+    *SIDEKICK_MON_PHYS.lock().unwrap() = Some((mon.position().x, mon.position().y, mon.size().width as i32, mon.size().height as i32, mon.scale_factor()));
 }
 
 /// Move the sidekick's overlay to the screen containing (x, y) (cursor_global's units), if it isn't there.
@@ -1196,28 +1282,76 @@ fn move_sidekick_to(app: &AppHandle, x: f64, y: f64) {
     let Some(label) = SIDEKICK_OVERLAY.lock().unwrap().clone() else { return };
     let Some(w) = app.get_webview_window(&label) else { return };
     let Ok(Some(mon)) = app.monitor_from_point(x, y) else { return };
+    let prev_phys = *SIDEKICK_MON_PHYS.lock().unwrap();
     cache_sidekick_bounds(&mon);
     if let Ok(Some(now)) = w.current_monitor() {
-        if now.position() == mon.position() && now.size() == mon.size() {
+        if now.position() == mon.position() && now.size() == mon.size() && (now.scale_factor() - mon.scale_factor()).abs() < 0.01 {
             return;
         }
     }
+    let sb = mon.scale_factor().max(0.5);
+    #[cfg(target_os = "macos")]
+    let (cx_css, cy_css, vw, vh) = {
+        let p = mon.position().to_logical::<f64>(sb);
+        let z = mon.size().to_logical::<f64>(sb);
+        (x - p.x, y - p.y, z.width, z.height)
+    };
+    #[cfg(not(target_os = "macos"))]
+    let (cx_css, cy_css, vw, vh) = {
+        let p = mon.position();
+        let z = mon.size();
+        ((x - p.x as f64) / sb, (y - p.y as f64) / sb, z.width as f64 / sb, z.height as f64 / sb)
+    };
+    let (dir_x, dir_y) = if let Some((px, py, pw, ph, _)) = prev_phys {
+        let mx_new = mon.position().x as f64 + mon.size().width as f64 / 2.0;
+        let my_new = mon.position().y as f64 + mon.size().height as f64 / 2.0;
+        let mx_old = px as f64 + pw as f64 / 2.0;
+        let my_old = py as f64 + ph as f64 / 2.0;
+        let (dx_c, dy_c) = (mx_new - mx_old, my_new - my_old);
+        if dx_c.abs() >= dy_c.abs() && dx_c.abs() > 20.0 {
+            (if dx_c > 0.0 { 1 } else { -1 }, 0)
+        } else if dy_c.abs() > 20.0 {
+            (0, if dy_c > 0.0 { 1 } else { -1 })
+        } else {
+            (0, 0)
+        }
+    } else {
+        (0, 0)
+    };
     // Logical on macOS (one points space across screens); physical on Windows, where a logical size
-    // would be converted with the old screen's scale.
+    // would be converted with the old screen's scale. Re-sync on Windows after WM_DPICHANGED.
+    if !cfg!(target_os = "linux") {
+        OVERLAY_HOT.store(false, Ordering::Relaxed);
+        let _ = w.set_ignore_cursor_events(true);
+    }
+    if TYPING.swap(false, Ordering::Relaxed) {
+        let _ = w.set_focusable(false);
+    }
+    let _ = w.eval("window.__jarvisPreMove&&__jarvisPreMove()");
     #[cfg(target_os = "macos")]
     {
-        let s = mon.scale_factor();
-        let _ = w.set_position(mon.position().to_logical::<f64>(s));
-        let _ = w.set_size(mon.size().to_logical::<f64>(s));
+        let _ = w.set_position(mon.position().to_logical::<f64>(sb));
+        let _ = w.set_size(mon.size().to_logical::<f64>(sb));
     }
     #[cfg(not(target_os = "macos"))]
     {
+        let target_sz = tauri::PhysicalSize::new(mon.size().width, mon.size().height.saturating_sub(1));
         let _ = w.set_position(*mon.position());
-        // A pixel short, as when it was made (build_overlays).
-        let _ = w.set_size(tauri::PhysicalSize::new(mon.size().width, mon.size().height.saturating_sub(1)));
+        let _ = w.set_size(target_sz);
+        let _ = w.set_position(*mon.position());
+        let _ = w.set_size(target_sz);
     }
     let _ = w.eval(safe_js(&mon));
-    let _ = w.eval("window.__jarvisMoved&&__jarvisMoved()");
+    let moved_meta = json!({
+        "cx": cx_css.clamp(0.0, vw),
+        "cy": cy_css.clamp(0.0, vh),
+        "dirX": dir_x,
+        "dirY": dir_y,
+        "vw": vw,
+        "vh": vh,
+    });
+    let _ = w.eval(format!("window.__jarvisMoved&&__jarvisMoved({moved_meta})"));
+    MON_GEN.fetch_add(1, Ordering::Release);
 }
 
 fn build_overlays(app: &AppHandle) -> tauri::Result<()> {
@@ -1274,9 +1408,23 @@ fn build_overlays(app: &AppHandle) -> tauri::Result<()> {
             .focusable(false)
             .position(pos.x, pos.y)
             .inner_size(size.width, size.height)
+            .disable_drag_drop_handler()
             .initialization_script(init)
             .build()?;
+        #[cfg(windows)]
+        {
+            let p = *mon.position();
+            let z = mon.size();
+            let ps = tauri::PhysicalPosition::new(p.x, p.y);
+            let sz = tauri::PhysicalSize::new(z.width, z.height.saturating_sub(1).max(1));
+            let _ = w.set_position(ps);
+            let _ = w.set_size(sz);
+            let _ = w.set_position(ps);
+            let _ = w.set_size(sz);
+        }
         w.set_ignore_cursor_events(true)?;
+        MON_GEN.fetch_add(1, Ordering::Relaxed);
+        TYPING.store(false, Ordering::Relaxed);
         #[cfg(target_os = "linux")]
         if unmanaged {
             linux::set_unmanaged(&w, true, false);
@@ -1505,8 +1653,9 @@ fn safe_js(mon: &tauri::Monitor) -> String {
     // origin: this screen's top-left in global points, so the page can place things given in screen
     // coordinates (like the window being captured).
     let (ox, oy) = (p.x as f64 / s, p.y as f64 / s);
-    let notch = notch_js(ox, z.width as f64 / s, z.height as f64 / s);
-    format!("window.__jarvisSafe&&__jarvisSafe({{top:{top:.0},left:{left:.0},bottom:{bottom:.0},right:{right:.0},ox:{ox:.0},oy:{oy:.0},notch:{notch}}})")
+    let (vw, vh) = (z.width as f64 / s, z.height as f64 / s);
+    let notch = notch_js(ox, vw, vh);
+    format!("window.__jarvisSafe&&__jarvisSafe({{top:{top:.0},left:{left:.0},bottom:{bottom:.0},right:{right:.0},ox:{ox:.0},oy:{oy:.0},vw:{vw:.0},vh:{vh:.0},notch:{notch}}})")
 }
 
 /// A screen as the overlays were laid out for it: where it is and its size (physical pixels), and its scale.
@@ -1578,7 +1727,92 @@ fn watch_screens(app: AppHandle) {
 // cursor in its own CSS pixels. Every ~2 s, refresh the safe area (the Dock can move, auto-hide or resize).
 // Each sample carries the time it was read (ms since launch), so the overlay can replay the cursor's path at an
 // even pace instead of whenever samples happen to arrive (which made the Sidekick stutter when following it).
+#[cfg(target_os = "windows")]
+#[repr(C)]
+struct HookPoint {
+    x: i32,
+    y: i32,
+}
+
+#[cfg(target_os = "windows")]
+#[repr(C)]
+struct MsllHookStruct {
+    pt: HookPoint,
+    mouse_data: u32,
+    flags: u32,
+    time: u32,
+    extra_info: usize,
+}
+
+#[cfg(target_os = "windows")]
+#[repr(C)]
+struct HookMsg {
+    hwnd: isize,
+    message: u32,
+    wparam: usize,
+    lparam: isize,
+    time: u32,
+    pt: HookPoint,
+}
+
+#[cfg(target_os = "windows")]
+unsafe extern "system" fn ctrl_rclick_hook(code: i32, wparam: usize, lparam: isize) -> isize {
+    #[link(name = "user32")]
+    extern "system" {
+        fn CallNextHookEx(hhk: isize, n_code: i32, w_param: usize, l_param: isize) -> isize;
+    }
+    const WM_RBUTTONDOWN: usize = 0x0204;
+    const WM_RBUTTONUP: usize = 0x0205;
+    const WM_RBUTTONDBLCLK: usize = 0x0206;
+    if code >= 0 && UNIBODY_ACTIVE.load(Ordering::Relaxed) && lparam != 0 {
+        let info = &*(lparam as *const MsllHookStruct);
+        let physical = (info.flags & 1) == 0;
+        if (wparam == WM_RBUTTONDOWN || wparam == WM_RBUTTONDBLCLK) && physical && vk_down(0x11) && !vk_down(0x12) {
+            SWALLOW_RBUTTON_UP.store(true, Ordering::Relaxed);
+            if wparam == WM_RBUTTONDOWN {
+                CTRL_RCLICK_PENDING.store(true, Ordering::Release);
+            }
+            return 1;
+        }
+        if wparam == WM_RBUTTONUP && SWALLOW_RBUTTON_UP.swap(false, Ordering::Relaxed) {
+            return 1;
+        }
+    }
+    CallNextHookEx(0, code, wparam, lparam)
+}
+
+#[cfg(target_os = "windows")]
+fn start_ctrl_rclick_hook() {
+    thread::spawn(|| {
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn GetModuleHandleW(name: *const u16) -> isize;
+        }
+        #[link(name = "user32")]
+        extern "system" {
+            fn SetWindowsHookExW(id_hook: i32, lpfn: unsafe extern "system" fn(i32, usize, isize) -> isize, hmod: isize, thread_id: u32) -> isize;
+            fn GetMessageW(msg: *mut HookMsg, hwnd: isize, min: u32, max: u32) -> i32;
+            fn TranslateMessage(msg: *const HookMsg) -> i32;
+            fn DispatchMessageW(msg: *const HookMsg) -> isize;
+        }
+        unsafe {
+            let hmod = GetModuleHandleW(std::ptr::null());
+            if SetWindowsHookExW(14, ctrl_rclick_hook, hmod, 0) == 0 {
+                return;
+            }
+            MOUSE_HOOK_ON.store(true, Ordering::Relaxed);
+            let mut msg = std::mem::zeroed::<HookMsg>();
+            while GetMessageW(&mut msg, 0, 0, 0) > 0 {
+                TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+        }
+    });
+}
+
 fn pump_cursor(app: AppHandle) {
+    #[cfg(target_os = "windows")]
+    start_ctrl_rclick_hook();
     let mut n: u32 = 0;
     let mut primary_scale = 1.0;
     let start = std::time::Instant::now();
@@ -1586,7 +1820,10 @@ fn pump_cursor(app: AppHandle) {
     let mut sent: std::collections::HashMap<String, (f64, f64)> = std::collections::HashMap::new();
     let mut last_raw = (f64::NAN, f64::NAN);
     let mut last_mon_switch = start - Duration::from_secs(1);
+    let mut seen_mon_gen = MON_GEN.load(Ordering::Acquire);
+    let mut was_mods = (false, false, false);
     let mut was_down = false;
+    let mut was_ctrl_rclick = false;
     let mut tap = tap::Tap::new();
     thread::spawn(move || loop {
         // A steady 8 ms beat (sleep alone drifts and bunches samples up).
@@ -1631,6 +1868,30 @@ fn pump_cursor(app: AppHandle) {
         } else {
             was_down = false;
         }
+        #[cfg(target_os = "windows")]
+        {
+            let fired = CTRL_RCLICK_PENDING.swap(false, Ordering::AcqRel);
+            let ctrl_rclick = vk_down(0x11) && vk_down(0x02) && !vk_down(0x12);
+            if fired || (!MOUSE_HOOK_ON.load(Ordering::Relaxed) && ctrl_rclick && !was_ctrl_rclick) {
+                if let Ok(raw) = app.cursor_position() {
+                    let cur = cursor_from_raw(raw.x, raw.y, primary_scale);
+                    for (label, w) in app.webview_windows() {
+                        if !is_overlay(&label) {
+                            continue;
+                        }
+                        let (Ok(pos), Ok(sz), Ok(scale)) = (w.inner_position(), w.inner_size(), w.scale_factor()) else { continue };
+                        let (px, py, pw, ph) = (pos.x as f64, pos.y as f64, sz.width as f64, sz.height as f64);
+                        if cur.0 < px || cur.0 >= px + pw || cur.1 < py || cur.1 >= py + ph {
+                            continue;
+                        }
+                        let (x, y) = ((cur.0 - px) / scale, (cur.1 - py) / scale);
+                        let _ = w.eval(format!("window.__jarvisCtrlRightClick&&__jarvisCtrlRightClick({x:.1},{y:.1})"));
+                        break;
+                    }
+                }
+            }
+            was_ctrl_rclick = ctrl_rclick;
+        }
         // The voice helper draws the following sidekick itself: the page only needs the cursor for its own bookkeeping.
         // Except while typing: the field beside the cursor follows every sample.
         if BUDDY_ON.load(Ordering::Relaxed) && !TYPING.load(Ordering::Relaxed) && n % 4 != 1 {
@@ -1643,21 +1904,52 @@ fn pump_cursor(app: AppHandle) {
         let Ok(raw) = app.cursor_position() else { continue };
         #[cfg(target_os = "windows")]
         wallpaper::on_cursor_tick(&app, raw.x, raw.y);
+        #[cfg(target_os = "windows")]
+        let cur_mods = (vk_down(0x11), vk_down(0x10), left_button_down());
+        #[cfg(not(target_os = "windows"))]
+        let cur_mods = ((mods_down() & 2) != 0, (mods_down() & 1) != 0, left_button_down());
+        if cur_mods != was_mods {
+            was_mods = cur_mods;
+            for (label, w) in app.webview_windows() {
+                if is_overlay(&label) {
+                    let _ = w.eval(format!("window.__jarvisMods&&__jarvisMods({},{},{})", cur_mods.0, cur_mods.1, cur_mods.2));
+                }
+            }
+        }
+        let cur_mon_gen = MON_GEN.load(Ordering::Acquire);
+        if cur_mon_gen != seen_mon_gen {
+            seen_mon_gen = cur_mon_gen;
+            sent.clear();
+            last_raw = (f64::NAN, f64::NAN);
+        }
+        if n % 2 != 0 && n % 240 != 1 && !INK_WAIT.load(Ordering::Relaxed) && !TYPING.load(Ordering::Relaxed) && !last_raw.0.is_nan() {
+            continue;
+        }
         // Cursor still: nothing new to send, so skip the per-window lookups (each is a main-thread round trip).
         if (raw.x, raw.y) == last_raw && n % 240 != 1 {
             continue;
         }
         last_raw = (raw.x, raw.y);
         let cur = cursor_from_raw(raw.x, raw.y, primary_scale);
-        if (SIDEKICK_UP.load(Ordering::Relaxed) || LIVE_UP.load(Ordering::Relaxed)) && last_mon_switch.elapsed() > Duration::from_millis(120) {
+        let mut switched_mon = false;
+        if SIDEKICK_UP.load(Ordering::Relaxed) || LIVE_UP.load(Ordering::Relaxed) {
             let (bx, by, bw, bh) = *SIDEKICK_BOUNDS.lock().unwrap();
             let outside = bw <= 0 || cur.0 < bx as f64 || cur.0 >= (bx + bw) as f64 || cur.1 < by as f64 || cur.1 >= (by + bh) as f64;
             if outside {
-                last_mon_switch = std::time::Instant::now();
-                let app2 = app.clone();
-                let (cx, cy) = cur;
-                let _ = app.run_on_main_thread(move || move_sidekick_to(&app2, cx, cy));
+                if last_mon_switch.elapsed() > Duration::from_millis(120) {
+                    last_mon_switch = std::time::Instant::now();
+                    switched_mon = true;
+                    let app2 = app.clone();
+                    let (cx, cy) = cur;
+                    let _ = app.run_on_main_thread(move || move_sidekick_to(&app2, cx, cy));
+                } else {
+                    // Don't lock `last_raw` while debouncing a monitor crossing (fixes fast triple-screen flick delay).
+                    last_raw = (f64::NAN, f64::NAN);
+                }
             }
+        }
+        if switched_mon {
+            continue;
         }
         for (label, w) in app.webview_windows() {
             if !is_overlay(&label) {
@@ -1745,9 +2037,12 @@ fn helper_binary(name: &str) -> Option<PathBuf> {
 }
 
 fn log_stdio(name: &str) -> Stdio {
-    std::env::var_os("HOME")
-        .or_else(|| std::env::var_os("USERPROFILE"))
-        .and_then(|h| log_path(std::path::Path::new(&h), name))
+    let home = if cfg!(windows) {
+        std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME"))
+    } else {
+        std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))
+    };
+    home.and_then(|h| log_path(std::path::Path::new(&h), name))
         .and_then(|p| {
             rotate_log(&p);
             OpenOptions::new().create(true).append(true).open(p).ok()
@@ -1940,7 +2235,19 @@ fn handle_sidecar(app: &AppHandle, msg: Value) {
             }
         }
         Some("panel_show") => show_panel(app, None, false),
+        Some("brand") => {
+            if let Some(title) = msg.get("title").and_then(|v| v.as_str()) {
+                if let Some(tray) = app.tray_by_id("jarvis") { let _ = tray.set_tooltip(Some(title)); }
+                if let Some(w) = app.get_webview_window(PANEL_LABEL) { let _ = w.set_title(title); }
+            }
+        }
         Some("command_center") => open_command_center(app),
+        Some("graph_world") => open_graph_world(app),
+        Some("hardware_studio") => open_hardware_studio(app, msg.get("state")),
+        Some("desktop_toggle") => {
+            #[cfg(target_os = "windows")]
+            toggle_windows_desktop();
+        }
         Some("open_viz") => open_viz_window(app, msg.get("view").and_then(Value::as_str).unwrap_or("connectors")),
         Some("viz_data") => to_viz_window(app, &msg),
         Some("board") => to_command_center(app, &msg),
@@ -2081,6 +2388,7 @@ fn cli_action(args: &[String]) -> Option<&'static str> {
 /// Jarvis and, on Windows and Linux, opens the panel: Windows 11 hides a new tray icon behind the ^ arrow and many
 /// Linux desktops show none, so opening Jarvis again from the Start menu or the app list is the way in.
 fn second_launch(app: &AppHandle, args: &[String]) {
+    to_sidecar(app, &json!({ "type": "second_launch", "args": args }));
     match cli_action(args) {
         Some("summon") => to_overlays(app, &json!({ "kind": "summon" })),
         Some("panel") => show_panel(app, None, false),
@@ -2088,7 +2396,7 @@ fn second_launch(app: &AppHandle, args: &[String]) {
         Some(action) => to_sidecar(app, &json!({ "type": "cli", "action": action })),
         None if cfg!(target_os = "linux") => show_panel(app, None, false),
         None if cfg!(windows) => {
-            to_overlays(app, &json!({ "kind": "summon" }));
+            to_overlays(app, &json!({ "kind": "summon", "show": true }));
             show_panel(app, None, false);
         }
         None => to_overlays(app, &json!({ "kind": "summon" })),
@@ -2113,7 +2421,7 @@ fn main() {
         .manage(HighlightChord(Mutex::new(vec!["control".into(), "command".into()])))
         .manage(VoiceModel(Mutex::new(None)))
         .manage(PermGuide(Mutex::new(None)))
-        .invoke_handler(tauri::generate_handler![buddy, ink_wait, set_hot, set_hit_rects, sidecar_send, set_typing, perm_status, perm_request, perm_guide, screen_check, open_settings, onboarding_finish, guide_close, panel_hide, open_command_center_cmd, board_action, set_wallpaper_buttons, open_viz_cmd, pick_folder, esc_watch, relaunch, focus_guide, guide_aside, drag_window])
+        .invoke_handler(tauri::generate_handler![buddy, ink_wait, set_hot, set_hit_rects, sidecar_send, set_typing, perm_status, perm_request, perm_guide, screen_check, open_settings, onboarding_finish, guide_close, panel_hide, board_action, set_wallpaper_buttons, set_wallpaper_collapsed, wallpaper_ready, pick_folder, esc_watch, relaunch, focus_guide, guide_aside, drag_window])
         .on_menu_event(|app, e| match e.id.as_ref() {
             "quit" => app.exit(0),
             "restart" => spawn_sidecar(app),
@@ -2132,7 +2440,7 @@ fn main() {
             let menu = Menu::with_items(app, &[&starting, &quit])?;
             // Left click opens the panel; right click shows the short menu.
             let mut tray = TrayIconBuilder::with_id("jarvis")
-                .tooltip("Projekt Jarvis KI-Hub v0.8 Gemini")
+                .tooltip("Projekt Marvin and Jarvis v0.8 Gemini")
                 .menu(&menu)
                 .show_menu_on_left_click(false)
                 .on_tray_icon_event(|tray, e| {
@@ -2151,10 +2459,10 @@ fn main() {
             tray.build(app)?;
 
             init_hotkeys(app.handle());
-            if let Err(e) = set_hotkey(0, "Control+Alt+KeyS") {
+            if let Err(e) = set_hotkey(0, if cfg!(windows) { "Control+Shift+KeyS" } else { "Control+Alt+KeyS" }) {
                 eprintln!("could not register the show/hide shortcut: {e}");
             }
-            if let Err(e) = set_hotkey(1, "Control+Alt+KeyA") {
+            if let Err(e) = set_hotkey(1, if cfg!(windows) { "Control+Shift+KeyA" } else { "Control+Alt+KeyA" }) {
                 eprintln!("could not register the area shortcut: {e}");
             }
             #[cfg(target_os = "macos")]
@@ -2167,6 +2475,15 @@ fn main() {
             #[cfg(target_os = "macos")]
             fullscreen::watch(app.handle().clone());
             spawn_sidecar(app.handle());
+            let args: Vec<String> = std::env::args().collect();
+            if cli_action(&args) == Some("panel") {
+                let app2 = app.handle().clone();
+                thread::spawn(move || {
+                    thread::sleep(Duration::from_millis(600));
+                    let app3 = app2.clone();
+                    let _ = app2.run_on_main_thread(move || show_panel(&app3, None, false));
+                });
+            }
             Ok(())
         })
         .build(tauri::generate_context!())

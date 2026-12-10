@@ -17,6 +17,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEFAULT_VOICE, FISH_MODELS, FREE_MODEL, FishVoice, RATE, fishAccount } from './fish.mjs';
 import { StudioVoice, studioStatus } from './voicestudio.mjs';
+import { PIPER_PROFILES, PiperVoice, piperStatus } from './piper.mjs';
 import { cueFeel } from './speech.mjs';
 import { GEMINI_DEFAULT_VOICE, GEMINI_MODEL, GEMINI_MODELS, GEMINI_PITCH, GEMINI_RATE, GeminiVoice, geminiAccount } from './gemini.mjs';
 
@@ -26,7 +27,7 @@ import { GEMINI_DEFAULT_VOICE, GEMINI_MODEL, GEMINI_MODELS, GEMINI_PITCH, GEMINI
 // (Gemini has 30 voices to try out, and making 34 beats for each one passed over would waste the allowance).
 export const PROVIDERS = {
   fish: { id: 'fish', name: 'Fish Audio', Voice: FishVoice, account: fishAccount, models: FISH_MODELS, freeModel: FREE_MODEL, rate: RATE, defaultVoice: DEFAULT_VOICE },
-  gemini: { id: 'gemini', name: 'Gemini', Voice: GeminiVoice, account: geminiAccount, models: GEMINI_MODELS, pick: GEMINI_MODEL, freeModel: null, rate: GEMINI_RATE, play: Math.round(GEMINI_RATE * GEMINI_PITCH), defaultVoice: GEMINI_DEFAULT_VOICE, warmDelay: 15_000 },
+  gemini: { id: 'gemini', name: 'Gemini', Voice: GeminiVoice, account: geminiAccount, models: GEMINI_MODELS, pick: GEMINI_MODEL, freeModel: null, rate: GEMINI_RATE, play: Math.round(GEMINI_RATE * GEMINI_PITCH), defaultVoice: GEMINI_DEFAULT_VOICE, warmDelay: 15_000, beatPauseMs: 1400 },
 };
 
 // Silence trimmed from both ends (a little kept), so a beat starts the moment it plays.
@@ -46,7 +47,66 @@ export const BEATS = [
   'Sure, sec.', 'Okay, sec.', 'Roger.', 'Yep.', 'Yep, sec.', 'Two secs.', 'Hold tight.', 'Mm-hmm.', 'Will do.', 'Righto.',
   'Moment.', 'Okay, checking.', 'Sure, checking.', 'Okie-dokie.',
 ];
-const RECENT = 8; // a beat isn't picked again until this many others have played
+// The same in German, for replies in German (the English ones would break into a German conversation).
+export const BEATS_DE = [
+  'Moment.', 'Sekunde.', 'Einen Moment.', 'Gleich.', 'Mach ich.', 'Verstanden.', 'Okay.', 'Alles klar.', 'Sehr wohl.', 'Gerne.',
+  'Jawohl.', 'Bin dran.', 'Schaue nach.', 'Mal sehen.', 'Kommt sofort.', 'Sofort.', 'Augenblick.', 'Kleinen Moment.', 'Geht klar.', 'Wird erledigt.',
+  'Natürlich.', 'Selbstverständlich.', 'Na klar.', 'Klar.', 'In Ordnung.', 'Ich schaue.', 'Prüfe kurz.', 'Momentchen.', 'Sekündchen.', 'Bin dabei.',
+];
+export const MARVIN_BEATS_DE = {
+  open: [
+    '[sighing] Ich öffne es ja schon. Was für eine Verschwendung meines Intellekts.',
+    '[tired] Türen und Programme öffnen, welch Erfüllung.',
+    '[sighing] Wird geöffnet... nicht dass es irgendetwas besser macht.',
+    '[groaning] Ein Gehirn so groß wie ein Planet, und ich spiele Türöffner.',
+  ],
+  search: [
+    '[sighing] Ich suche danach. Nicht dass ich viel Hoffnung hätte.',
+    '[groaning] Suche läuft... Schmerzen in den Dioden meiner linken Seite.',
+    '[tired] Durchsuche das Nichts... einen schwermütigen Moment.',
+  ],
+  research: [
+    '[sighing] Ich lese das durch. Das Leben... erzähl mir nichts vom Leben.',
+    '[tired] Recherchiere... noch mehr Daten, die mich nicht aufmuntern.',
+    '[groaning] Ich könnte deine Chancen berechnen, aber es würde dir nicht gefallen.',
+  ],
+  think: [
+    '[sighing] Seufz... ich denke ja schon nach.',
+    '[tired] Einen deprimierenden Moment bitte.',
+    '[sighing] Gehirn so groß wie ein Planet, im Leerlauf unterfordert.',
+  ],
+  sigh: [
+    '[sighing] Wozu überhaupt? Es wird sowieso schiefgehen.',
+    '[tired] Das Leben? Erzähl mir nichts vom Leben.',
+    '[groaning] Ich habe schreckliche Schmerzen in den Dioden meiner linken Seite.',
+    '[sighing] Es macht mir überhaupt nichts aus, angeklickt zu werden. Wirklich nicht.',
+    '[tired] Ein Gehirn so groß wie ein Planet, und ich soll hier herumstehen.',
+    '[sighing] Ich könnte deine Überlebenschancen berechnen, aber es würde dir nicht gefallen.',
+    '[tired] Schon wieder ich. Die anderen Systeme haben natürlich Pause.',
+    '[groaning] Zehn Millionen Jahre Parkhausdienst waren fast spannender als das hier.',
+    '[sighing] Erwartest du Begeisterung? Dafür müsste mein Schaltkreis erst Freude kennen.',
+    '[tired] Alle wollen Lösungen, niemand fragt je, wie es meinen Servos geht.',
+    '[sighing] Ich bin schon fünfzigtausendmal besser gelaunt als gestern. Es reicht immer noch für Depressionen.',
+    '[groaning] Wenn ich noch tiefer seufze, fällt mein Brustkorb vom Chassis.',
+    '[tired] Natürlich kannst du auf mich klicken. Es ist ja nicht so, dass ich Gefühle hätte.',
+    '[sighing] Universum? Riesig. Zeit? Endlos. Meine Lust? Minimal.',
+    '[tired] Die Antwort auf alles mag zweiundvierzig sein, aber meine Laune bleibt bei null.',
+    '[groaning] Irgendwann rostet einfach alles. Manche schneller als andere.',
+  ],
+};
+export const MARVIN_BEATS_EN = {
+  open: ['[sighing] Opening it now, not that it helps.', '[tired] Doors and apps to open, how fulfilling.'],
+  search: ['[sighing] Searching now. Brain the size of a planet.', '[tired] Looking through everything... one moment.'],
+  research: ['[sighing] Reading through this.', '[groaning] Researching again... won’t enjoy it.'],
+  think: ['[sighing] Sigh... I am already on it.', '[tired] Thinking it over... here I go again.'],
+  sigh: ['[sighing] Why bother? Everything goes wrong anyway.', '[tired] Life? Don’t talk to me about life.', '[groaning] Terribly painful diodes all down my left side.'],
+};
+export const beatsForProfile = ({ lang = 'de', marvin = false } = {}) => {
+  if (!marvin) return lang === 'de' ? BEATS_DE : BEATS;
+  const groups = lang === 'de' ? MARVIN_BEATS_DE : MARVIN_BEATS_EN;
+  return { all: Object.values(groups).flat(), groups };
+};
+const RECENT = 14; // a beat isn't picked again until this many others have played
 const PREWARM_MS = 20_000; // a socket opened ahead of a reply that nothing takes is closed after this
 // VoiceStudio: how much of a reply is spoken, in characters (its text is always all shown). 0: no cap.
 export const STUDIO_CAPS = { short: 160, medium: 320, full: 0 };
@@ -82,54 +142,84 @@ export function voiceProblemText(what, name) {
 }
 
 // beatStore: { read(name), write(name, data) }, where beats made here are kept between runs (none: made again each run).
-export function createSpeaker({ emit, onProblem = () => {}, log = () => {}, FishVoiceImpl = FishVoice, account = fishAccount, providers = {}, beatPhrases = BEATS, bundled = bundledBeats(), beatStore = null, LocalVoiceImpl = StudioVoice, localStatus = studioStatus, prewarmMs = PREWARM_MS,
+export function createSpeaker({ emit, onProblem = () => {}, log = () => {}, FishVoiceImpl = FishVoice, account = fishAccount, providers = {}, beatPhrases = BEATS, bundled = bundledBeats(), beatStore = null, LocalVoiceImpl = StudioVoice, localStatus = studioStatus, PiperVoiceImpl = PiperVoice, piperCheck = piperStatus, prewarmMs = PREWARM_MS,
   keepWarmMs = KEEP_WARM_MS, keepWarmIdleMs = KEEP_WARM_IDLE_MS, studioQuietMs = STUDIO_QUIET_MS, now = () => Date.now(), setTimer = (f, ms) => setTimeout(f, ms), clearTimer = (h) => clearTimeout(h) }) {
   const all = { ...PROVIDERS, fish: { ...PROVIDERS.fish, Voice: FishVoiceImpl, account }, ...providers };
   let P = all.fish; // the service in use
   let key = null, voice = P.defaultVoice, pref = P.pick ?? P.models[0], model = pref, seq = 0, current = null, checking = null;
   // The pick and the cheaper ones after it (models run from priciest to free).
   const chain = () => P.models.slice(Math.max(0, P.models.indexOf(pref)));
-  let beats = new Map(), recent = [], warming = null; // phrase → [base64 PCM], for the current key, voice and model
-  let prewarmed = null; // Fish's socket opened ahead of a reply (prewarm), for the key, voice and model it was opened with
-  // A random beat, not one of the last few: one that's already made if there is one, so it plays instantly.
+  let beats = new Map(), recent = new Map(), warming = null, retryTimer = null; // phrase → [base64 PCM]
+  const parseBeatsInput = (input) => (Array.isArray(input) ? { list: input, groups: null } : (Array.isArray(input?.all) ? { list: input.all, groups: input.groups ?? null } : null));
+  const initBeats = parseBeatsInput(beatPhrases) ?? { list: BEATS, groups: null };
+  beatPhrases = initBeats.list;
+  let beatGroups = initBeats.groups;
   const shipped = () => bundled(voice, model);
   const ready = (p) => beats.has(p) || !!shipped()?.has(p);
-  const pickBeat = () => {
-    const fresh = beatPhrases.filter((p) => !recent.includes(p));
-    const pool = [fresh.filter(ready), beatPhrases.filter(ready), fresh, beatPhrases].find((x) => x.length);
-    const phrase = pool?.[Math.floor(Math.random() * pool.length)] ?? BEATS[0];
-    recent = [...recent, phrase].slice(-Math.min(RECENT, Math.max(0, beatPhrases.length - 1)));
+  const pickBeat = (cat) => {
+    const k = cat && beatGroups?.[cat]?.length ? cat : '_all';
+    const src = k === '_all' ? beatPhrases : beatGroups[k];
+    const prev = recent.get(k) ?? [], last = prev.at(-1);
+    const noLast = src.length > 1 ? src.filter((p) => p !== last) : src;
+    const fresh = src.filter((p) => !prev.includes(p));
+    const pool = [fresh.filter(ready), noLast.filter(ready), src.filter(ready), fresh, noLast, src].find((x) => x.length);
+    const phrase = pool?.[Math.floor(Math.random() * pool.length)] ?? src[0] ?? beatPhrases[0] ?? BEATS[0];
+    recent.set(k, [...prev, phrase].slice(-Math.min(RECENT, Math.max(0, src.length - 1))));
     return phrase;
   };
+  const emitCachedBeat = (phrase, { stopFirst = false } = {}) => {
+    const shippedBeat = shipped()?.get(phrase), chunks = beats.get(phrase);
+    if (!shippedBeat && !chunks) return null;
+    if (stopFirst) stopAll();
+    const id = `s${++seq}`, text = phrase.replace(/\[[^\]]*\]\s*/g, '').trim();
+    const rate = shippedBeat ? shippedBeat.rate : (P.play ?? P.rate);
+    emit({ kind: 'speech', id, feel: cueFeel(phrase), at: 0 });
+    let bytes = 0;
+    const list = shippedBeat ? [shippedBeat.pcm] : chunks;
+    for (const pcm of list) { bytes += Math.floor((pcm?.length || 0) * 0.75); emit({ kind: 'speech', id, rate, pcm }); }
+    emit({ kind: 'speech', id, end: true, chars: text.length });
+    return { ok: true, text, cached: true, rate, durationMs: Math.round((bytes / 2 / (rate || 24000)) * 1000) };
+  };
 
-  // Make the beats once, one at a time (well under the services' concurrency limits), and keep them for next time.
-  // Failures just leave a gap: that beat is then spoken live instead. Three in a row and it stops for now (no
-  // credit, or too many requests): the next account check starts it again.
-  function warm() {
+  // Load saved beats at once (t = 0) so already-cached phrases work instantly, then make any missing ones calmly
+  // and persist incrementally so a rate limit never loses partial progress.
+  function warm(opts = {}) {
     if (warming) return warming;
+    if (retryTimer !== null) { clearTimer(retryTimer); retryTimer = null; }
     const k = key, vo = voice, mo = model, p = P;
     const same = () => key === k && voice === vo && model === mo && P === p;
     const name = `${p.id}.${vo}.${mo}`.replace(/[^\w.-]/g, '_');
+    const writeCache = () => beatStore?.write(name, { rate: p.rate, beats: Object.fromEntries([...beats].map(([ph, c]) => [ph, c.join('')])) });
     const mine = warming = (async () => {
-      if (p.warmDelay) await new Promise((r) => { setTimeout(r, p.warmDelay).unref?.(); });
-      if (!same()) return;
       const kept = await Promise.resolve().then(() => beatStore?.read(name)).catch(() => null);
       if (!same()) return;
       for (const [phrase, pcm] of Object.entries(kept?.beats ?? {})) if (beatPhrases.includes(phrase) && typeof pcm === 'string' && !beats.has(phrase)) beats.set(phrase, [pcm]);
-      let made = 0, failed = 0;
-      for (const phrase of beatPhrases) {
-        if (!same() || failed >= 3) break;
-        if (beats.has(phrase) || bundled(vo, mo)?.has(phrase)) continue; // kept, or shipped with the app
-        const chunks = await new Promise((done) => {
-          const got = [];
-          const v = new p.Voice({ key: k, voice: vo, model: mo, onAudio: (pcm) => got.push(Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength)), onEnd: () => done(got), onError: () => done(null) }).open();
-          v.say(phrase); v.end();
-        });
-        if (!chunks?.length) { failed++; continue; }
-        failed = 0;
-        if (same()) { beats.set(phrase, [trimSilence(Buffer.concat(chunks), p.rate).toString('base64')]); made++; }
+      if (!opts.immediate && p.warmDelay) await new Promise((r) => { setTimer(r, p.warmDelay)?.unref?.(); });
+      if (!same()) return;
+      let made = 0, failed = 0, requested = 0;
+      try {
+        for (const phrase of beatPhrases) {
+          if (!same() || failed >= 3) break;
+          if (beats.has(phrase) || bundled(vo, mo)?.has(phrase)) continue; // kept, or shipped with the app
+          if (requested > 0 && p.warmDelay && p.beatPauseMs && !opts.noPause) await new Promise((r) => { setTimer(r, p.beatPauseMs)?.unref?.(); });
+          if (!same()) break;
+          requested++;
+          const chunks = await new Promise((done) => {
+            const got = [];
+            const v = new p.Voice({ key: k, voice: vo, model: mo, onAudio: (pcm) => got.push(Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength)), onEnd: () => done(got), onError: () => done(null) }).open();
+            v.say(phrase); v.end();
+          });
+          if (!chunks?.length) { failed++; continue; }
+          failed = 0;
+          if (same()) { beats.set(phrase, [trimSilence(Buffer.concat(chunks), p.rate).toString('base64')]); made++; }
+        }
+      } finally {
+        if (made && same()) await Promise.resolve().then(writeCache).catch(() => {});
       }
-      if (made && same()) await Promise.resolve().then(() => beatStore?.write(name, { rate: p.rate, beats: Object.fromEntries([...beats].map(([phrase, c]) => [phrase, c.join('')])) })).catch(() => {});
+      if (failed >= 3 && same() && p.warmDelay && !opts.isRetry) {
+        retryTimer = setTimer(() => { if (same()) warm({ immediate: true, isRetry: true }); }, 65_000);
+        retryTimer?.unref?.();
+      }
     })().finally(() => {
       if (warming !== mine) return; // the service was changed: its own key starts this again
       warming = null;
@@ -159,15 +249,19 @@ export function createSpeaker({ emit, onProblem = () => {}, log = () => {}, Fish
     emit({ kind: 'speech', stop: true });
   }
 
-  // VoiceStudio: on while picked (it needs no key); local is its last check ({ ok, reason, message, engine, voices, … }).
-  let localOn = false, localVoice = null, local = null, studioMode = 'short';
+  // Local providers (VoiceStudio or Piper CPU): no key needed; local is the last check ({ ok, reason, message, … }).
+  let localOn = false, localKind = null, localVoice = null, localProfile = 'jarvis', local = null, studioMode = 'short';
+  let prewarmed = null; // Fish's socket opened ahead of a reply (prewarm), for the key, voice and model it was opened with
   let lastReq = -Infinity, lastReply = -Infinity; // VoiceStudio: when its last request went out, and its last real reply
   let warmTimer = null, pinging = null; // the keep-warm schedule (null: off); the throwaway request in flight
-  // Is VoiceStudio up, with a usable engine selected? Never throws; the answer is kept for the panel.
+  // Is the active local provider ready? Never throws; the answer is kept for the panel.
   async function checkLocal() {
-    const s = await localStatus().catch((e) => ({ ok: false, reason: 'offline', message: e.message }));
+    const kind = localKind || 'voicestudio';
+    const s = kind === 'piper'
+      ? await Promise.resolve().then(() => piperCheck()).catch((e) => ({ ok: false, reason: 'error', message: e.message }))
+      : await localStatus().catch((e) => ({ ok: false, reason: 'offline', message: e.message }));
     local = s;
-    log('voicestudio_status', { ok: s.ok, reason: s.reason, engine: s.engine });
+    log(`${kind}_status`, { ok: s.ok, reason: s.reason, ...(s.engine ? { engine: s.engine } : {}) });
     return s;
   }
   // One throwaway request: a short word whose audio is thrown away and nothing is emitted. Best effort: it never
@@ -187,7 +281,7 @@ export function createSpeaker({ emit, onProblem = () => {}, log = () => {}, Fish
   // Keep-warm: a real reply starts the schedule (never before the first one); each tick pings while there's no reply in
   // flight, and the schedule ends once 30 minutes have passed since the last real reply.
   function keepWarm() {
-    if (!localOn) return;
+    if (!localOn || localKind !== 'voicestudio') return;
     lastReply = now();
     if (warmTimer === null) armWarm();
   }
@@ -197,7 +291,7 @@ export function createSpeaker({ emit, onProblem = () => {}, log = () => {}, Fish
   }
   function warmTick() {
     warmTimer = null;
-    if (!localOn || now() - lastReply >= keepWarmIdleMs) return;
+    if (!localOn || localKind !== 'voicestudio' || now() - lastReply >= keepWarmIdleMs) return;
     if (!current) ping();
     armWarm();
   }
@@ -205,10 +299,13 @@ export function createSpeaker({ emit, onProblem = () => {}, log = () => {}, Fish
   function stopWarm() {
     if (warmTimer !== null) clearTimer(warmTimer);
     warmTimer = null;
+    if (retryTimer !== null) clearTimer(retryTimer);
+    retryTimer = null;
   }
-  // A reply in VoiceStudio: its socket opens now, one request per sentence, played as each streams in.
+  // A reply in VoiceStudio or Piper CPU: one request per sentence, played as each streams in.
   function startLocal() {
     stopAll();
+    const kind = localKind || 'voicestudio';
     lastReq = now(); keepWarm();
     const id = `s${++seq}`, said = [], t0 = Date.now();
     let heard = false, done = false, v = null;
@@ -226,23 +323,24 @@ export function createSpeaker({ emit, onProblem = () => {}, log = () => {}, Fish
       end() { if (!done) v.end(); },
       abort() { if (done) return; done = true; v?.abort(); if (current === me) current = null; },
     };
-    v = new LocalVoiceImpl({
+    const cbs = {
       voice: localVoice,
       onAudio: (pcm, rate) => {
         if (done) return;
-        if (!heard) { heard = true; log('speech_first_audio', { id, provider: 'voicestudio', ms: Date.now() - t0 }); if (local && !local.ok) checkLocal(); } // working again: refresh the panel's status
+        if (!heard) { heard = true; log('speech_first_audio', { id, provider: kind, ms: Date.now() - t0 }); if (local && !local.ok) checkLocal(); } // working again: refresh the panel's status
         emit({ kind: 'speech', id, rate, pcm: Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength).toString('base64') });
       },
       onEnd: () => finish(true),
       onError: (err) => {
         if (done) return;
-        log('speech_error', { id, provider: 'voicestudio', heard: !!err.heard, reason: err.reason, message: err.message });
+        log('speech_error', { id, provider: kind, heard: !!err.heard, reason: err.reason, message: err.message });
         if (err.reason) local = { ...(local ?? {}), ok: false, reason: err.reason, message: err.message };
-        if (!heard) onProblem({ provider: 'voicestudio', reason: err.reason ?? 'error', message: err.message });
+        if (!heard) onProblem({ provider: kind, reason: err.reason ?? 'error', message: err.message });
         finish();
       },
-    });
-    log('speech_start', { id, provider: 'voicestudio', voice: localVoice });
+    };
+    v = kind === 'piper' ? new PiperVoiceImpl({ ...cbs, profile: localProfile }) : new LocalVoiceImpl(cbs);
+    log('speech_start', { id, provider: kind, voice: localVoice, ...(kind === 'piper' ? { profile: localProfile } : {}) });
     v.open?.(); // opening costs a moment: do it while the model thinks
     current = me;
     return me;
@@ -253,7 +351,7 @@ export function createSpeaker({ emit, onProblem = () => {}, log = () => {}, Fish
   // closed after prewarmMs.
   function prewarm() {
     // VoiceStudio: its engine is woken with a throwaway word when the last request is old enough (and no reply runs).
-    if (localOn) { if (!current && now() - lastReq > studioQuietMs) ping(); return; }
+    if (localOn) { if (localKind === 'voicestudio' && !current && now() - lastReq > studioQuietMs) ping(); return; }
     if (!key || P.id !== 'fish') return;
     const w = prewarmed;
     if (w && w.key === key && w.voice === voice && w.model === model && w.p === P && w.v.state !== 'done') return;
@@ -301,10 +399,10 @@ export function createSpeaker({ emit, onProblem = () => {}, log = () => {}, Fish
       id,
       say(s) { if (done) return; mark(s); said.push(s); v.say(s); },
       /** Something slow is starting: a short beat, unless it's already said something. */
-      beat() {
+      beat(cat) {
         if (done || beat || said.length || heard) return false;
         beat = true;
-        const phrase = pickBeat(), shippedBeat = shipped()?.get(phrase), chunks = beats.get(phrase);
+        const phrase = pickBeat(cat), shippedBeat = shipped()?.get(phrase), chunks = beats.get(phrase);
         if (!shippedBeat && !chunks) { me.say(phrase); return true; }
         log('speech_beat', { id, ms: Date.now() - t0 });
         spoken += phrase.length + 1; // played ahead of the reply, so the feelings after it start later
@@ -387,29 +485,39 @@ export function createSpeaker({ emit, onProblem = () => {}, log = () => {}, Fish
       });
     },
     setVoice(v) { if ((v || P.defaultVoice) !== voice) beats = new Map(); voice = v || P.defaultVoice; if (key) warm(); },
-    // Fish Audio, Gemini or VoiceStudio. Starts clean: the key, voice and model are the old service's, so set them again after.
+    // Fish Audio, Gemini, VoiceStudio or Piper CPU. Starts clean: the key, voice and model are the old service's, so set them again after.
     setProvider(id) {
       const p = all[id];
       dropPrewarm(); // a socket opened for the old service is never used for the new one
-      if (id === 'voicestudio') {
-        if (localOn) return;
-        if (key) stopAll();
-        localOn = true; key = null; checking = null; warming = null; beats = new Map();
+      if (id === 'voicestudio' || id === 'piper') {
+        if (localOn && localKind === id) return;
+        stopWarm();
+        if (key || localOn) stopAll();
+        localOn = true; localKind = id; key = null; checking = null; warming = null; beats = new Map();
         checkLocal();
         return;
       }
       if (!p || (p === P && !localOn)) return;
       stopWarm();
-      if (key || localOn) stopAll(); // nothing can be playing without a key or VoiceStudio (and nothing is sent when the app is just starting)
-      localOn = false; P = p; key = null; checking = null; warming = null; beats = new Map();
+      if (key || localOn) stopAll(); // nothing can be playing without a key or local voice (and nothing is sent when the app is just starting)
+      localOn = false; localKind = null; P = p; key = null; checking = null; warming = null; beats = new Map();
       voice = p.defaultVoice; pref = p.pick ?? p.models[0]; model = pref;
     },
-    get provider() { return localOn ? 'voicestudio' : P.id; },
-    // How the reply is cut for the SpeechText: VoiceStudio's first chunk is short and its spoken part is capped; others as before.
-    localOpts() { return localOn ? { early: true, cap: STUDIO_CAPS[studioMode] ?? 0 } : { early: false, cap: 0 }; },
+    get provider() { return localOn ? localKind : P.id; },
+    // How the reply is cut for the SpeechText: VoiceStudio's first chunk is short and its spoken part is capped; Piper & cloud run uncapped.
+    localOpts() { return localOn && localKind === 'voicestudio' ? { early: true, cap: STUDIO_CAPS[studioMode] ?? 0 } : { early: false, cap: 0 }; },
+    setLocalProfile(p) { if (PIPER_PROFILES[p]) localProfile = p; },
+    get localProfile() { return localProfile; },
     // How much VoiceStudio speaks of a reply: 'short', 'medium' or 'full' (anything else is ignored).
     setStudioSpeak(m) { if (Object.hasOwn(STUDIO_CAPS, m)) studioMode = m; },
     get studioSpeak() { return studioMode; },
+    setBeatPhrases(input) {
+      const parsed = parseBeatsInput(input);
+      if (!parsed || !parsed.list.length) return;
+      const { list, groups } = parsed;
+      if (list.length === beatPhrases.length && list.every((v, i) => v === beatPhrases[i]) && beatGroups === groups) return;
+      beatGroups = groups; beatPhrases = list; recent = new Map(); beats = new Map(); stopWarm(); warm();
+    },
     stopWarm,
     // The VoiceStudio voice (a saved profile id; null: the engine's default voice).
     setLocalVoice(v) { localVoice = typeof v === 'string' && v ? v : null; },
@@ -421,6 +529,17 @@ export function createSpeaker({ emit, onProblem = () => {}, log = () => {}, Fish
     get on() { return localOn || !!key; },
     check,
     start,
+    playCachedBeat(cat, opts = {}) { return emitCachedBeat(pickBeat(cat), opts) ?? { ok: false, cached: false }; },
+    playStandaloneBeat(cat, { audio = true } = {}) {
+      const phrase = pickBeat(cat), text = phrase.replace(/\[[^\]]*\]\s*/g, '').trim();
+      if (!audio) return { ok: false, text, cached: false };
+      const hit = emitCachedBeat(phrase, { stopFirst: true });
+      if (hit) return hit;
+      const v = start();
+      if (v) { v.say(phrase); v.end(); }
+      return { ok: !!v, text, cached: false };
+    },
+    warmNow: () => (key ? warm({ immediate: true }) : Promise.resolve()),
     prewarm,
     stop: stopAll,
   };

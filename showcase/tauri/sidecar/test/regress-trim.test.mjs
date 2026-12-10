@@ -17,7 +17,8 @@ const msgs = [
 // Under budget: the same array back, untouched.
 assert.equal(trimRun(msgs, 1e9), msgs, 'under budget the run is returned as is');
 
-const out = trimRun(msgs, 10_000);
+// A budget the latest 12 still fit in: they stay whole, the old ones shrink.
+const out = trimRun(msgs, 31_000);
 assert.equal(out.length, msgs.length, 'trimming drops no message');
 assert.equal(out[1].content[0].content, big, 'the brief tool result stays whole');
 for (let i = 2; i < 8; i++) {
@@ -27,6 +28,19 @@ for (let i = 2; i < 8; i++) {
 assert.equal(out[8].content, big, 'an assistant message is never trimmed');
 for (let i = msgs.length - 12; i < msgs.length; i++) assert.equal(out[i].content[0].content, big, `latest result ${i} stays whole`);
 assert.equal(msgs[2].content[0].content, big, 'the original run is not mutated');
+
+// The latest 12 alone are over budget (a 64k local model): the oldest steps go, the newest are cut to fit, the full
+// text stashed; the brief and its first result stay whole, and the brief says what happened.
+const step = (i) => [{ role: 'assistant', content: [{ type: 'tool_call', id: `c${i}`, name: 'read_file', args: {} }] }, { role: 'tool', content: [{ toolCallId: `c${i}`, content: big }] }];
+const run = [{ role: 'user', content: 'brief' }, toolMsg(big), ...Array.from({ length: 18 }, (_, i) => step(i)).flat()];
+const stashed = [];
+const tight = trimRun(run, 10_000, { stash: (id, text) => { stashed.push(text.length); return `C:/stash/${stashed.length}.txt`; } });
+const size = (m) => (m.role === 'tool' ? m.content.reduce((n, r) => n + String(r.content).length, 0) : String(m.content).length);
+assert.ok(tight.reduce((n, m) => n + size(m), 0) <= 12_500, 'fits the budget (with the notes)');
+assert.equal(tight[1].content[0].content, big, 'the brief tool result stays whole');
+assert.ok(tight[0].content.includes('Zwischenschritte'), 'the brief notes the cut steps');
+assert.ok(stashed.length > 0 && tight.some((m) => m.role === 'tool' && String(m.content[0].content).includes('C:/stash/')), 'cut results point to their stash file');
+assert.ok(trimRun(run, 1e9, { force: true }).length < run.length, 'after an overflow (force) at least one step goes, so the retry is shorter');
 
 // Images count toward the budget (about 6,000 each) and a short text part is left as it is.
 const img = { role: 'tool', content: [{ id: 'i', content: [{ type: 'image' }, { type: 'text', text: 'ok' }] }] };

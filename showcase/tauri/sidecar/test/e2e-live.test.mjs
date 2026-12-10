@@ -213,7 +213,7 @@ await cp('CP-4 web_search answers the call; web_fetch blocks this computer and t
 
 await cp('CP-6 open: other schemes are blocked before anything runs', async () => {
   // A real https open launches the browser (no injectable seam in tools.mjs open), so only the gate is tested here.
-  assert.match((await call('open', { target: 'javascript:alert(1)' })).error, /only open web and mail links/);
+  assert.match((await call('open', { target: 'javascript:alert(1)' })).error, /only open web, mail, settings and safe app links/);
   assert.ok((await call('open', { target: 'file:///etc/passwd' })).error, 'a file: link is blocked');
 });
 

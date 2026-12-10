@@ -7,9 +7,18 @@ cd "$(dirname "$0")"
 if command -v node >/dev/null 2>&1; then
   node -e "import('./sidecar/repo-map.mjs').then(m => { const r = m.writeRepoMap('../..'); if (r.docSynced) console.log('[docs-sync]', r.docSynced.metaLine); })" || true
 fi
+EDITION="${JARVIS_UI_EDITION:-both}"
 rm -rf dist && mkdir -p dist
 cp ../desktop.html dist/
 cp -R ../jarvis ../onboarding ../panel dist/
+if [ "$EDITION" = "classic" ]; then
+  rm -f dist/jarvis/unibody* dist/jarvis/hardware-studio.html
+elif [ "$EDITION" = "unibody" ]; then
+  rm -f dist/jarvis/12-sidekick.js
+fi
+if command -v node >/dev/null 2>&1; then
+  (cd sidecar && node -e "import('./ui-edition.mjs').then(m => process.stdout.write(m.serializeEditionManifestJs(process.argv[1])))" "$EDITION") > dist/jarvis/edition-manifest.js
+fi
 ../tauri/sidecar/bundle.sh
 # Ship a Node.js runtime with the app, for the target being built (--target <triple>, else this machine).
 TARGET=""; prev=""; for a in "$@"; do [ "$prev" = "--target" ] && TARGET="$a"; prev="$a"; done

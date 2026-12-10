@@ -4,9 +4,12 @@
   const R = window.Jarvis;
   if (!R || typeof document === 'undefined') return;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const isWeb = () => document.documentElement?.dataset?.uiStyle === 'unibody';
   const ACC = '#78ffe2', HOT = '#e6fffa', MID = '#28c4b8', DEEP = '#0e5c60', EDGE = 'rgba(3,39,34,0.6)';
   const GLASS = 'rgba(6,22,24,0.94)', TEXT = '#dcfff6', DIM = '#8ab8b0', CORAL = '#ff8a7a', NOTE = '#e9a196';
+  const WEB_ACC = '#818cf8', WEB_PRIMARY = '#4f46e5', WEB_GLASS = 'rgba(15,23,42,0.9)', WEB_TEXT = '#f1f5f9', WEB_EDGE = 'rgba(148,163,184,0.28)';
   const MONO = '"Martian Mono", "Jarvis Arabic", ui-monospace, monospace';
+  const SANS = '"Segoe UI Variable Text", "Inter", system-ui, "Jarvis Arabic", sans-serif';
   const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
   const rgba = (h, a) => `rgba(${hex(h).join(',')},${a})`;
 
@@ -33,15 +36,39 @@
     pts.splice(after + 1, 0, ...t);
     return pts;
   }
-  const steppedPath = (x, y, w, h, c, tail) => { const p = new Path2D(); stepped(x, y, w, h, c, tail).forEach((q, i) => (i ? p.lineTo(q[0], q[1]) : p.moveTo(q[0], q[1]))); p.closePath(); return p; };
+  const roundPath = (x, y, w, h, r = 14) => {
+    const p = new Path2D();
+    const rr = clamp(r, 0, Math.min(w, h) / 2);
+    p.moveTo(x + rr, y);
+    p.arcTo(x + w, y, x + w, y + h, rr);
+    p.arcTo(x + w, y + h, x, y + h, rr);
+    p.arcTo(x, y + h, x, y, rr);
+    p.arcTo(x, y, x + w, y, rr);
+    p.closePath();
+    return p;
+  };
+  const steppedPath = (x, y, w, h, c, tail) => {
+    if (isWeb() && !tail) return roundPath(x, y, w, h, Math.max(10, Math.min(14, c * 1.75)));
+    const p = new Path2D(); stepped(x, y, w, h, c, tail).forEach((q, i) => (i ? p.lineTo(q[0], q[1]) : p.moveTo(q[0], q[1]))); p.closePath(); return p;
+  };
 
   // Dark glass with a soft shadow, the accent edge with its glow, and a glint along the top.
   function chrome(c, x, y, w, h, o = {}) {
-    const path = o.path || steppedPath(x, y, w, h, o.corner ?? 8, o.tail), edge = o.edge || ACC;
+    const web = isWeb();
+    const path = o.path || (web ? roundPath(x, y, w, h, Math.max(10, Math.min(14, (o.corner ?? 8) * 1.75))) : steppedPath(x, y, w, h, o.corner ?? 8, o.tail));
+    const edge = o.edge || (web ? WEB_EDGE : ACC);
     c.save();
-    c.fillStyle = GLASS; c.shadowColor = 'rgba(0,0,0,0.35)'; c.shadowBlur = 14; c.shadowOffsetY = 4; c.fill(path);
-    c.shadowColor = rgba(edge, 0.7); c.shadowBlur = 8; c.shadowOffsetY = 0; c.strokeStyle = edge; c.lineWidth = 1.5; c.globalAlpha *= 0.9; c.stroke(path);
-    if (o.glint !== false && w > 24) { c.globalAlpha *= 0.6; c.shadowBlur = 0; c.strokeStyle = '#ffffff'; c.lineWidth = 1; c.beginPath(); c.moveTo(x + 12, y + 1.5); c.lineTo(x + Math.min(w * 0.45, 90), y + 1.5); c.stroke(); }
+    c.fillStyle = web ? WEB_GLASS : GLASS;
+    c.shadowColor = web ? 'rgba(2,6,23,0.52)' : 'rgba(0,0,0,0.35)';
+    c.shadowBlur = web ? 22 : 14; c.shadowOffsetY = web ? 8 : 4;
+    c.fill(path);
+    c.shadowColor = web ? 'rgba(129,140,248,0.22)' : rgba(edge, 0.7);
+    c.shadowBlur = web ? 6 : 8; c.shadowOffsetY = 0;
+    c.strokeStyle = edge; c.lineWidth = web ? 1 : 1.5; c.globalAlpha *= web ? 1 : 0.9; c.stroke(path);
+    if (o.glint !== false && w > 24) {
+      c.globalAlpha *= web ? 0.22 : 0.6; c.shadowBlur = 0; c.strokeStyle = '#ffffff'; c.lineWidth = 1;
+      c.beginPath(); c.moveTo(x + 14, y + 1); c.lineTo(x + Math.min(w * 0.45, 90), y + 1); c.stroke();
+    }
     c.restore();
   }
 
@@ -102,11 +129,24 @@
 
   // A pixel button like the drawings' chips (ink.js): filled is teal with dark ink, otherwise dark glass with a teal
   // edge and light ink. focus adds a bright ring, so the keyboard's choice shows; down presses it into its shadow.
-  const CHIP_F = `700 11px ${MONO}`, INK_DARK = '#032722';
+  const CHIP_F = `700 11px ${MONO}`, WEB_CHIP_F = `600 12px ${SANS}`, INK_DARK = '#032722';
   const mix = (a, b, k) => `rgb(${hex(a).map((v, i) => Math.round(v + (hex(b)[i] - v) * k)).join(',')})`;
-  const chipW = (label) => Math.round(textW(label, CHIP_F) + 22);
+  const chipW = (label) => Math.round(textW(label, isWeb() ? WEB_CHIP_F : CHIP_F) + 24);
   function chip(c, x, y, w, h, label, o = {}) {
+    const web = isWeb();
     c.save();
+    if (web) {
+      if (o.focus) { c.strokeStyle = WEB_ACC; c.lineWidth = 2; c.stroke(roundPath(x - 3, y - 3, w + 6, h + 6, 11)); }
+      const face = roundPath(x, y + (o.down ? 1 : 0), w, h, 9);
+      c.fillStyle = o.filled ? (o.hover ? WEB_ACC : WEB_PRIMARY) : (o.hover ? 'rgba(148,163,184,0.22)' : 'rgba(30,41,59,0.86)');
+      c.fill(face);
+      if (!o.filled) { c.strokeStyle = WEB_EDGE; c.lineWidth = 1; c.stroke(face); }
+      c.font = WEB_CHIP_F; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillStyle = o.filled ? '#ffffff' : WEB_TEXT;
+      c.fillText(String(label ?? ''), x + w / 2, y + h / 2 + (o.down ? 1 : 0));
+      c.restore();
+      return;
+    }
     if (o.focus) { c.strokeStyle = HOT; c.lineWidth = 2; c.stroke(steppedPath(x - 3.5, y - 3.5, w + 7, h + 9, 6)); }
     if (o.down) c.translate(0, 2);
     c.fillStyle = o.filled ? mix(ACC, '#000000', 0.62) : 'rgba(0,0,0,0.45)'; c.fill(steppedPath(x, y + (o.down ? 1 : 3), w, h, 4));

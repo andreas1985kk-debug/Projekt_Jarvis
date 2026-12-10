@@ -48,6 +48,49 @@
 .ab-in .ab-text::selection { background: #1f5f58; color: #e8fffa; }
 @media (prefers-reduced-motion: reduce) { .ab, .ab.on { transition: none; } }
 @media (forced-colors: active) { .ab { clip-path: none; padding: 0; border: 2px solid CanvasText; } .ab-in { clip-path: none; } .ab-mark { background: CanvasText; box-shadow: none; } }
+html[data-ui-style="unibody"] .ab {
+  clip-path: none; padding: 0; border-radius: 999px; width: 356px;
+  background: rgba(15, 23, 42, 0.86); border: 1px solid rgba(148, 163, 184, 0.28);
+  backdrop-filter: blur(24px) saturate(165%); -webkit-backdrop-filter: blur(24px) saturate(165%);
+  box-shadow: 0 20px 44px rgba(2, 6, 23, 0.56), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+html[data-ui-style="unibody"] .ab-in { clip-path: none; background: transparent; padding: 10px 15px; gap: 10px; align-items: center; }
+html[data-ui-style="unibody"] .ab-mark {
+  width: 8px; height: 8px; margin-top: 0; border-radius: 999px;
+  background: #818cf8; box-shadow: 0 0 10px rgba(129, 140, 248, 0.85);
+}
+html[data-ui-style="unibody"] .ab-in .ab-text {
+  color: #f1f5f9; caret-color: #818cf8;
+  font: 400 13.5px/18px "Segoe UI Variable Text", "Inter", system-ui, "Jarvis Arabic", sans-serif;
+}
+html[data-ui-style="unibody"] .ab-in .ab-text::placeholder { color: #94a3b8; }
+html[data-ui-style="unibody"] .ab-in .ab-text::selection { background: rgba(99, 102, 241, 0.35); color: #ffffff; }
+html[data-ui-style="unibody"][data-unibody-model="marvin"] .ab {
+  background: rgba(19, 23, 32, 0.94); border: 1.5px solid rgba(245, 184, 65, 0.65);
+  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.56), inset 0 0 0 1px rgba(94, 242, 214, 0.25);
+}
+html[data-ui-style="unibody"][data-unibody-model="marvin"][data-unibody-finish="titanium"] .ab {
+  background: rgba(251, 246, 235, 0.96); border-color: rgba(156, 106, 18, 0.45);
+  box-shadow: 0 18px 40px rgba(23, 26, 33, 0.2), inset 0 0 0 1px rgba(12, 124, 107, 0.28);
+}
+html[data-ui-style="unibody"][data-unibody-model="marvin"][data-unibody-finish="crimson"] .ab {
+  background: rgba(36, 13, 21, 0.95); border-color: rgba(245, 184, 65, 0.72);
+}
+html[data-ui-style="unibody"][data-unibody-model="marvin"][data-unibody-finish="silver"] .ab {
+  background: rgba(232, 237, 245, 0.96); border-color: #64748b;
+  box-shadow: 0 18px 40px rgba(15, 23, 42, 0.22), inset 0 0 0 1px rgba(2, 132, 199, 0.28);
+}
+html[data-ui-style="unibody"][data-unibody-model="marvin"][data-unibody-finish="gold"] .ab {
+  background: rgba(34, 26, 11, 0.95); border-color: rgba(251, 191, 36, 0.78);
+}
+html[data-ui-style="unibody"][data-unibody-model="marvin"] .ab-mark { background: #f5b841; box-shadow: 0 0 10px rgba(245, 184, 65, 0.8); }
+html[data-ui-style="unibody"][data-unibody-model="marvin"][data-unibody-finish="silver"] .ab-mark { background: #475569; box-shadow: 0 0 10px rgba(71, 85, 105, 0.75); }
+html[data-ui-style="unibody"][data-unibody-model="marvin"] .ab-in .ab-text { color: #f3efe6; caret-color: #f5b841; }
+html[data-ui-style="unibody"][data-unibody-model="marvin"][data-unibody-finish="titanium"] .ab-in .ab-text,
+html[data-ui-style="unibody"][data-unibody-model="marvin"][data-unibody-finish="silver"] .ab-in .ab-text { color: #171a21; caret-color: #475569; }
+html[data-ui-style="unibody"][data-unibody-model="marvin"] .ab-in .ab-text::placeholder { color: #b8b5ab; }
+html[data-ui-style="unibody"][data-unibody-model="marvin"][data-unibody-finish="titanium"] .ab-in .ab-text::placeholder,
+html[data-ui-style="unibody"][data-unibody-model="marvin"][data-unibody-finish="silver"] .ab-in .ab-text::placeholder { color: #575e6d; }
 `;
   const style = document.createElement('style');
   style.textContent = css;

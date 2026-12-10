@@ -6,6 +6,7 @@
 // The overlay is click-through, so the host asks Jarvis.panelHit(x, y) whether the cursor is over it.
 // API: Jarvis.panel.open({ status, near }) .status(text) .append(text) .end() .fail(text) .close() .isOpen .onLink
 (() => {
+  const jt = (s) => globalThis.jarvisT?.(s) ?? s; // the UI language (i18n.js); tests and old pages keep the English
   const R = window.Jarvis;
   const css = `
 .rp { --bg: #051214; --panel: #071a1c; --ink: #e8fffa; --ink-2: #b4d8d1; --ink-3: #8ab8b0; --accent: #78ffe2;
@@ -71,6 +72,65 @@
 .rp-caret { display: inline-block; width: 7px; height: 1.05em; vertical-align: -0.15em; background: var(--accent); margin-left: 2px; animation: rp-blink .9s steps(2, jump-none) infinite; }
 @keyframes rp-blink { 50% { opacity: .25; } }
 @media (prefers-reduced-motion: reduce) { .rp { transform: none; transition: opacity .1s linear; } .rp.busy .rp-dot, .rp-caret { animation: none; } }
+html[data-ui-style="unibody"] .rp {
+  --bg: #0f172a; --panel: rgba(30, 41, 59, 0.72); --ink: #f1f5f9; --ink-2: #cbd5e1; --ink-3: #94a3b8;
+  --accent: #818cf8; --line-hi: rgba(148, 163, 184, 0.25); --line-hot: rgba(129, 140, 248, 0.45);
+  clip-path: none; padding: 0; border-radius: 14px;
+  background: rgba(15, 23, 42, 0.86); border: 1px solid rgba(148, 163, 184, 0.24);
+  backdrop-filter: blur(24px) saturate(165%); -webkit-backdrop-filter: blur(24px) saturate(165%);
+  filter: none; box-shadow: 0 24px 54px rgba(2, 6, 23, 0.62), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  font: 400 13px/1.6 "Segoe UI Variable Text", "Inter", system-ui, "Jarvis Arabic", sans-serif;
+}
+html[data-ui-style="unibody"] .rp-in { clip-path: none; background: transparent; }
+html[data-ui-style="unibody"] .rp-head { border-bottom-color: rgba(148, 163, 184, 0.16); padding: 11px 10px 10px 16px; }
+html[data-ui-style="unibody"] .rp-dot { width: 8px; height: 8px; border-radius: 999px; background: #818cf8; box-shadow: 0 0 8px rgba(129, 140, 248, 0.85); }
+html[data-ui-style="unibody"] .rp-x { border-radius: 8px; }
+html[data-ui-style="unibody"] .rp-x:hover { background: rgba(148, 163, 184, 0.14); }
+html[data-ui-style="unibody"] .rp-body h4 { font-family: "Segoe UI Variable Text", "Inter", system-ui, sans-serif; color: #a5b4fc; }
+html[data-ui-style="unibody"] .rp-body ul > li::before { border-radius: 999px; background: #38bdf8; }
+html[data-ui-style="unibody"] .rp-body a { color: #38bdf8; }
+html[data-ui-style="unibody"] .rp-body a:hover { color: #7dd3fc; }
+html[data-ui-style="unibody"] .rp-body pre { background: rgba(11, 18, 32, 0.8); border-color: rgba(148, 163, 184, 0.2); border-radius: 10px; }
+html[data-ui-style="unibody"] .rp-body th, html[data-ui-style="unibody"] .rp-body td,
+html[data-ui-style="unibody"] .rp-body hr, html[data-ui-style="unibody"] .rp-src { border-color: rgba(148, 163, 184, 0.16); }
+html[data-ui-style="unibody"][data-unibody-model="marvin"] .rp {
+  --bg: #131720; --panel: rgba(245, 184, 65, 0.08); --ink: #f3efe6; --ink-2: #d8d3c8; --ink-3: #b8b5ab;
+  --accent: #f5b841; --line-hi: rgba(94, 242, 214, 0.32); --line-hot: rgba(245, 184, 65, 0.65);
+  background: rgba(19, 23, 32, 0.94); border: 1.5px solid rgba(245, 184, 65, 0.65);
+  box-shadow: 0 24px 54px rgba(0, 0, 0, 0.56), inset 0 0 0 1px rgba(94, 242, 214, 0.25);
+  font: 400 13px/1.6 "Segoe UI Variable Text", "Segoe UI", system-ui, "Jarvis Arabic", sans-serif;
+}
+html[data-ui-style="unibody"][data-unibody-model="marvin"][data-unibody-finish="titanium"] .rp {
+  --bg: #fbf6eb; --panel: rgba(156, 106, 18, 0.08); --ink: #171a21; --ink-2: #2c313d; --ink-3: #575e6d;
+  --accent: #9c6a12; --line-hi: rgba(12, 124, 107, 0.28); --line-hot: rgba(156, 106, 18, 0.45);
+  background: rgba(251, 246, 235, 0.96); border-color: rgba(156, 106, 18, 0.45);
+  box-shadow: 0 22px 48px rgba(23, 26, 33, 0.22), inset 0 0 0 1px rgba(12, 124, 107, 0.28);
+}
+html[data-ui-style="unibody"][data-unibody-model="marvin"][data-unibody-finish="crimson"] .rp {
+  --bg: #240d15; --panel: rgba(245, 184, 65, 0.10); --ink: #fdf2ee; --ink-2: #f1dcd7; --ink-3: #dfb9c2;
+  background: rgba(36, 13, 21, 0.95); border-color: rgba(245, 184, 65, 0.72);
+}
+html[data-ui-style="unibody"][data-unibody-model="marvin"][data-unibody-finish="silver"] .rp {
+  --bg: #e8edf5; --panel: rgba(71, 85, 105, 0.09); --ink: #161b24; --ink-2: #28303d; --ink-3: #4b5566;
+  --accent: #475569; --line-hi: rgba(2, 132, 199, 0.34); --line-hot: rgba(100, 116, 139, 0.55);
+  background: rgba(232, 237, 245, 0.96); border-color: #64748b;
+  box-shadow: 0 20px 44px rgba(15, 23, 42, 0.22), inset 0 0 0 1px rgba(2, 132, 199, 0.28);
+}
+html[data-ui-style="unibody"][data-unibody-model="marvin"][data-unibody-finish="gold"] .rp {
+  --bg: #221a0b; --panel: rgba(251, 191, 36, 0.12); --ink: #fcf5e3; --ink-2: #f3e5c0; --ink-3: #dfd0a8;
+  --accent: #fbbf24; --line-hi: rgba(251, 191, 36, 0.38); --line-hot: rgba(251, 191, 36, 0.78);
+  background: rgba(34, 26, 11, 0.95); border-color: rgba(251, 191, 36, 0.78);
+}
+html[data-ui-style="unibody"][data-unibody-model="marvin"] .rp-dot { background: #f5b841; box-shadow: 0 0 8px rgba(245, 184, 65, 0.72); }
+html[data-ui-style="unibody"][data-unibody-model="marvin"][data-unibody-finish="silver"] .rp-dot { background: #64748b; box-shadow: 0 0 8px rgba(100, 116, 139, 0.7); }
+html[data-ui-style="unibody"][data-unibody-model="marvin"] .rp-body h4 { font-family: Georgia, "Palatino Linotype", "Book Antiqua", Cambria, serif; color: var(--accent); }
+html[data-ui-style="unibody"][data-unibody-model="marvin"] .rp-body ul > li::before { background: var(--accent); }
+html[data-ui-style="unibody"][data-unibody-model="marvin"] .rp-body a { color: #0a6e5e; }
+html[data-ui-style="unibody"][data-unibody-model="marvin"][data-unibody-finish="silver"] .rp-body a { color: #0284c7; }
+html[data-ui-style="unibody"][data-unibody-model="marvin"][data-unibody-finish="spaceblack"] .rp-body a,
+html[data-ui-style="unibody"][data-unibody-model="marvin"][data-unibody-finish="crimson"] .rp-body a,
+html[data-ui-style="unibody"][data-unibody-model="marvin"][data-unibody-finish="gold"] .rp-body a { color: #5ef2d6; }
+html[data-ui-style="unibody"][data-unibody-model="marvin"] .rp-body pre { background: var(--panel); border-color: var(--line-hi); }
 `;
   const style = document.createElement('style');
   style.textContent = css;
@@ -153,10 +213,14 @@
       try { head.setPointerCapture(e.pointerId); } catch {}
       e.preventDefault();
     });
-    head.addEventListener('pointermove', (e) => { if (drag) moveTo(e.clientX - drag.dx, e.clientY - drag.dy); });
+    head.addEventListener('pointermove', (e) => { if (!drag) return; if ((e.buttons & 1) === 0) { drop(); return; } moveTo(e.clientX - drag.dx, e.clientY - drag.dy); });
     const drop = () => { if (!drag) return; drag = null; el.classList.remove('drag'); };
     head.addEventListener('pointerup', drop);
     head.addEventListener('pointercancel', drop);
+    addEventListener('pointerup', drop, true);
+    addEventListener('mouseup', drop, true);
+    addEventListener('blur', drop);
+    R.panelClearDrag = drop;
     // Links open in the browser (through the sidecar's safety check), never inside this overlay.
     body.addEventListener('click', (e) => {
       const a = e.target.closest('a');
@@ -219,7 +283,7 @@
     get center() { if (!api.isOpen) return null; const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; },
     // Where it is, so drawn cards keep off it: [x, y, w, h], or null when it's closed.
     get rect() { if (!api.isOpen) return null; const r = el.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; },
-    open({ status = 'Searching the web', near } = {}) {
+    open({ status = jt('Searching the web'), near } = {}) {
       clearTimeout(closeTimer);
       if (!el) build();
       const wasOpen = api.isOpen;
@@ -234,7 +298,7 @@
     },
     status(s) { if (el) statusEl.textContent = s; return api; },
     append(s) { if (!el) return api; text += s; schedule(); return api; },
-    end(label = 'From the web') {
+    end(label = jt('From the web')) {
       if (!el) return api;
       streaming = false; el.classList.remove('busy'); statusEl.textContent = label;
       schedule(); armClose();

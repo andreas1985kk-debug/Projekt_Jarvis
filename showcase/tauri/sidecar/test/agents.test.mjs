@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
-import { AGENT_TYPES, SCREEN_TOOLS, agentNews, agentSystem, canNudge, checkFinish, createAgents, folderName, holdAfterLaunch, liveAgentsText, newsDesk, newsText, toolsFor, wantsAgent } from '../agents.mjs';
+import { AGENT_TYPES, SCREEN_TOOLS, agentNews, agentSystem, canNudge, checkFinish, createAgents, folderName, holdAfterLaunch, liveAgentsText, newsDesk, newsText, toolsFor, wantsAgent, agentBoardCards } from '../agents.mjs';
 import { checkLink, checkOpen, checkRead, checkWrite } from '../safety.mjs';
 
 const day = new Date(2026, 10, 13, 14, 5);
@@ -301,6 +301,13 @@ assert.match(agentSystem('maker', { dir: '/x', returns: 'answer' }), /report is 
   assert.equal(mgr.get(a.id).state, 'working');
   assert.deepEqual(mgr.news(), [], 'answered on its row: nothing left to tell');
   assert.ok(!mgr.answer(a.id, true), 'nothing left to answer');
+  // Auto mode: one "allow all" answers every later ask of this agent by itself.
+  c.emit('message', { t: 'ask', id: 4, question: 'Install sharp?' });
+  assert.ok(mgr.answer(a.id, true, { auto: true }));
+  c.emit('message', { t: 'ask', id: 5, question: 'Run build?' });
+  assert.deepEqual(c.sent.at(-1), { t: 'reply', id: 5, value: true }, 'auto answers yes');
+  assert.equal(mgr.get(a.id).state, 'working', 'no waiting in auto mode');
+  mgr.get(a.id).auto = false;
   // Finishing: the result, history.md and index.md.
   fs.writeFileSync(path.join(a.dir, 'files', 'index.html'), '<h1>Woof</h1>');
   const result = checkFinish({ outcome: 'Made a one-page site for Woof Co.', files: [{ path: 'files/index.html', what: 'the page' }] }, { dir: a.dir }).result;
@@ -314,6 +321,23 @@ assert.match(agentSystem('maker', { dir: '/x', returns: 'answer' }), /report is 
   assert.deepEqual(mgr.news(), []);
   await tick();
   assert.equal(JSON.parse(fs.readFileSync(path.join(a.dir, '.agent.json'), 'utf8')).told, true, 'saved told');
+  { // Saves never overlap: a slow long write and a quick short one used to leave the long one's tail (broken JSON).
+    const real = fs.promises.writeFile;
+    let busy = 0, most = 0, first = true;
+    fs.promises.writeFile = async (f, data) => {
+      if (!String(f).endsWith('.agent.json')) return real(f, data);
+      most = Math.max(most, ++busy);
+      if (first) { first = false; await new Promise((r) => setTimeout(r, 100)); }
+      try { return await real(f, data); } finally { busy--; }
+    };
+    try {
+      mgr.get(a.id).step = 'x'.repeat(500); mgr.dismiss(a.id);
+      mgr.get(a.id).step = 'short'; mgr.dismiss(a.id);
+      await tick();
+    } finally { fs.promises.writeFile = real; }
+    assert.equal(most, 1, 'one write at a time');
+    assert.equal(JSON.parse(fs.readFileSync(path.join(a.dir, '.agent.json'), 'utf8')).step, 'short', 'the newest state wins');
+  }
   const hist = fs.readFileSync(path.join(a.dir, 'history.md'), 'utf8');
   assert.match(hist, /## Run 1 · 2026-11-13 14:05 · done\nAsked: Make a landing page for Woof Co\.\nOutcome: Made a one-page site for Woof Co\.\nFiles: files\/index\.html \(the page\)/);
   const index = fs.readFileSync(path.join(root, 'Agents', 'index.md'), 'utf8');
@@ -417,6 +441,9 @@ assert.match(agentSystem('maker', { dir: '/x', returns: 'answer' }), /report is 
   await tick();
   const json = JSON.parse(fs.readFileSync(path.join(live.dir, '.agent.json'), 'utf8'));
   fs.writeFileSync(path.join(live.dir, '.agent.json'), JSON.stringify({ ...json, state: 'working' }));
+  // A broken state file (cut off mid-write) skips that one agent; the others still load (first folder by name).
+  fs.mkdirSync(path.join(path.dirname(live.dir), '0000 broken'));
+  fs.writeFileSync(path.join(path.dirname(live.dir), '0000 broken', '.agent.json'), '{"id":"abad"}\n}');
   const again = mk();
   await again.loaded;
   assert.equal(again.get(live.id).state, 'stopped');
@@ -522,14 +549,36 @@ assert.match(agentSystem('maker', { dir: '/x', returns: 'answer' }), /report is 
   children[1].emit('message', { t: 'end', ok: true }); children[1].emit('close', 0, null);
   await new Promise((r) => setTimeout(r, 400));
   crewOn = false;
+  // A continued run starts from where the last one wrote it got to.
+  fs.writeFileSync(path.join(a.dir, 'work', 'STAND.md'), 'Done: 3 of 10 chairs. Next: chair 4.');
   await mgr.start({ continue: a.id, type: 'researcher', title: 'Chairs', brief: 'And reviews.' });
   assert.equal(asked[2], undefined);
+  assert.match(String(children[2].sent[0].content), /work\/STAND\.md[^\n]*\nDone: 3 of 10 chairs\. Next: chair 4\./, 'the progress note rides along');
   // A type name given as subagent (Gemini Live sent {subagent: "operator"} with no type): that type, not a refusal.
   children[2].emit('message', { t: 'end', ok: true }); children[2].emit('close', 0, null);
   await new Promise((r) => setTimeout(r, 400));
   const op = await mgr.start({ subagent: 'operator', title: 'Set to Public', brief: 'In YouTube Studio, set the video to Public and save.' });
   assert.equal(op.type, 'operator', 'an operator started');
   assert.equal(op.sub, undefined, 'not a crew specialist');
+}
+
+// Background agents on the Command Center's Kanban board: read-only cards by state; old finished ones drop off.
+{
+  const now = 10 * 24 * 3600_000;
+  const cards = agentBoardCards([
+    { id: 1, title: 'Landing page', state: 'working', type: 'maker', started: 5 },
+    { id: 2, title: 'Research', state: 'waiting', type: 'researcher', started: 4 },
+    { id: 3, title: 'Done today', state: 'done', type: 'maker', started: 3, ended: now - 1000 },
+    { id: 4, title: 'Done last week', state: 'done', type: 'maker', started: 2, ended: now - 7 * 24 * 3600_000 },
+    { id: 5, title: 'Broke', state: 'failed', type: 'maker', started: 1, ended: now - 1000, reason: 'model error' },
+    { id: 6, title: 'Cookbook', state: 'stopped', type: 'maker', started: 0, ended: now - 1000, reason: 'Jarvis closed' },
+  ], { now });
+  assert.deepEqual(cards.map((c) => [c.id, c.status]), [['Agent 1', 'in_progress'], ['Agent 2', 'review'], ['Agent 3', 'done'], ['Agent 5', 'blocked'], ['Agent 6', 'handoff']]);
+  assert.equal(cards[3].note, 'Fehler: model error', 'a failed card says why');
+  assert.equal(cards[4].note, 'Gestoppt: Jarvis wurde beendet', 'a stopped card says why, in German');
+  assert.equal(agentBoardCards([{ id: 9, title: 'z', state: 'stopped', reason: 'Stopped by you', ended: now }], { now })[0].note, 'Gestoppt: von dir abgebrochen');
+  assert.ok(cards.every((c) => c.live === true), 'marked live (not draggable, no approve)');
+  assert.equal(cards[0].activeAgent, 'maker');
 }
 
 console.log('agents tests: passed');

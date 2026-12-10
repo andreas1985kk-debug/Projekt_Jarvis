@@ -176,6 +176,32 @@
         c.fillStyle = '#051214'; c.font = `700 ${Math.round(r * 0.45)}px monospace`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('★', 0, 1);
       },
     },
+    bayern: {
+      color: '#ef4444', label: 'Live-Gadget',
+      svg: '<circle cx="12" cy="12" r="8.5" fill="#2a0a0d" stroke="#ef4444" stroke-width="1.8"/><circle cx="12" cy="12" r="4.5" fill="none" stroke="#f8fafc" stroke-width="1.4"/><circle cx="12" cy="12" r="1.8" fill="#38bdf8"/>',
+      draw(c, r) {
+        c.fillStyle = '#ef4444'; c.beginPath(); c.arc(0, 0, r * 0.56, 0, Math.PI * 2); c.fill();
+        c.strokeStyle = '#ffffff'; c.lineWidth = r * 0.14; c.beginPath(); c.arc(0, 0, r * 0.34, 0, Math.PI * 2); c.stroke();
+        c.fillStyle = '#38bdf8'; c.beginPath(); c.arc(0, 0, r * 0.16, 0, Math.PI * 2); c.fill();
+      },
+    },
+    'ai-memory': {
+      color: '#34d399', label: 'AI Memory',
+      svg: '<circle cx="12" cy="12" r="8.5" fill="#06221b" stroke="#34d399" stroke-width="1.8"/><circle cx="9" cy="10" r="1.6" fill="#6ee7b7"/><circle cx="15" cy="10" r="1.6" fill="#6ee7b7"/><path d="M8.5 14.5h7" stroke="#34d399" stroke-width="1.7" stroke-linecap="round"/>',
+      draw(c, r) {
+        c.strokeStyle = '#34d399'; c.lineWidth = r * 0.15; c.beginPath(); c.arc(0, 0, r * 0.54, 0, Math.PI * 2); c.stroke();
+        c.fillStyle = '#6ee7b7'; c.beginPath(); c.arc(-r * 0.2, -r * 0.1, r * 0.12, 0, Math.PI * 2); c.arc(r * 0.2, -r * 0.1, r * 0.12, 0, Math.PI * 2); c.fill();
+      },
+    },
+    'project-todos': {
+      color: '#38bdf8', label: 'Auftrags-Tracker',
+      svg: '<rect x="4" y="4" width="16" height="16" rx="3" fill="#082032" stroke="#38bdf8" stroke-width="1.8"/><path d="M8 12l2.5 2.5L16 9" fill="none" stroke="#78ffe2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+      draw(c, r) {
+        const s = r * 0.5;
+        c.strokeStyle = '#38bdf8'; c.lineWidth = r * 0.14; c.strokeRect(-s, -s, s * 2, s * 2);
+        c.strokeStyle = '#78ffe2'; c.beginPath(); c.moveTo(-s * 0.45, 0); c.lineTo(-s * 0.1, s * 0.35); c.lineTo(s * 0.5, -s * 0.35); c.stroke();
+      },
+    },
     hub: {
       color: '#78ffe2', label: 'Jarvis Hub',
       svg: '<circle cx="12" cy="12" r="8" fill="#06221e" stroke="#78ffe2" stroke-width="1.8"/><circle cx="12" cy="12" r="3" fill="#78ffe2"/>',
@@ -214,6 +240,9 @@
     if (s.includes('brave') || s.includes('search') || s.includes('web')) return 'brave';
     if (s.includes('nlm') || s.includes('notebook')) return 'notebooklm';
     if (s.includes('hub') || s.includes('core') || s.includes('gate') || s.includes('jarvis')) return 'hub';
+    if (s.includes('bayern') || kind === 'gadget') return 'bayern';
+    if (s.includes('ai-memory') || s.includes('memory')) return 'ai-memory';
+    if (s.includes('project-todos') || s.includes('todo') || s.includes('tracker')) return 'project-todos';
     if (kind === 'skill' || s.startsWith('skill-')) return 'skill';
     return 'default';
   }

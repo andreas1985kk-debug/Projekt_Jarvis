@@ -140,4 +140,18 @@ assert.match(contextNote(4096, LMSTUDIO), /LM Studio gives this model only 4k.*C
 assert.match(contextNote(8192, gpu), /GPU box says this model has only 8k/);
 assert.equal(contextNote(MIN_CONTEXT, gpu), '');
 
+// Custom OpenAI-compatible remote APIs with text-only coding models and explicit modelIds.
+{
+  const customApi = newServer([], { label: 'Z-Code API', baseUrl: 'https://api.z.ai/api/paas/v4', allowText: true, modelIds: 'glm-5.3, glm-5.3-flash' });
+  assert.deepEqual(customApi.server, {
+    id: 'z-code-api', label: 'Z-Code API', baseUrl: 'https://api.z.ai/api/paas/v4', images: false, allowText: true, modelIds: ['glm-5.3', 'glm-5.3-flash'],
+  });
+  const ep = serverList([customApi.server]).find((s) => s.id === 'z-code-api');
+  const registered = localModels([{ endpoint: ep, reachable: true, models: [] }]);
+  assert.deepEqual(registered.map((m) => m.id), ['local/z-code-api/glm-5.3', 'local/z-code-api/glm-5.3-flash']);
+  assert.equal(registered[0].allowText, true);
+  assert.equal(registered[0].supportsImages, false);
+  assert.equal(registered[0].contextWindow, 128_000);
+}
+
 console.log('local: ok');

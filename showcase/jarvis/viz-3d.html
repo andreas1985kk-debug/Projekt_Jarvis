@@ -8,36 +8,36 @@
     @font-face { font-family: "Doto"; src: url("../onboarding/fonts/doto.woff2") format("woff2"); font-weight: 100 900; font-display: block; }
     @font-face { font-family: "Martian Mono"; src: url("../onboarding/fonts/martian-mono.woff2") format("woff2"); font-weight: 100 800; font-stretch: 75% 112.5%; font-display: block; }
     :root {
-      --bg: #051214; --panel: #071a1c; --ink: #e8fffa; --ink-2: #b4d8d1; --ink-3: #8ab8b0;
-      --accent: #78ffe2; --accent-lo: #2dd4bf; --line: #1d4a48; --line-hi: #2f7c74; --danger: #ffb4a8; --amber: #f59e0b;
-      --display: "Doto", ui-monospace, monospace;
-      --mono: "Martian Mono", ui-monospace, monospace;
+      --bg: #0f172a; --panel: rgba(30, 41, 59, 0.72); --ink: #f1f5f9; --ink-2: #cbd5e1; --ink-3: #94a3b8;
+      --accent: #818cf8; --accent-lo: #38bdf8; --line: rgba(148, 163, 184, 0.22); --line-hi: rgba(129, 140, 248, 0.45); --danger: #fda4af; --amber: #fbbf24;
+      --display: "Segoe UI Variable Display", "Inter", system-ui, sans-serif;
+      --mono: "Segoe UI Variable Text", "Inter", system-ui, sans-serif;
     }
     * { box-sizing: border-box; }
     html, body {
       margin: 0; height: 100%; overflow: hidden;
       background:
-        radial-gradient(640px 440px at 42% 52%, rgba(40, 170, 150, 0.14), transparent 72%),
-        radial-gradient(circle at 50% 50%, rgba(80, 210, 190, 0.08) 0.9px, transparent 1.3px) 0 0 / 8px 8px,
-        var(--bg);
-      color: var(--ink); font: 400 12px/1.45 var(--mono); font-stretch: 87.5%;
+        radial-gradient(640px 440px at 42% 52%, rgba(99, 102, 241, 0.18), transparent 70%),
+        radial-gradient(520px 380px at 80% 78%, rgba(56, 189, 248, 0.12), transparent 70%),
+        linear-gradient(155deg, #0b1220 0%, #0f172a 58%, #131c31 100%);
+      color: var(--ink); font: 400 12.5px/1.45 var(--mono);
       display: grid; grid-template-rows: auto 1fr;
     }
     header {
       display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
-      padding: 10px 16px; border-bottom: 1px solid var(--line); background: rgba(7, 26, 28, 0.92);
+      padding: 10px 16px; border-bottom: 1px solid var(--line); background: rgba(15, 23, 42, 0.88); backdrop-filter: blur(18px);
     }
     .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
-    .brand h1 { margin: 0; font: 800 15px/1.1 var(--display); letter-spacing: 0.04em; color: var(--accent); }
-    .pill { padding: 2px 8px; border: 1px solid var(--line-hi); border-radius: 4px; font-size: 11px; color: var(--ink-2); background: rgba(11, 34, 37, 0.9); }
+    .brand h1 { margin: 0; font: 650 15px/1.1 var(--display); letter-spacing: -0.01em; color: var(--ink); }
+    .pill { padding: 3px 10px; border: 1px solid rgba(129, 140, 248, 0.35); border-radius: 999px; font-size: 11px; color: #c7d2fe; background: rgba(99, 102, 241, 0.16); }
     .tabs { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
     .tab-btn {
-      appearance: none; cursor: pointer; padding: 5px 10px; border-radius: 4px;
+      appearance: none; cursor: pointer; padding: 6px 12px; border-radius: 10px;
       border: 1px solid var(--line); background: var(--panel); color: var(--ink-2);
-      font: 500 11px/1.2 var(--mono); transition: border-color 140ms, color 140ms, background 140ms;
+      font: 500 12px/1.2 var(--mono); transition: border-color 140ms, color 140ms, background 140ms;
     }
     .tab-btn:hover { border-color: var(--line-hi); color: var(--ink); }
-    .tab-btn.active { border-color: var(--accent); color: #032722; background: var(--accent); font-weight: 700; }
+    .tab-btn.active { border-color: #818cf8; color: #ffffff; background: #6366f1; font-weight: 600; }
     main { display: grid; grid-template-columns: 1fr 270px; min-height: 0; position: relative; }
     @media (max-width: 780px) { main { grid-template-columns: 1fr; grid-template-rows: 1fr auto; } }
     #stage-wrap { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
@@ -53,38 +53,38 @@
     }
     .node-tag.sel { border-color: var(--accent); color: var(--accent); font-weight: 700; }
     aside {
-      border-left: 1px solid var(--line); background: rgba(7, 26, 28, 0.92);
+      border-left: 1px solid var(--line); background: rgba(15, 23, 42, 0.88); backdrop-filter: blur(18px);
       padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto;
     }
     main { display: grid; grid-template-columns: 1fr 315px; min-height: 0; position: relative; }
-    .card { border: 1px solid var(--line); background: rgba(5, 18, 20, 0.72); border-radius: 6px; padding: 10px; }
-    .card h2 { margin: 0 0 6px; font: 700 12px/1.2 var(--display); letter-spacing: 0.05em; text-transform: uppercase; color: var(--accent); display: flex; align-items: center; justify-content: space-between; }
-    .act-row { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+    .card { border: 1px solid var(--line); background: rgba(30, 41, 59, 0.62); border-radius: 14px; padding: 12px; }
+    .card h2 { margin: 0 0 6px; font: 650 12px/1.2 var(--display); letter-spacing: 0.05em; text-transform: uppercase; color: #c7d2fe; display: flex; align-items: center; justify-content: space-between; }
+    .act-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
     .mini-btn {
-      appearance: none; cursor: pointer; padding: 4px 8px; border-radius: 4px; font: 600 10px/1.2 var(--mono);
-      border: 1px solid var(--line-hi); background: #0b2225; color: var(--ink);
+      appearance: none; cursor: pointer; padding: 5px 10px; border-radius: 8px; font: 600 11px/1.2 var(--mono);
+      border: 1px solid var(--line); background: rgba(30, 41, 59, 0.85); color: var(--ink);
     }
-    .mini-btn:hover { border-color: var(--accent); color: var(--accent); }
-    .mini-btn.pri { background: var(--accent); color: #032722; border-color: var(--accent); }
-    .mini-btn.warn { border-color: #f59e0b; color: #fde68a; }
-    .mini-btn.bad { border-color: #ef4444; color: var(--danger); }
-    .cat-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; margin-bottom: 8px; }
+    .mini-btn:hover { border-color: var(--accent); color: #ffffff; background: rgba(99, 102, 241, 0.22); }
+    .mini-btn.pri { background: #4f46e5; color: #ffffff; border-color: #818cf8; }
+    .mini-btn.warn { border-color: #fbbf24; color: #fde68a; }
+    .mini-btn.bad { border-color: #fb7185; color: var(--danger); }
+    .cat-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 8px; }
     .cat-item {
       appearance: none; cursor: pointer; display: flex; align-items: center; gap: 6px; text-align: left;
-      padding: 6px 7px; border-radius: 5px; border: 1px solid var(--line); background: rgba(11, 34, 37, 0.65); color: var(--ink);
-      font: 500 10px/1.2 var(--mono);
+      padding: 7px 8px; border-radius: 10px; border: 1px solid var(--line); background: rgba(15, 23, 42, 0.7); color: var(--ink);
+      font: 500 11px/1.2 var(--mono);
     }
-    .cat-item:hover, .cat-item.sel { border-color: var(--accent); background: rgba(18, 58, 56, 0.9); }
-    .field { width: 100%; padding: 6px 8px; border-radius: 4px; border: 1px solid var(--line-hi); background: #041012; color: var(--ink); font: 400 11px/1.3 var(--mono); margin-bottom: 6px; }
+    .cat-item:hover, .cat-item.sel { border-color: var(--accent); background: rgba(99, 102, 241, 0.22); }
+    .field { width: 100%; padding: 7px 10px; border-radius: 10px; border: 1px solid var(--line); background: rgba(11, 18, 32, 0.85); color: var(--ink); font: 400 12px/1.3 var(--mono); margin-bottom: 6px; }
     .node-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
     .node-item {
       display: flex; align-items: center; justify-content: space-between; gap: 6px; cursor: pointer;
-      padding: 5px 7px; border-radius: 4px; border: 1px solid transparent; background: rgba(11, 34, 37, 0.55); font-size: 11px;
+      padding: 6px 8px; border-radius: 8px; border: 1px solid transparent; background: rgba(15, 23, 42, 0.62); font-size: 11.5px;
     }
-    .node-item:hover, .node-item.sel { border-color: var(--line-hi); background: rgba(20, 62, 65, 0.7); }
+    .node-item:hover, .node-item.sel { border-color: var(--line-hi); background: rgba(99, 102, 241, 0.18); }
     .dot { width: 8px; height: 8px; border-radius: 999px; flex: none; }
-    .hint { position: absolute; left: 12px; bottom: 10px; font-size: 10px; color: var(--ink-3); pointer-events: none; background: rgba(5, 18, 20, 0.7); padding: 3px 7px; border-radius: 4px; border: 1px solid var(--line); }
-    .feedback { padding: 6px 8px; border-radius: 4px; border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.14); color: #fde68a; font-size: 10px; display: none; }
+    .hint { position: absolute; left: 12px; bottom: 10px; font-size: 11px; color: var(--ink-2); pointer-events: none; background: rgba(15, 23, 42, 0.82); padding: 5px 10px; border-radius: 999px; border: 1px solid var(--line); backdrop-filter: blur(12px); }
+    .feedback { padding: 7px 10px; border-radius: 10px; border: 1px solid #fbbf24; background: rgba(245, 158, 11, 0.14); color: #fde68a; font-size: 11px; display: none; }
   </style>
 </head>
 <body>
@@ -100,7 +100,6 @@
     <button class="tab-btn" data-view="plugins">Plugins &amp; Skills</button>
     <button class="tab-btn" id="btn-add-conn">+ Konnektor</button>
     <button class="tab-btn" id="btn-add-skill">+ Skill</button>
-    <button class="tab-btn" id="btn-pop" title="Gewählte Ansicht als separates Fenster öffnen">Extra-Fenster</button>
     <button class="tab-btn" id="btn-refresh">Aktualisieren</button>
   </div>
 </header>
@@ -246,6 +245,7 @@
     const fbEl = document.getElementById('viz-feedback');
     const cardConn = document.getElementById('card-add-conn');
     const cardSkill = document.getElementById('card-add-skill');
+    const esc = (s) => (B ? B.esc(s) : String(s ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m])));
 
     const showFeedback = (txt) => {
       if (!fbEl) return;
@@ -265,6 +265,7 @@
       const next = !node.enabled;
       if (node.toggleKind === 'mcp') send({ type: 'mcp_toggle', name: node.targetId, enabled: next });
       else if (node.toggleKind === 'skill') send({ type: 'skill_toggle', slug: node.targetId, enabled: next });
+      else if (node.toggleKind === 'gadget') send({ type: 'gadget_toggle', id: node.targetId, enabled: next });
       else if (node.toggleKind === 'a2a') send({ type: 'connector_toggle', id: node.targetId, enabled: next });
     };
 
@@ -276,7 +277,7 @@
           b.type = 'button';
           b.className = `cat-item${pickedCatalog?.id === c.id ? ' sel' : ''}`;
           b.style.borderColor = `${c.color}66`;
-          b.innerHTML = `${B ? B.iconSvg(c.brand || c.id, 14) : ''}<span>${B ? B.esc(c.label) : c.label}</span>`;
+          b.innerHTML = `${B ? B.iconSvg(c.brand || c.id, 14) : ''}<span>${esc(c.label)}</span>`;
           b.addEventListener('click', () => { pickedCatalog = c; renderCatalogs(); });
           return b;
         }));
@@ -305,7 +306,7 @@
           b.type = 'button';
           b.className = 'cat-item';
           b.style.borderColor = `${s.color || '#38bdf8'}66`;
-          b.innerHTML = `${B ? B.iconSvg(s.brand || 'skill', 14, 'skill') : ''}<span>+ ${B ? B.esc(s.name) : s.name}</span>`;
+          b.innerHTML = `${B ? B.iconSvg(s.brand || 'skill', 14, 'skill') : ''}<span>+ ${esc(s.name)}</span>`;
           b.addEventListener('click', () => { showFeedback(`Installiere „${s.name}“…`); send({ type: 'skill_install', slug: s.slug }); });
           return b;
         }));
@@ -422,6 +423,14 @@
           vb.addEventListener('click', () => send({ type: 'skill_view', slug: node.targetId }));
           insActions.appendChild(vb);
         }
+        if (node.group === 'gadget') {
+          for (const [team, label] of [['bayern', 'Test: Tor!'], ['opponent', 'Test: Gegentor']]) {
+            const tb = document.createElement('button');
+            tb.type = 'button'; tb.className = 'mini-btn'; tb.textContent = label;
+            tb.addEventListener('click', () => send({ type: 'gadget_test', id: node.targetId, team }));
+            insActions.appendChild(tb);
+          }
+        }
         if (node.removable) {
           const rb = document.createElement('button');
           rb.type = 'button'; rb.className = 'mini-btn bad'; rb.textContent = 'Entfernen';
@@ -478,11 +487,13 @@
       document.getElementById('viz-title').textContent = (data.title || '3D VISUALISIERUNG').toUpperCase();
       document.getElementById('viz-sub').textContent = data.subtitle || `${data.nodes?.length || 0} Knoten`;
       for (const b of document.querySelectorAll('.tab-btn[data-view]')) b.classList.toggle('active', b.dataset.view === currentView);
+      syncAddButtons();
 
       const nodes = data.nodes || [];
       currentNodes = nodes;
       const ring1 = nodes.filter((n) => n.ring === 1);
-      const ring2 = nodes.filter((n) => n.ring >= 2);
+      const ring2 = nodes.filter((n) => n.ring === 2);
+      const ring3 = nodes.filter((n) => n.ring >= 3); // documents: an outer ring, each near its folder
       const coords = new Map();
 
       nodes.forEach((n) => {
@@ -496,9 +507,13 @@
         const a = (i / Math.max(1, ring2.length)) * Math.PI * 2 + 0.4;
         coords.set(n.id, new THREE.Vector3(Math.cos(a) * 15.5, Math.cos(a * 3) * 3.4, Math.sin(a) * 15.5));
       });
+      ring3.forEach((n, i) => {
+        const a = (i / Math.max(1, ring3.length)) * Math.PI * 2 + 0.2;
+        coords.set(n.id, new THREE.Vector3(Math.cos(a) * 22, Math.sin(a * 4) * 3, Math.sin(a) * 22));
+      });
 
       // Subtle orbital reference rings
-      for (const rad of [8.5, 15.5]) {
+      for (const rad of ring3.length ? [8.5, 15.5, 22] : [8.5, 15.5]) {
         const ringGeo = new THREE.TorusGeometry(rad, 0.035, 8, 96);
         const ringMat = new THREE.MeshBasicMaterial({ color: 0x1d4a48, transparent: true, opacity: 0.45 });
         const ringMesh = new THREE.Mesh(ringGeo, ringMat);
@@ -539,7 +554,7 @@
         lbl.className = 'node-tag';
         const bMeta = B?.metaOf(n.brand || n.id || n.label, n.group);
         if (bMeta && n.status !== 'gray') lbl.style.borderColor = `${bMeta.color}88`;
-        lbl.innerHTML = `${B ? B.iconSvg(n.brand || n.id || n.label, 12, n.group) : ''}<span>${B ? B.esc(n.label) : n.label}</span>`;
+        lbl.innerHTML = `${B ? B.iconSvg(n.brand || n.id || n.label, 12, n.group) : ''}<span>${esc(n.label)}</span>`;
         labelsLayer.appendChild(lbl);
         labelRefs.push({ node: n, grp, pos: p, el: lbl });
 
@@ -547,7 +562,7 @@
         li.className = 'node-item';
         li.dataset.nid = n.id;
         const stCol = STATUS_CSS[n.status] || (bMeta?.color || '#78ffe2');
-        li.innerHTML = `<span style="display:flex;align-items:center;gap:6px;min-width:0">${B ? B.iconSvg(n.brand || n.id || n.label, 14, n.group) : ''}<span class="dot" style="background:${stCol}"></span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${B ? B.esc(n.label) : n.label}</span></span>`;
+        li.innerHTML = `<span style="display:flex;align-items:center;gap:6px;min-width:0">${B ? B.iconSvg(n.brand || n.id || n.label, 14, n.group) : ''}<span class="dot" style="background:${esc(stCol)}"></span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(n.label)}</span></span>`;
         if (n.toggleable) {
           const sw = document.createElement('button');
           sw.type = 'button';
@@ -587,8 +602,15 @@
       if (nodes.length) selectNode(nodes[0]);
     }
 
+    // "+ Konnektor" only on the Konnektoren tab, "+ Skill" only on Plugins & Skills.
+    function syncAddButtons() {
+      const conn = document.getElementById('btn-add-conn'), skill = document.getElementById('btn-add-skill');
+      if (conn) conn.style.display = currentView === 'connectors' ? '' : 'none';
+      if (skill) skill.style.display = currentView === 'plugins' ? '' : 'none';
+    }
     function requestView(view) {
       currentView = view;
+      syncAddButtons();
       renderGraph(FALLBACKS[view]);
       if (invoke) invoke('sidecar_send', { msg: { type: 'viz_open', view } }).catch(() => {});
     }
@@ -601,9 +623,7 @@
       b.addEventListener('click', () => requestView(b.dataset.view));
     }
     document.getElementById('btn-refresh')?.addEventListener('click', () => requestView(currentView));
-    document.getElementById('btn-pop')?.addEventListener('click', () => {
-      if (invoke) invoke('open_viz_cmd', { view: currentView }).catch(() => {});
-    });
+    syncAddButtons();
     document.getElementById('btn-add-conn')?.addEventListener('click', () => {
       renderCatalogs();
       if (cardConn) cardConn.hidden = !cardConn.hidden;

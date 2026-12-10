@@ -225,10 +225,23 @@ impl Ctx {
         Ok(())
     }
     fn real_click(&self, x: f64, y: f64) -> Result<(), String> {
-        if let Some(name) = window_at(x, y).and_then(|u| hands_off(&u.exe)) {
-            return Err(format!("Blocked for safety: that spot is on {name}, and I never click in it."));
+        if let Some(u) = window_at(x, y) {
+            if let Some(name) = hands_off(&u.exe) {
+                return Err(format!("Blocked for safety: that spot is on {name}, and I never click in it."));
+            }
+            if elevated_above_me(u.pid) {
+                return Err(format!("Blocked for safety: {} is running as administrator.", u.app));
+            }
         }
         self.real()?;
+        if let Some(u) = window_at(x, y) {
+            if let Some(name) = hands_off(&u.exe) {
+                return Err(format!("Blocked for safety: {name} is at that spot, and I never click in it."));
+            }
+            if elevated_above_me(u.pid) {
+                return Err(format!("Blocked for safety: {} is running as administrator.", u.app));
+            }
+        }
         click(x, y);
         Ok(())
     }
@@ -834,6 +847,16 @@ impl Ctx {
             }
             "key" => {
                 let key = s_str(s, "key").unwrap_or("");
+                if let Some(name) = front_hands_off() {
+                    return Err(format!("Blocked for safety: {name} is in front, and I never type into it."));
+                }
+                if let Some((mods, vk)) = parse_combo(key) {
+                    let danger = (mods & crate::logic::MOD_WIN != 0 && matches!(vk, 0x52 | 0x58 | 0x4C))
+                        || ((mods & crate::logic::MOD_CTRL != 0) && (mods & crate::logic::MOD_ALT != 0) && vk == 0x2E);
+                    if danger {
+                        return Err(format!("Blocked for safety: OS shortcut \"{key}\" is not allowed."));
+                    }
+                }
                 self.emit_step("key", None, None, key, None);
                 if !press_key(key) {
                     return Err(format!("Step {n}: unknown key {key}"));
@@ -847,7 +870,7 @@ impl Ctx {
                 let global = s.get("global").and_then(Value::as_bool) == Some(true);
                 let (gx, gy) = if global { (x, y) } else { (self.w.r.x + x, self.w.r.y + y) };
                 self.emit_step("click_at", None, Some((gx, gy)), "", None);
-                click(gx, gy);
+                self.real_click(gx, gy)?;
                 self.done.push(format!("clicked at {},{}", x as i64, y as i64));
                 self.clicked_spot = true;
             }
@@ -1008,4 +1031,56 @@ pub fn act(arg: &str) -> ! {
         out(json!({ "ok": true, "done": c.done, "window": win_info(&w2), "controls": now, "texts": page_lines(&w2, 2000) }));
     }
     out(json!({ "ok": true, "done": c.done, "window": win_info(&c.w) }))
+}
+
+/// Type dictated text (and optional Return submit) directly into a locked target window/input field without stealing cursor afterward.
+pub fn type_focused(arg: &str) -> ! {
+    let plan: Value = serde_json::from_str(arg).unwrap_or(Value::Null);
+    let target = plan.get("window").and_then(Value::as_i64).map(|id| format!("window:{id}")).unwrap_or_else(|| "front".into());
+    let text = s_str(&plan, "text").unwrap_or("");
+    let submit = plan.get("submit").and_then(Value::as_bool) == Some(true);
+    let Some(w) = resolve(&target) else { crate::fail("No matching window is open.") };
+    if let Some(name) = hands_off(&w.exe) {
+        crate::fail(&format!("Blocked for safety: I never type into {name}."));
+    }
+    if elevated_above_me(w.pid) {
+        crate::fail(&format!("Blocked for safety: {} runs as administrator.", w.app));
+    }
+    if !bring_to_front(&w) {
+        crate::fail(&format!("Couldn't bring {} to the front.", w.app));
+    }
+    ms(40);
+    let mut f = focused_info();
+    if f.as_ref().is_some_and(|x| x.password) {
+        crate::fail("Blocked for safety: focused control is a password field.");
+    }
+    let needs_refocus = f.as_ref().is_none_or(|x| !x.editable && x.ct != CT_DOCUMENT && x.ct != CT_PANE && x.ct != CT_CUSTOM && x.ct != CT_WINDOW);
+    if needs_refocus {
+        if let Some(arr) = plan.get("bounds").and_then(Value::as_array).filter(|b| b.len() >= 4) {
+            if let (Some(bx), Some(by), Some(bw), Some(bh)) = (arr[0].as_f64(), arr[1].as_f64(), arr[2].as_f64(), arr[3].as_f64()) {
+                let cx = bx + (bw * 0.5).clamp(8.0, 96.0);
+                let cy = by + (bh * 0.5).clamp(6.0, 48.0);
+                if w.r.contains(cx, cy) {
+                    if let Some(u) = window_at(cx, cy) {
+                        if hands_off(&u.exe).is_none() && !elevated_above_me(u.pid) {
+                            click(cx, cy);
+                            ms(60);
+                            f = focused_info();
+                            if f.as_ref().is_some_and(|x| x.password) {
+                                crate::fail("Blocked for safety: clicked control is a password field.");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if !text.is_empty() {
+        type_text(text);
+        ms(30);
+    }
+    if submit {
+        press_combo(0, 0x0D);
+    }
+    out(json!({ "ok": true, "typed": text.chars().count(), "submitted": submit, "window": win_info(&w) }))
 }

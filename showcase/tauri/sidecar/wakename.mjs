@@ -21,3 +21,11 @@ export function cleanWakeName(raw) {
 }
 
 export const wakeName = (config) => config?.wakeName || DEFAULT_WAKE_NAME;
+
+const STANDBY_RE = /^(?:(?:hey|hi|hallo|okay|ok|ja|bitte|yo)\s+)*(?:(?:marvin|jarvis|jervis|glayos|ultren|sarah|adrian|rita(?:\s+x)?|alle(?:\s+instanzen)?|assist(?:ent|enten))[\s,!.:;-]+)?(?:bitte\s+)?(?:(?:(?:geht?|gehe|gehen|mach(?:t|e)?|schalt(?:e|et)?|versetz(?:e|t)?|ab)\s+)?(?:alle\s+)?(?:mal\s+)?(?:bitte\s+)?(?:in|auf)\s+(?:den\s+|die\s+|das\s+)?stand[\s-]?by(?:\s*(?:-\s*)?modus|\s+(?:gehen|schalten))?|stand[\s-]?by(?:\s*(?:-\s*)?modus|\s+(?:bitte|jetzt|ein|an))?|(?:geht?|gehe|schalt(?:e|et)?)\s+(?:in\s+(?:den\s+)?)?(?:schlafmodus|ruhezustand|schlafen)|schlafmodus|ruhezustand)[\s.!?]*$/i;
+
+/** Returns true when a spoken/typed line commands assistants to enter standby mode. */
+export function isStandbyCommand(raw) {
+  const t = String(raw ?? '').trim().replace(/\s+/g, ' ');
+  return !!t && !/(?:funktioniert|warum|wieso|nicht geht|kaputt|was ist|\?)/i.test(t) && STANDBY_RE.test(t);
+}
