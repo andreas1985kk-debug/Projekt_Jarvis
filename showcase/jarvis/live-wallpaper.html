@@ -86,17 +86,20 @@
     .hud-brand { display: flex; align-items: center; gap: 9px; min-width: 0; }
     .hud-tr { display: flex; align-items: center; gap: 5px; min-width: 0; }
     /* Small round buttons at the top right (yellow: shortcuts, magenta: model). */
-    .dot-btn { appearance: none; cursor: pointer; flex: none; width: 15px; height: 15px; padding: 0; border-radius: 50%; font: 700 8px/1 var(--mono); display: grid; place-items: center; }
-    .dot-btn.yellow { color: #1a1300; background: #f59e0b; border: 1px solid #fcd34d; box-shadow: 0 0 6px rgba(245, 158, 11, 0.45); }
-    .dot-btn.magenta { color: #2a0020; background: #e879f9; border: 1px solid #f5d0fe; box-shadow: 0 0 6px rgba(232, 121, 249, 0.5); }
-    .dot-btn:hover, .dot-btn.hover, .hud-sec.open > .dot-btn { filter: brightness(1.15); box-shadow: 0 0 10px currentColor; }
+    .dot-btn { appearance: none; cursor: pointer; flex: none; width: 16px; height: 16px; padding: 0; border-radius: 50%; font: 700 8px/1 var(--mono); display: grid; place-items: center; transition: border-color 140ms, background 140ms; }
+    .dot-btn.yellow { color: #1a1300; background: #f59e0b; border: 1px solid #fcd34d; }
+    .dot-btn.magenta { color: #2a0020; background: #e879f9; border: 1px solid #f5d0fe; }
+    .dot-btn:hover, .dot-btn.hover, .hud-sec.open > .dot-btn { filter: brightness(1.12); }
+    button:focus-visible { outline: 2px solid var(--accent-lo); outline-offset: 2px; }
+    #md-list::-webkit-scrollbar { width: 5px; }
+    #md-list::-webkit-scrollbar-thumb { background: var(--line-hi); border-radius: 999px; }
     .collapse-btn {
       appearance: none; cursor: pointer; flex: none; width: 22px; height: 22px; padding: 0; border-radius: 6px;
       display: grid; place-items: center; color: var(--ink-2);
       background: var(--surface); border: 1px solid var(--line);
-      transition: border-color 120ms, color 120ms, background 120ms, box-shadow 120ms;
+      transition: border-color 140ms, color 140ms, background 140ms;
     }
-    .collapse-btn:hover, .collapse-btn.hover { border-color: var(--accent); color: var(--accent); background: var(--surface-hover); box-shadow: 0 0 10px var(--accent-glow); }
+    .collapse-btn:hover, .collapse-btn.hover { border-color: var(--accent); color: var(--accent); background: var(--surface-hover); }
     .collapse-btn svg { transition: transform 180ms ease; }
     #jarvis-hud.collapsed { padding: 9px 13px; }
     #jarvis-hud.collapsed .hud-top { margin-bottom: 0; }
@@ -107,39 +110,43 @@
     .brain-bars[hidden] { display: none; }
     .brain-bars i { width: 3px; border-radius: 1px; background: var(--surface); border: 1px solid var(--line); }
     .brain-bars i:nth-child(1) { height: 5px; } .brain-bars i:nth-child(2) { height: 7px; } .brain-bars i:nth-child(3) { height: 10px; } .brain-bars i:nth-child(4) { height: 13px; }
-    .brain-bars i.on { background: #f59e0b; border-color: #fcd34d; box-shadow: 0 0 5px rgba(245, 158, 11, 0.6); }
-    .brain-bars.ready i.on { background: var(--ok); border-color: #86efac; box-shadow: 0 0 5px rgba(34, 197, 94, 0.6); }
+    .brain-bars i.on { background: #f59e0b; border-color: #fcd34d; }
+    .brain-bars.ready i.on { background: var(--ok); border-color: #86efac; }
     .brain-bars.loading i.tip { animation: act-pulse 0.9s ease-in-out infinite; }
     .orb {
       width: 20px; height: 20px; border-radius: 999px; flex-shrink: 0;
       background: radial-gradient(circle at 35% 35%, #e0e7ff 0%, #6366f1 55%, #312e81 100%);
-      box-shadow: 0 0 14px rgba(129, 140, 248, 0.8);
       animation: orbPulse 2.8s ease-in-out infinite;
     }
-    .orb.listening { background: radial-gradient(circle at 35% 35%, #dcfce7 0%, #22c55e 55%, #15803d 100%); box-shadow: 0 0 20px rgba(34, 197, 94, 0.95); animation-duration: 1.1s; }
-    .orb.thinking { background: radial-gradient(circle at 35% 35%, #fef3c7 0%, #f59e0b 55%, #b45309 100%); box-shadow: 0 0 20px rgba(245, 158, 11, 0.95); animation-duration: 0.9s; }
-    .orb.speaking { background: radial-gradient(circle at 35% 35%, #e0f2fe 0%, #38bdf8 55%, #0369a1 100%); box-shadow: 0 0 22px rgba(56, 189, 248, 0.95); animation-duration: 0.8s; }
-    .orb.working, .orb.busy { background: radial-gradient(circle at 35% 35%, #ede9fe 0%, #a78bfa 55%, #6d28d9 100%); box-shadow: 0 0 20px rgba(167, 139, 250, 0.95); animation-duration: 1.2s; }
-    .orb.error { background: radial-gradient(circle at 35% 35%, #fee2e2 0%, #ef4444 55%, #991b1b 100%); box-shadow: 0 0 20px rgba(239, 68, 68, 0.95); }
-    @keyframes orbPulse { 0%, 100% { transform: scale(1); opacity: 0.9; } 50% { transform: scale(1.12); opacity: 1; } }
+    .orb.listening { background: radial-gradient(circle at 35% 35%, #dcfce7 0%, #22c55e 55%, #15803d 100%); animation-duration: 1.1s; }
+    .orb.thinking { background: radial-gradient(circle at 35% 35%, #fef3c7 0%, #f59e0b 55%, #b45309 100%); animation-duration: 0.9s; }
+    .orb.speaking { background: radial-gradient(circle at 35% 35%, #e0f2fe 0%, #38bdf8 55%, #0369a1 100%); animation-duration: 0.8s; }
+    .orb.working, .orb.busy { background: radial-gradient(circle at 35% 35%, #ede9fe 0%, #a78bfa 55%, #6d28d9 100%); animation-duration: 1.2s; }
+    .orb.error { background: radial-gradient(circle at 35% 35%, #fee2e2 0%, #ef4444 55%, #991b1b 100%); }
+    @keyframes orbPulse { 0%, 100% { transform: scale(1); opacity: 0.9; } 50% { transform: scale(1.08); opacity: 1; } }
     .title { font: 700 13px/1.1 var(--display); letter-spacing: 0.01em; color: var(--ink); white-space: nowrap; }
-    .badge { font-size: 10px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--badge-border); color: var(--badge-ink); background: var(--badge-bg); white-space: nowrap; max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+    .badge { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--badge-border); color: var(--badge-ink); background: var(--badge-bg); white-space: nowrap; max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
     .status-row {
       display: flex; align-items: center; justify-content: space-between; gap: 8px;
-      padding: 6px 10px; border-radius: 10px; font-size: 11px; margin-bottom: 8px;
+      padding: 6px 10px; border-radius: 10px; font-size: 12px; margin-bottom: 8px;
       background: var(--panel-deep); border: 1px solid var(--line);
     }
-    .dot-stat { color: var(--accent-lo); font-size: 10.5px; white-space: nowrap; }
+    .dot-stat { color: var(--accent-lo); font-size: 11px; white-space: nowrap; }
     .quick-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin-bottom: 8px; }
     .quick-btn {
       appearance: none; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 3px;
-      padding: 6px 2px; border-radius: 9px; font: 600 9.8px/1.1 var(--mono); white-space: nowrap;
+      padding: 6px 2px; border-radius: 9px; font: 600 11px/1.1 var(--mono); white-space: nowrap;
       color: var(--ink); background: var(--surface); border: 1px solid var(--line);
-      transition: border-color 120ms, background 120ms, box-shadow 120ms;
+      transition: border-color 120ms, background 120ms;
     }
     .quick-btn:hover, .quick-btn.hover { border-color: var(--accent); background: var(--surface-hover); color: var(--ink); }
-    .quick-btn.on { border-color: var(--ok); background: rgba(16, 185, 129, 0.18); color: var(--ok); box-shadow: 0 0 12px var(--accent-glow); }
-    .quick-btn.live-on { border-color: var(--accent-lo); background: rgba(56, 189, 248, 0.18); color: var(--accent-lo); box-shadow: 0 0 12px rgba(56, 189, 248, 0.35); }
+    .quick-btn.on { border-color: var(--ok); background: rgba(16, 185, 129, 0.18); color: var(--ok); }
+    .quick-btn.rec { border-color: #facc15; background: rgba(250, 204, 21, 0.28); color: #fde047; animation: mic-rec 1s ease-in-out infinite; }
+    @keyframes mic-rec { 50% { background: rgba(250, 204, 21, 0.1); } }
+    .quick-btn.busy { border-color: #a78bfa; background: rgba(167, 139, 250, 0.22); color: #c4b5fd; animation: mic-busy 1.4s ease-in-out infinite; }
+    @keyframes mic-busy { 50% { background: rgba(167, 139, 250, 0.07); } }
+    @media (prefers-reduced-motion: reduce) { .quick-btn.rec, .quick-btn.busy { animation: none; } }
+    .quick-btn.live-on { border-color: var(--accent-lo); background: rgba(56, 189, 248, 0.18); color: var(--accent-lo); }
 
     /* Skill-Profil Dropdown */
     .wf-drop { position: relative; margin-bottom: 8px; }
@@ -147,9 +154,9 @@
       width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px;
       padding: 7px 10px; border-radius: 10px; cursor: pointer;
       background: var(--surface); border: 1px solid var(--line); color: var(--ink);
-      font: 500 11.5px/1.2 var(--mono); transition: border-color 120ms, box-shadow 120ms;
+      font: 500 11.5px/1.2 var(--mono); transition: border-color 140ms, background 140ms;
     }
-    .wf-trigger:hover, .wf-trigger.hover { border-color: var(--accent); box-shadow: 0 0 14px var(--accent-glow); }
+    .wf-trigger:hover, .wf-trigger.hover { border-color: var(--accent); background: var(--surface-hover); }
     .wf-menu {
       position: absolute; left: 0; right: 0; top: calc(100% + 5px); z-index: 50;
       display: none; flex-direction: column; gap: 3px; padding: 5px;
@@ -164,7 +171,7 @@
       background: var(--panel-deep); border: 1px solid transparent; color: var(--ink);
       font: 500 11px/1.25 var(--mono);
     }
-    .wf-opt small { color: var(--ink-3); font-size: 10px; }
+    .wf-opt small { color: var(--ink-3); font-size: 11px; }
     .wf-opt:hover, .wf-opt.hover { border-color: var(--accent); background: var(--surface-hover); color: var(--ink); }
 
     /* Extra windows: Hub & Gehirn / Kanban-Board + direkte IDE-Session-Buttons (Antigravity & Claude Code). */
@@ -172,39 +179,39 @@
     .ide-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; margin-bottom: 6px; }
     .ide-btn {
       padding: 5px 6px; border-radius: 8px; cursor: pointer; text-align: center;
-      font: 600 10px/1.2 var(--mono); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      font: 600 11px/1.2 var(--mono); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
       background: var(--surface); border: 1px solid var(--line);
-      transition: border-color 120ms, color 120ms, background 120ms, box-shadow 120ms;
+      transition: border-color 120ms, color 120ms, background 120ms;
     }
     .ide-btn:hover, .ide-btn.hover { border-color: var(--accent); color: var(--ink); background: var(--surface-hover); }
-    .ide-btn.live-on { border-color: var(--accent-lo); background: rgba(56, 189, 248, 0.22); color: var(--accent-lo); box-shadow: 0 0 10px rgba(56, 189, 248, 0.35); }
+    .ide-btn.live-on { border-color: var(--accent-lo); background: rgba(56, 189, 248, 0.22); color: var(--accent-lo); }
     .hud-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; padding-top: 5px; border-top: 1px solid var(--line); }
     .gear-btn {
       appearance: none; cursor: pointer; width: 26px; height: 24px; border-radius: 7px; flex: none;
       display: grid; place-items: center; font-size: 13px;
       border: 1px solid var(--line); background: var(--surface); color: var(--accent);
-      transition: border-color 140ms, background 140ms, transform 160ms;
+      transition: border-color 140ms, background 140ms;
     }
-    .gear-btn:hover, .gear-btn.hover { border-color: var(--accent); background: var(--surface-hover); transform: rotate(22deg); }
+    .gear-btn:hover, .gear-btn.hover { border-color: var(--accent); background: var(--surface-hover); }
     .viz-btn {
       padding: 6px 4px; border-radius: 8px; cursor: pointer; text-align: center;
-      font: 600 10.5px/1.2 var(--mono); color: var(--ink-2);
+      font: 600 11px/1.2 var(--mono); color: var(--ink-2);
       background: var(--surface); border: 1px solid var(--line);
       transition: border-color 120ms, color 120ms, background 120ms;
     }
     .viz-btn:hover, .viz-btn.hover { border-color: var(--accent); color: var(--ink); background: var(--surface-hover); }
-    .wf-foot { display: flex; justify-content: space-between; font-size: 10px; color: var(--ink-3); }
+    .wf-foot { display: flex; justify-content: space-between; font-size: 11px; color: var(--ink-3); }
     /* Collapsible parts of the HUD card: In the background (agents) at the top, the shortcuts at the bottom. */
     .hud-sec { margin: 6px 0 2px; }
     .sec-trigger {
       appearance: none; cursor: pointer; width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 6px;
-      padding: 5px 8px; border-radius: 8px; font: 700 10px/1.1 var(--mono); letter-spacing: 0.08em; text-transform: uppercase;
+      padding: 5px 8px; border-radius: 8px; font: 700 11px/1.1 var(--mono); letter-spacing: 0.06em; text-transform: uppercase;
       color: var(--ink-2); background: var(--panel-deep); border: 1px solid var(--line);
     }
     .sec-trigger:hover, .sec-trigger.hover { border-color: var(--accent); color: var(--ink); }
     .hud-sec:not(.open) > .sec-body { display: none; }
     .sec-arrow { font-size: 12px; line-height: 1; color: var(--accent); }
-    .sc-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; font: 700 10px/1.2 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+    .sc-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; font: 700 11px/1.2 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); }
     .sc-close { appearance: none; cursor: pointer; width: 22px; height: 22px; border-radius: 6px; font: 700 12px/1 var(--mono); color: var(--ink); background: var(--surface); border: 1px solid var(--line-hi); }
     .sc-close:hover, .sc-close.hover { border-color: var(--accent); color: var(--accent); }
     /* The shortcuts open as their own small window on a free spot of the desktop (around the icons, like the HUD). */
@@ -219,19 +226,19 @@
       padding: 8px 12px; border-radius: 10px; background: var(--panel); border: 1px solid #e879f9;
       box-shadow: 0 16px 38px rgba(0, 0, 0, 0.45); backdrop-filter: blur(10px); }
     #md-list { overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
-    .md-group { padding: 5px 2px 2px; font: 700 9.5px/1.2 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-3); }
-    .md-opt { appearance: none; cursor: pointer; text-align: left; padding: 5px 8px; border-radius: 6px; font: 500 11px/1.25 var(--mono);
+    .md-group { padding: 5px 2px 2px; font: 700 11px/1.2 var(--mono); letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-3); }
+    .md-opt { appearance: none; cursor: pointer; text-align: left; padding: 5px 8px; border-radius: 6px; font: 500 11.5px/1.25 var(--mono);
       color: var(--ink); background: var(--surface); border: 1px solid transparent; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .md-opt:hover, .md-opt.hover { border-color: #e879f9; color: var(--ink); }
     .md-opt.cur { color: #e879f9; border-color: rgba(232, 121, 249, 0.45); }
     /* Without the live background the window is only the HUD: it pops up over the card instead. */
     body.hud-only #sc-drawer, body.hud-only #md-drawer { left: 8px !important; top: 8px !important; width: calc(100% - 16px) !important; }
     .hud-act { display: flex; flex-direction: column; gap: 3px; margin: 3px 0 0; max-height: 170px; overflow: hidden; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-deep); }
-    .act-row { display: flex; align-items: center; gap: 6px; font-size: 10.5px; color: var(--ink-2); min-width: 0; }
+    .act-row { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--ink-2); min-width: 0; }
     .act-row .act-txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .act-row .act-tag { flex: none; max-width: 42%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 9px; color: var(--ink-3); }
+    .act-row .act-tag { flex: none; max-width: 42%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--ink-3); }
     .act-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--ink-3); }
-    .act-dot.working { background: #a78bfa; box-shadow: 0 0 6px #a78bfa; animation: act-pulse 1.2s ease-in-out infinite; }
+    .act-dot.working { background: #a78bfa; animation: act-pulse 1.2s ease-in-out infinite; }
     .act-dot.waiting { background: #f59e0b; }
     .act-dot.done, .act-dot.did { background: var(--ok); }
     .act-dot.failed, .act-dot.bad { background: #ef4444; }
@@ -240,23 +247,23 @@
     body.hud-only { background: var(--bg); }
     body.hud-only #neural-bg { display: none; }
     body.hud-only #jarvis-hud { left: 0 !important; top: 0 !important; width: 100%; min-height: 100%; border-radius: 0; box-shadow: none; transition: none; }
-    .sc-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 0; border-top: 1px dashed var(--line); font-size: 10.5px; }
+    .sc-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 0; border-top: 1px dashed var(--line); font-size: 11px; }
     .sc-row:first-of-type { border-top: 0; padding-top: 0; }
     .sc-desc { color: var(--ink-2); }
-    .sc-key { font: 700 10px/1.1 var(--mono); color: var(--accent); background: var(--surface); border: 1px solid var(--line-hi); border-radius: 4px; padding: 2px 6px; white-space: nowrap; }
+    .sc-key { font: 700 11px/1.1 var(--mono); color: var(--accent); background: var(--surface); border: 1px solid var(--line-hi); border-radius: 4px; padding: 2px 6px; white-space: nowrap; }
 
     /* Matrix/Computer-Stil Schreibmaschinen-Ticker auf freiem Desktop-Platz */
     #matrix-ticker {
       position: fixed; z-index: 15; width: 390px; max-width: calc(100vw - 32px); padding: 9px 12px;
       border-radius: 8px; pointer-events: none;
-      background: linear-gradient(180deg, rgba(2, 16, 12, 0.9), rgba(4, 24, 18, 0.84));
-      border: 1px solid rgba(52, 211, 153, 0.55); box-shadow: 0 0 22px rgba(16, 185, 129, 0.2), inset 0 0 18px rgba(16, 185, 129, 0.08);
+      background: linear-gradient(180deg, rgba(2, 16, 12, 0.92), rgba(4, 24, 18, 0.88));
+      border: 1px solid rgba(52, 211, 153, 0.50); box-shadow: 0 12px 26px rgba(0, 0, 0, 0.45);
       font: 500 11.5px/1.42 var(--mono); color: #6ee7b7;
       transition: left 420ms cubic-bezier(.22,1,.36,1), top 420ms cubic-bezier(.22,1,.36,1), border-color 220ms;
     }
     #matrix-ticker[hidden] { display: none; }
-    #matrix-ticker.goal { border-color: rgba(250, 204, 21, 0.88); color: #fef08a; box-shadow: 0 0 28px rgba(239, 68, 68, 0.42); }
-    .mt-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; font-size: 9.5px; letter-spacing: 0.08em; text-transform: uppercase; color: #34d399; }
+    #matrix-ticker.goal { border-color: rgba(250, 204, 21, 0.85); color: #fef08a; }
+    .mt-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: #34d399; }
     #matrix-ticker.goal .mt-head { color: #fca5a5; }
     .mt-cursor { display: inline-block; width: 7px; height: 12px; margin-left: 3px; vertical-align: -1px; background: currentColor; animation: mt-blink 0.85s steps(1) infinite; }
     @keyframes mt-blink { 50% { opacity: 0; } }
@@ -267,15 +274,15 @@
       position: fixed; left: 50%; top: 48%; transform: translate(-50%, -50%) scale(0.82);
       z-index: 16; pointer-events: none; text-align: center; opacity: 0;
       padding: 18px 34px; border-radius: 16px;
-      background: radial-gradient(circle at 50% 50%, rgba(127, 29, 29, 0.72), rgba(5, 18, 20, 0.86));
-      border: 2px solid rgba(250, 204, 21, 0.9); box-shadow: 0 0 60px rgba(239, 68, 68, 0.55);
+      background: radial-gradient(circle at 50% 50%, rgba(127, 29, 29, 0.78), rgba(5, 18, 20, 0.90));
+      border: 2px solid rgba(250, 204, 21, 0.9); box-shadow: 0 20px 44px rgba(0, 0, 0, 0.65);
       transition: opacity 280ms ease, transform 360ms cubic-bezier(.22,1,.36,1);
     }
     #goal-stage.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
-    #goal-stage.opp { background: radial-gradient(circle at 50% 50%, rgba(120, 53, 15, 0.72), rgba(5, 18, 20, 0.88)); border-color: rgba(245, 158, 11, 0.9); box-shadow: 0 0 48px rgba(245, 158, 11, 0.45); }
+    #goal-stage.opp { background: radial-gradient(circle at 50% 50%, rgba(120, 53, 15, 0.78), rgba(5, 18, 20, 0.90)); border-color: rgba(245, 158, 11, 0.9); }
     #goal-badge { font: 700 12px/1.2 var(--mono); letter-spacing: 0.16em; color: #fde047; margin-bottom: 4px; }
-    #goal-word { font: 900 72px/0.95 var(--display); letter-spacing: 0.06em; color: #ffffff; text-shadow: 0 0 28px rgba(239, 68, 68, 0.95), 0 0 10px rgba(250, 204, 21, 0.8); }
-    #goal-stage.opp #goal-word { text-shadow: 0 0 24px rgba(245, 158, 11, 0.9); }
+    #goal-word { font: 900 72px/0.95 var(--display); letter-spacing: 0.06em; color: #ffffff; }
+    #goal-stage.opp #goal-word { color: #fef3c7; }
     #goal-sub { margin-top: 6px; font: 600 14px/1.3 var(--mono); color: #fef2f2; }
     body.hud-only #goal-stage { display: none; }
   </style>
@@ -297,7 +304,7 @@
         <div id="hud-orb" class="orb"></div>
         <div>
           <div id="hud-name" class="title">J.A.R.V.I.S. LIVE</div>
-          <div id="hud-persona" style="font-size:10px;color:var(--ink-3);">Bereit · Win+D fest</div>
+          <div id="hud-persona" style="font-size:11px;color:var(--ink-3);">Bereit · Win+D fest</div>
         </div>
       </div>
       <div class="hud-tr">
@@ -364,7 +371,7 @@
 
     <div class="wf-foot hud-foot">
       <span id="hud-event">A2A Bus: Bereit</span>
-      <span style="display:inline-flex;align-items:center;gap:6px">
+      <span style="display:inline-flex;flex-direction:row;align-items:center;gap:6px;white-space:nowrap;flex:none">
         <span id="hud-clock">00:00</span>
         <button class="gear-btn hot-target" type="button" data-wf="open_settings" title="Einstellungen öffnen" aria-label="Einstellungen öffnen">⚙</button>
       </span>
@@ -528,6 +535,7 @@
         if (mdOpen && scOpen) setScOpen(false);
         mdBox?.classList.toggle('open', mdOpen);
         mdDrawer?.classList.toggle('open', mdOpen);
+        modelEl?.setAttribute('aria-expanded', String(mdOpen));
         if (mdOpen) { renderModels(); placeDrawer(mdDrawer, modelEl); }
         setTimeout(reportButtons, 30);
       }
@@ -536,6 +544,7 @@
         menuOpen = !!on;
         if (menuOpen && hudOnly && hudCollapsed) setHudCollapsed(false);
         drop.classList.toggle('open', menuOpen);
+        trigger?.setAttribute('aria-expanded', String(menuOpen));
         const dropTop = drop?.getBoundingClientRect?.().top || 0;
         drop.classList.toggle('up', hudOnly ? dropTop > window.innerHeight * 0.42 : (lastPos?.y ?? 0) > window.innerHeight * 0.45);
         setTimeout(reportButtons, 30);
@@ -547,6 +556,7 @@
         if (scOpen && mdOpen) setMdOpen(false);
         scBox?.classList.toggle('open', scOpen);
         scDrawer?.classList.toggle('open', scOpen);
+        scTrigger?.setAttribute('aria-expanded', String(scOpen));
         renderActivity(latestActivity);
         if (scOpen) placeShortcuts();
         setTimeout(reportButtons, 30);
@@ -625,8 +635,14 @@
         agentCode.textContent = hudOnly ? 'HUD' : slot.hits === 0 ? L('0 KOLL.', '0 HITS') : L(`${slot.hits} KONFL.`, `${slot.hits} HITS`);
         modelEl.title = `${L('KI-Modell wechseln', 'Change AI model')}: ${activeModel || L('Kein Modell', 'No model')}`;
         modelEl.setAttribute('aria-label', modelEl.title);
-        micBtn.classList.toggle('on', !!micBusy);
-        micBtn.textContent = micBusy ? L('🎙 Hört zu', '🎙 Listening') : L('🎙 Mikro', '🎙 Mic');
+        // While the brain works, a click on the mic would cut its answer: say so in its own colour.
+        // Yellow while it records; violet from the moment it stops recording until the answer has been spoken.
+        const micRec = hudPhase === 'listening' && !!micBusy;
+        const micWorking = !micRec && (!!micBusy || hudPhase === 'thinking' || hudPhase === 'working' || hudPhase === 'speaking');
+        micBtn.classList.toggle('rec', micRec);
+        micBtn.classList.toggle('busy', micWorking);
+        micBtn.textContent = micRec ? L('🎙 Nimmt auf…', '🎙 Recording…') : micWorking ? L('⏳ Arbeitet…', '⏳ Working…') : L('🎙 Mikro', '🎙 Mic');
+        micBtn.title = micWorking ? L('Antwort kommt – ein Klick bricht sie ab', 'Answer on its way – a click cancels it') : L('Mikrofon starten/stoppen (Strg+Alt)', 'Start/stop microphone (Ctrl+Alt)');
         liveBtn.classList.toggle('live-on', !!liveOpen);
         liveBtn.textContent = liveOpen ? L('● Live aktiv', '● Live on') : '● Live';
         setTimeout(reportButtons, 410);

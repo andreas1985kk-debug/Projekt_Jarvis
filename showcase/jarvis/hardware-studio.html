@@ -5,53 +5,134 @@
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>Marvin 3D-Sidekick Studio — Per Anhalter durch die Galaxis</title>
   <style>
-    :root { --bg: #0b0e14; --panel: rgba(13, 17, 24, 0.84); --border: rgba(255, 255, 255, 0.1); --cyan: #5ef2d6; --text: #e2e8f0; --muted: #94a3b8; }
+    :root {
+      --bg: #0b0e14;
+      --panel: rgba(15, 20, 29, 0.88);
+      --surface: rgba(255, 255, 255, 0.05);
+      --surface-hover: rgba(255, 255, 255, 0.11);
+      --border: rgba(148, 163, 184, 0.18);
+      --border-hi: rgba(94, 242, 214, 0.45);
+      --cyan: #5ef2d6;
+      --cyan-soft: rgba(94, 242, 214, 0.13);
+      --text: #eef2f7;
+      --muted: #a3b1c6;
+    }
     * { box-sizing: border-box; }
-    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; user-select: none; background: var(--bg); color: var(--text); font: 400 13px/1.45 "Segoe UI Variable Text", "Inter", system-ui, sans-serif; }
+    ::selection { background: rgba(94, 242, 214, 0.25); color: #fff; }
+    html, body {
+      margin: 0; width: 100%; height: 100%; overflow: hidden; user-select: none;
+      background: var(--bg); color: var(--text);
+      font: 400 14px/1.45 "Segoe UI Variable Text", "Inter", system-ui, sans-serif;
+    }
     body.checkerboard-bg {
       background-color: #181c24;
-      background-image: linear-gradient(45deg, #242a36 25%, transparent 25%), linear-gradient(-45deg, #242a36 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #242a36 75%), linear-gradient(-45deg, transparent 75%, #242a36 75%);
-      background-size: 24px 24px; background-position: 0 0, 0 12px, 12px -12px, -12px 0;
+      background-image:
+        linear-gradient(45deg, #242a36 25%, transparent 25%),
+        linear-gradient(-45deg, #242a36 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #242a36 75%),
+        linear-gradient(-45deg, transparent 75%, #242a36 75%);
+      background-size: 24px 24px;
+      background-position: 0 0, 0 12px, 12px -12px, -12px 0;
     }
     #viewport { position: fixed; inset: 0; cursor: grab; }
     #viewport:active { cursor: grabbing; }
     #viewport canvas { display: block; width: 100%; height: 100%; }
-    .glass { background: var(--panel); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); border: 1px solid var(--border); box-shadow: 0 20px 45px rgba(0,0,0,0.48); }
-    .badge-top { position: fixed; top: 16px; left: 16px; z-index: 20; display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-radius: 16px; }
-    .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 10px var(--cyan); }
-    .badge-top h1 { margin: 0; font-size: 14px; font-weight: 600; color: #fff; }
-    .badge-top h1 span { font-size: 11px; font-weight: 400; color: var(--muted); }
-    .badge-top p { margin: 1px 0 0; font: 400 10px/1.2 Consolas, monospace; color: var(--muted); letter-spacing: 0.12em; text-transform: uppercase; }
+
+    .glass {
+      background: var(--panel);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--border);
+      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.42);
+    }
+    button:focus-visible, input:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+
+    .badge-top {
+      position: fixed; top: 16px; left: 16px; z-index: 20;
+      display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-radius: 14px;
+    }
+    .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--cyan); flex: none; }
+    .badge-top h1 { margin: 0; font-size: 18px; font-weight: 650; letter-spacing: -0.015em; color: #fff; line-height: 1.2; }
+    .badge-top h1 span { font-size: 12.5px; font-weight: 500; color: var(--muted); margin-left: 6px; }
+    .badge-top p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+
     .top-actions { position: fixed; top: 16px; right: 16px; z-index: 30; display: flex; gap: 8px; }
-    .icon-btn { padding: 8px 12px; border-radius: 12px; color: var(--text); font-size: 12px; font-weight: 500; cursor: pointer; transition: background 0.18s; }
-    .icon-btn:hover { background: rgba(255,255,255,0.12); }
-    #speech-bubble { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); z-index: 25; max-width: 420px; padding: 10px 18px; border-radius: 16px; border-color: rgba(94,242,214,0.35); text-align: center; pointer-events: none; transition: opacity 0.25s; }
+    .icon-btn {
+      padding: 8px 13px; border-radius: 10px; color: var(--text); font-size: 13px; font-weight: 600;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 7px;
+      transition: background 150ms, border-color 150ms;
+    }
+    .icon-btn:hover { background: rgba(255, 255, 255, 0.10); border-color: rgba(255, 255, 255, 0.24); }
+    .icon-btn.active { border-color: var(--border-hi); color: var(--cyan); }
+
+    #speech-bubble {
+      position: fixed; top: 16px; left: 50%; transform: translateX(-50%); z-index: 25;
+      max-width: 440px; padding: 10px 18px; border-radius: 14px; border-color: var(--border-hi);
+      text-align: center; pointer-events: none; transition: opacity 200ms;
+    }
     #speech-bubble.hidden { display: none; }
-    #speech-text { margin: 0; font-style: italic; font-size: 13.5px; color: #f1f5f9; }
-    .hint-bottom { position: fixed; bottom: 16px; left: 16px; z-index: 20; padding: 8px 14px; border-radius: 12px; font-size: 11px; color: var(--muted); display: flex; gap: 8px; pointer-events: none; }
-    .hint-bottom b { color: #e2e8f0; }
-    aside { position: fixed; top: 64px; right: 16px; bottom: 16px; width: 312px; z-index: 20; border-radius: 18px; display: flex; flex-direction: column; overflow: hidden; transition: opacity 0.25s, transform 0.25s; }
-    aside.collapsed { opacity: 0; transform: scale(0.95); pointer-events: none; }
-    .panel-head { padding: 12px 16px; border-bottom: 1px solid rgba(255,255,255,0.09); display: flex; align-items: center; justify-content: space-between; font: 500 11px/1 Consolas, monospace; text-transform: uppercase; letter-spacing: 0.08em; }
-    .pill { color: var(--cyan); background: rgba(94,242,214,0.12); padding: 3px 8px; border-radius: 999px; font-size: 10px; }
+    #speech-text { margin: 0; font-style: italic; font-size: 13.5px; color: var(--text); }
+
+    .hint-bottom {
+      position: fixed; bottom: 16px; left: 16px; z-index: 20; padding: 8px 14px; border-radius: 10px;
+      font-size: 12px; color: var(--muted); display: flex; gap: 10px; pointer-events: none;
+    }
+    .hint-bottom b { color: var(--text); font-weight: 600; }
+
+    aside {
+      position: fixed; top: 64px; right: 16px; bottom: 16px; width: 320px; z-index: 20;
+      border-radius: 14px; display: flex; flex-direction: column; overflow: hidden;
+      transition: opacity 180ms ease, transform 180ms ease;
+    }
+    aside.collapsed { opacity: 0; transform: translateY(-6px) scale(0.98); pointer-events: none; }
+
+    .panel-head {
+      padding: 12px 16px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 12.5px; font-weight: 650; letter-spacing: 0.02em;
+    }
+    .pill { color: var(--cyan); background: var(--cyan-soft); border: 1px solid rgba(94, 242, 214, 0.28); padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+
     .panel-body { padding: 14px 16px; overflow-y: auto; flex: 1; display: grid; gap: 14px; align-content: start; }
-    .sec { padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.08); }
+    .panel-body::-webkit-scrollbar { width: 6px; }
+    .panel-body::-webkit-scrollbar-thumb { background: var(--border); border-radius: 999px; }
+
+    .sec { padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
     .sec:first-child { padding-top: 0; border-top: none; }
-    .lbl { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font: 500 10.5px/1.2 Consolas, monospace; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+    .lbl {
+      display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;
+      font-size: 12px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums;
+    }
     .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
     .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
     .grid6 { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-bottom: 8px; }
-    button { border: 1px solid rgba(255,255,255,0.08); background: rgba(255,255,255,0.05); color: var(--muted); font: inherit; font-size: 11.5px; font-weight: 500; padding: 7px 10px; border-radius: 9px; cursor: pointer; transition: all 0.15s; }
-    button:hover { background: rgba(255,255,255,0.12); color: #fff; }
-    button.active { background: rgba(255,255,255,0.18); border-color: rgba(94,242,214,0.55); color: #fff; }
-    .btn-sigh { width: 100%; margin-top: 8px; background: linear-gradient(90deg, rgba(20,184,166,0.22), rgba(6,182,212,0.22)); border-color: rgba(94,242,214,0.38); color: var(--cyan); font-weight: 600; }
-    .color-btn { height: 26px; padding: 0; border-radius: 8px; }
-    .color-btn.ring { box-shadow: 0 0 0 2px #fff; }
-    .row-sw { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: #cbd5e1; cursor: pointer; margin-bottom: 7px; }
+
+    .panel-body button {
+      border: 1px solid var(--border); background: var(--surface); color: var(--muted);
+      font: inherit; font-size: 12.5px; font-weight: 550; padding: 7px 10px; border-radius: 8px;
+      cursor: pointer; transition: background 140ms, border-color 140ms, color 140ms;
+    }
+    .panel-body button:hover { background: var(--surface-hover); color: #fff; border-color: rgba(255, 255, 255, 0.24); }
+    .panel-body button.active { background: var(--cyan-soft); border-color: var(--border-hi); color: #fff; }
+    .btn-sigh {
+      width: 100%; margin-top: 8px; background: var(--cyan-soft) !important;
+      border-color: var(--border-hi) !important; color: var(--cyan) !important; font-weight: 600 !important;
+    }
+    .btn-sigh:hover { background: rgba(94, 242, 214, 0.22) !important; color: #fff !important; }
+
+    .color-btn { height: 26px; padding: 0 !important; border-radius: 7px; }
+    .color-btn.ring { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px #fff; }
+
+    .row-sw { display: flex; align-items: center; justify-content: space-between; font-size: 13px; color: #d6e0ec; cursor: pointer; margin-bottom: 8px; }
     .row-sw:last-child { margin-bottom: 0; }
+    .row-sw input[type="checkbox"] { accent-color: var(--cyan); width: 15px; height: 15px; cursor: pointer; }
+
     input[type="range"] { width: 100%; accent-color: var(--cyan); cursor: pointer; }
-    .range-sub { display: flex; justify-content: space-between; font: 400 10px/1 Consolas, monospace; color: #64748b; margin-top: 3px; }
-    .color-pick-row { display: flex; justify-content: space-between; align-items: center; background: rgba(255,255,255,0.05); padding: 5px 10px; border-radius: 10px; font-size: 11px; }
+    .range-sub { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 3px; font-variant-numeric: tabular-nums; }
+    .color-pick-row {
+      display: flex; justify-content: space-between; align-items: center; background: var(--surface);
+      border: 1px solid var(--border); padding: 6px 10px; border-radius: 8px; font-size: 12.5px; cursor: pointer;
+    }
     input[type="color"] { width: 24px; height: 24px; border: 0; padding: 0; background: transparent; cursor: pointer; }
   </style>
 </head>
@@ -60,19 +141,19 @@
   <div class="glass badge-top">
     <div class="dot" id="status-dot"></div>
     <div>
-      <h1 id="studio-title">MARVIN <span>GPP-Chibi</span></h1>
+      <h1 id="studio-title"><span id="studio-title-main">MARVIN</span><span id="studio-title-sub">GPP-Chibi</span></h1>
       <p id="studio-badge">3D Sidekick Studio · Anhalter-Design</p>
     </div>
   </div>
-  <div id="speech-bubble" class="glass hidden"><p id="speech-text"></p></div>
-  <div class="glass hint-bottom"><span><b>Klick auf Marvin:</b> Seufzen</span><span>|</span><span><b>Ziehen:</b> Drehen</span><span>|</span><span><b>Scrollen:</b> Zoom</span></div>
+  <div id="speech-bubble" class="glass hidden" role="status" aria-live="polite"><p id="speech-text"></p></div>
+  <div class="glass hint-bottom" id="hint-bottom"><span><b>Klick auf Marvin:</b> Seufzen</span><span>·</span><span><b>Ziehen:</b> Drehen</span><span>·</span><span><b>Scrollen:</b> Zoom</span></div>
   <div class="top-actions">
-    <button type="button" id="btn-panel" class="glass icon-btn">Einstellungen</button>
-    <button type="button" id="toggle-panel-btn" class="glass icon-btn">Studio</button>
+    <button type="button" id="btn-panel" class="glass icon-btn" title="Öffnet das Jarvis-Einstellungsfenster">Jarvis-Panel</button>
+    <button type="button" id="toggle-panel-btn" class="glass icon-btn active" aria-expanded="true" aria-controls="studio-panel">Leiste ausblenden</button>
   </div>
 
-  <aside id="studio-panel" class="glass">
-    <div class="panel-head"><span>CAD-Steuerung</span><span class="pill">Offline 3D</span></div>
+  <aside id="studio-panel" class="glass" aria-label="3D-Studio Steuerung">
+    <div class="panel-head"><span>3D-Steuerung</span><span class="pill">Offline 3D</span></div>
     <div class="panel-body">
       <div class="sec">
         <div class="lbl"><span>3D-Roboter-Modus</span></div>
@@ -109,16 +190,21 @@
         <div class="range-sub"><span>60 %</span><span>74 % Ideal</span><span>80 %</span></div>
       </div>
       <div class="sec" id="color-sec">
-        <div class="lbl"><span>Augen- &amp; LED-Farbe</span><label style="font-size:10px;text-transform:none;letter-spacing:0;cursor:pointer"><input type="checkbox" id="toggle-auto-color" checked> Auto</label></div>
-        <div class="grid6">
-          <button type="button" data-color="#5ef2d6" class="color-btn ring" style="background:#5ef2d6" title="Cyan-Mint"></button>
-          <button type="button" data-color="#59b8ff" class="color-btn" style="background:#59b8ff" title="Eisblau"></button>
-          <button type="button" data-color="#ffb84d" class="color-btn" style="background:#ffb84d" title="Bernstein"></button>
-          <button type="button" data-color="#c084fc" class="color-btn" style="background:#c084fc" title="Purpur"></button>
-          <button type="button" data-color="#ff4d5a" class="color-btn" style="background:#ff4d5a" title="Alarmrot"></button>
-          <button type="button" data-color="#34d399" class="color-btn" style="background:#34d399" title="Smaragd"></button>
+        <div class="lbl">
+          <span>Augen- &amp; LED-Farbe</span>
+          <label style="font-size:12px; cursor:pointer; display:inline-flex; align-items:center; gap:5px;">
+            <input type="checkbox" id="toggle-auto-color" checked> Auto
+          </label>
         </div>
-        <label class="color-pick-row"><span>Eigene Farbe</span><input type="color" id="custom-color-picker" value="#5ef2d6"></label>
+        <div class="grid6">
+          <button type="button" data-color="#5ef2d6" class="color-btn ring" style="background:#5ef2d6" aria-label="Cyan-Mint" title="Cyan-Mint"></button>
+          <button type="button" data-color="#59b8ff" class="color-btn" style="background:#59b8ff" aria-label="Eisblau" title="Eisblau"></button>
+          <button type="button" data-color="#ffb84d" class="color-btn" style="background:#ffb84d" aria-label="Bernstein" title="Bernstein"></button>
+          <button type="button" data-color="#c084fc" class="color-btn" style="background:#c084fc" aria-label="Purpur" title="Purpur"></button>
+          <button type="button" data-color="#ff4d5a" class="color-btn" style="background:#ff4d5a" aria-label="Alarmrot" title="Alarmrot"></button>
+          <button type="button" data-color="#34d399" class="color-btn" style="background:#34d399" aria-label="Smaragd" title="Smaragd"></button>
+        </div>
+        <label class="color-pick-row"><span>Eigene Farbe</span><input type="color" id="custom-color-picker" value="#5ef2d6" aria-label="Eigene Augen- und LED-Farbe"></label>
       </div>
       <div class="sec" id="scene-sec">
         <div class="lbl"><span>Beleuchtung &amp; Szene</span></div>
@@ -136,14 +222,14 @@
       <div class="sec" id="opt-sec">
         <div class="lbl"><span>Optionen</span></div>
         <label class="row-sw"><span>Maus-Tracking</span><input type="checkbox" id="toggle-tracking" checked></label>
-        <label class="row-sw"><span>Anhalter-Handtuch</span><input type="checkbox" id="toggle-towel" checked></label>
+        <label class="row-sw" id="opt-towel"><span>Anhalter-Handtuch</span><input type="checkbox" id="toggle-towel" checked></label>
         <label class="row-sw"><span>CAD-Wireframe</span><input type="checkbox" id="toggle-wireframe"></label>
         <label class="row-sw"><span>Auto-Rotation</span><input type="checkbox" id="toggle-spin"></label>
-        <label class="row-sw"><span>Test-Gang (Schlurfen)</span><input type="checkbox" id="toggle-walk"></label>
+        <label class="row-sw" id="opt-walk"><span>Test-Gang (Schlurfen)</span><input type="checkbox" id="toggle-walk"></label>
       </div>
       <div class="sec grid2">
-        <button type="button" id="btn-reset-cam">Reset</button>
-        <button type="button" id="btn-snapshot" style="color:#fff;background:rgba(255,255,255,0.12)">Snapshot PNG</button>
+        <button type="button" id="btn-reset-cam">Kamera Reset</button>
+        <button type="button" id="btn-snapshot" style="color:#fff;">Snapshot PNG</button>
       </div>
     </div>
   </aside>
@@ -171,13 +257,20 @@
       let curModel = 'marvin', curFinish = 'spaceblack', curMode = 'depressed', autoSpin = false, autoColor = true, lastQ = -1, bTimer = null;
       const MOODS = { depressed: '#5ef2d6', listening: '#59b8ff', thinking: '#ffb84d', speaking: '#34d399', annoyed: '#ff4d5a', floating: '#c084fc' };
       const showQuote = () => {
+        if (curModel !== 'marvin') return;
         let i; do { i = Math.floor(Math.random() * QUOTES.length); } while (i === lastQ); lastQ = i;
         bText.textContent = QUOTES[i]; bubble.classList.remove('hidden'); clearTimeout(bTimer);
         bTimer = setTimeout(() => bubble.classList.add('hidden'), 5000);
       };
+      const syncColorButtons = (hex) => {
+        const target = String(hex || '').toLowerCase();
+        document.querySelectorAll('.color-btn').forEach((x) => x.classList.toggle('ring', String(x.dataset.color || '').toLowerCase() === target));
+      };
       const setDot = (hex) => {
-        const d = document.getElementById('status-dot'); d.style.backgroundColor = hex; d.style.boxShadow = `0 0 10px ${hex}`;
+        const d = document.getElementById('status-dot');
+        d.style.backgroundColor = hex;
         document.getElementById('custom-color-picker').value = hex;
+        syncColorButtons(hex);
       };
       let view = window.Jarvis.unibody3d.mount(vp, { model: 'marvin', finish: curFinish, state: curMode, orbit: true, studioFloor: true, distance: 4.5, onSigh: showQuote });
       requestAnimationFrame(() => view?.resize());
@@ -185,12 +278,32 @@
       const syncUi = () => {
         const m = curModel === 'marvin';
         document.title = m ? 'Marvin 3D-Sidekick Studio — Per Anhalter durch die Galaxis' : 'Projekt Jarvis — 3D-Hardware-Studio';
-        document.getElementById('studio-title').innerHTML = m ? 'MARVIN <span>GPP-Chibi</span>' : 'J.A.R.V.I.S. <span>Unibody</span>';
-        document.getElementById('studio-badge').textContent = m ? '3D Sidekick Studio · Anhalter-Design' : 'Unibody-Kopf · Apple-Glass';
+        document.getElementById('studio-title-main').textContent = m ? 'MARVIN' : 'J.A.R.V.I.S.';
+        document.getElementById('studio-title-sub').textContent = m ? 'GPP-Chibi' : 'Unibody';
+        document.getElementById('studio-badge').textContent = m ? '3D Sidekick Studio · Anhalter-Design' : 'Unibody-Kopf · Desktop-Ansicht';
         document.getElementById('finish-lbl').textContent = m ? 'Marvin-Stil (Gehäuse)' : 'Gehäuse-Finish (Kopf)';
         const fb = { titanium: m ? 'Weiß' : 'Titan', spaceblack: m ? 'Anthrazit' : 'Space Black', crimson: 'Rot', silver: 'Silber', gold: 'Gold' };
         document.querySelectorAll('#finish-row button').forEach((b) => { if (fb[b.dataset.finish]) b.textContent = fb[b.dataset.finish]; });
-        for (const id of ['ratio-sec', 'color-sec', 'scene-sec']) document.getElementById(id).style.display = m ? '' : 'none';
+        for (const id of ['ratio-sec', 'color-sec', 'scene-sec', 'opt-towel', 'opt-walk', 'btn-sigh']) {
+          const el = document.getElementById(id);
+          if (el) el.style.display = m ? '' : 'none';
+        }
+        const hintAction = m ? 'Klick auf Marvin:' : 'Klick auf Kopf:';
+        const hintResult = m ? 'Seufzen' : 'Status-Feedback';
+        const hintEl = document.getElementById('hint-bottom');
+        if (hintEl) {
+          hintEl.textContent = '';
+          const addHint = (bold, txt) => {
+            const sp = document.createElement('span');
+            const b = document.createElement('b');
+            b.textContent = bold + ' ';
+            sp.append(b, document.createTextNode(txt));
+            return sp;
+          };
+          const sep = () => Object.assign(document.createElement('span'), { textContent: '·' });
+          hintEl.append(addHint(hintAction, hintResult), sep(), addHint('Ziehen:', 'Drehen'), sep(), addHint('Scrollen:', 'Zoom'));
+        }
+        if (!m) bubble.classList.add('hidden');
       };
       syncUi();
 
@@ -221,7 +334,7 @@
       document.getElementById('btn-sigh').addEventListener('click', () => view?.triggerSigh?.());
       document.getElementById('slider-head-ratio').addEventListener('input', (e) => { const v = Number(e.target.value); document.getElementById('head-ratio-label').textContent = `${v} %`; view?.setHeadRatio?.(v); });
       document.getElementById('toggle-auto-color').addEventListener('change', (e) => { autoColor = e.target.checked; if (autoColor && MOODS[curMode]) { view?.setEyeColor?.(MOODS[curMode], true); setDot(MOODS[curMode]); } });
-      document.querySelectorAll('.color-btn').forEach((b) => b.addEventListener('click', () => { autoColor = false; document.getElementById('toggle-auto-color').checked = false; document.querySelectorAll('.color-btn').forEach((x) => x.classList.toggle('ring', x === b)); view?.setEyeColor?.(b.dataset.color, false); setDot(b.dataset.color); }));
+      document.querySelectorAll('.color-btn').forEach((b) => b.addEventListener('click', () => { autoColor = false; document.getElementById('toggle-auto-color').checked = false; view?.setEyeColor?.(b.dataset.color, false); setDot(b.dataset.color); }));
       document.getElementById('custom-color-picker').addEventListener('input', (e) => { autoColor = false; document.getElementById('toggle-auto-color').checked = false; view?.setEyeColor?.(e.target.value, false); setDot(e.target.value); });
       document.getElementById('scene-row').addEventListener('click', (e) => { const b = e.target.closest('button[data-scene]'); if (!b) return; document.body.classList.toggle('checkerboard-bg', b.dataset.scene === 'transparent'); view?.setScenePreset?.(b.dataset.scene); document.querySelectorAll('#scene-row button').forEach((x) => x.classList.toggle('active', x === b)); });
       document.getElementById('toggle-tracking').addEventListener('change', (e) => view?.setTracking?.(e.target.checked));
@@ -232,7 +345,15 @@
       document.getElementById('size-range').addEventListener('input', (e) => { const v = Number(e.target.value); document.getElementById('size-val').textContent = `${v} px`; send({ type: 'menu', id: `unibody_size:${v}` }); });
       vp.addEventListener('pointermove', (e) => { const r = vp.getBoundingClientRect(); if (r.width && r.height) view?.setGaze?.(((e.clientX - r.left) / r.width) * 2 - 1, ((e.clientY - r.top) / r.height) * 2 - 1); });
       vp.addEventListener('pointerleave', () => view?.setGaze?.(0, 0));
-      document.getElementById('toggle-panel-btn').addEventListener('click', () => document.getElementById('studio-panel').classList.toggle('collapsed'));
+
+      const panelAside = document.getElementById('studio-panel');
+      const toggleBtn = document.getElementById('toggle-panel-btn');
+      toggleBtn.addEventListener('click', () => {
+        const collapsed = panelAside.classList.toggle('collapsed');
+        toggleBtn.classList.toggle('active', !collapsed);
+        toggleBtn.setAttribute('aria-expanded', String(!collapsed));
+        toggleBtn.textContent = collapsed ? 'Leiste einblenden' : 'Leiste ausblenden';
+      });
       document.getElementById('btn-panel').addEventListener('click', () => send({ type: 'menu', id: 'panel' }));
       document.getElementById('btn-reset-cam').addEventListener('click', () => view?.resetCamera?.());
       document.getElementById('btn-snapshot').addEventListener('click', () => {

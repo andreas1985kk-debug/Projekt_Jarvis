@@ -8,7 +8,7 @@ import { plain as stripCues } from './voicestudio.mjs';
 export const PIPER_RATE = 22050;
 export const PIPER_PROFILES = {
   jarvis: { id: 'jarvis', model: 'de_DE-thorsten-high', lengthScale: 0.94, noiseScale: 0.55, noiseW: 0.7, playScale: 1.03, speaker: null },
-  marvin: { id: 'marvin', model: 'de_DE-thorsten_emotional-medium', lengthScale: 1.08, noiseScale: 0.50, noiseW: 0.75, playScale: 0.90, speaker: 5 },
+  marvin: { id: 'marvin', model: 'de_DE-thorsten_emotional-medium', lengthScale: 0.72, noiseScale: 0.68, noiseW: 0.82, playScale: 0.96, speaker: 5 },
 };
 const CUE_SPEAKERS = [
   [/\b(?:sigh|sighing|tired|exhausted|sad|weary|sleepy|bored)\b/i, 'sleepy'],
@@ -90,7 +90,7 @@ export class PiperVoice {
       ?? st.voices.find((v) => v.id === this.prof.model)
       ?? st.voices[0];
     const p = this.prof;
-    const args = ['--model', this.selected.path, '--length_scale', String(p.lengthScale), '--noise_scale', String(p.noiseScale), '--noise_w', String(p.noiseW), '--sentence_silence', '0.12', '--output_raw', '--json-input', '-q'];
+    const args = ['--model', this.selected.path, '--length_scale', String(p.lengthScale), '--noise_scale', String(p.noiseScale), '--noise_w', String(p.noiseW), '--sentence_silence', '0.06', '--output_raw', '--json-input', '-q'];
     if (st.espeakData) args.push('--espeak_data', st.espeakData);
     if (this.selected.speakers) args.push('--speaker', String(p.speaker ?? this.selected.speakers.neutral ?? 0));
     try {
