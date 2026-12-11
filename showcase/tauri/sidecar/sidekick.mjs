@@ -4453,7 +4453,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
         : 'Lokaler Anruf-Link kopiert (für unterwegs bitte Cloudflare-Tunnel aktivieren).');
     })().catch((e) => panelNote(e.message, true));
   }
-  else if (m.type === 'answer') { pending.get(m.id)?.(m.text ?? null); pending.delete(m.id); }
+  else if (m.type === 'answer') { pending.get(m.id)?.(m.text ?? null); pending.delete(m.id); ui({ kind: 'cancel_ask', id: m.id }); } // closes the same question on the other screens
   else if (m.type === 'ui_ready') {
     retired.then((notes) => { if (notes.length) { retired = Promise.resolve([]); say(`${notes.join(' ')} Do it on the Model page in ${PANEL}.`, 'concerned'); } });
     ui({ kind: 'sound', on: config.sound });
