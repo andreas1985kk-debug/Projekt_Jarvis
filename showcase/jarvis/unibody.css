@@ -68,10 +68,10 @@ html[data-ui-style="unibody"] #stage.ub-stage-suppressed {
 
 .ub-apple-glass {
   background: var(--ub-glass);
-  backdrop-filter: blur(26px) saturate(165%);
-  -webkit-backdrop-filter: blur(26px) saturate(165%);
+  backdrop-filter: blur(20px) saturate(145%);
+  -webkit-backdrop-filter: blur(20px) saturate(145%);
   border: 1px solid var(--ub-glass-border);
-  box-shadow: 0 24px 54px -12px rgba(2, 6, 23, 0.68), 0 0 0 1px rgba(15, 23, 42, 0.45), inset 0 1px 0 var(--ub-glass-hi);
+  box-shadow: 0 18px 40px -12px rgba(2, 6, 23, 0.62), inset 0 1px 0 rgba(255, 255, 255, 0.10);
 }
 
 /* 3D Torso-Bot Desktop Companion Container */
@@ -165,13 +165,12 @@ html[data-ui-style="unibody"] #stage.ub-stage-suppressed {
   width: 2.5px;
   height: 10px;
   border-radius: 2px;
-  background: rgba(90, 200, 250, 0.5);
-  box-shadow: 0 0 7px rgba(90, 200, 250, 0.65);
-  transition: all 0.25s ease;
+  background: rgba(90, 200, 250, 0.55);
+  transition: background 0.25s ease;
 }
-.ub-bot.is-live .ub-ear-dot { background: var(--ub-oled-green); box-shadow: 0 0 9px var(--ub-oled-green); }
-.ub-bot.is-muted .ub-ear-dot { background: var(--ub-oled-red); box-shadow: 0 0 9px var(--ub-oled-red); }
-.ub-bot.is-thinking .ub-ear-dot { background: var(--ub-oled-purple); box-shadow: 0 0 9px var(--ub-oled-purple); }
+.ub-bot.is-live .ub-ear-dot { background: var(--ub-oled-green); }
+.ub-bot.is-muted .ub-ear-dot { background: var(--ub-oled-red); }
+.ub-bot.is-thinking .ub-ear-dot { background: var(--ub-oled-purple); }
 
 .ub-status-dot {
   position: absolute;
@@ -181,21 +180,19 @@ html[data-ui-style="unibody"] #stage.ub-stage-suppressed {
   height: 6px;
   border-radius: 50%;
   background: var(--ub-oled-cyan);
-  box-shadow: 0 0 8px var(--ub-oled-cyan);
   z-index: 3;
 }
-.ub-bot.is-muted .ub-status-dot { background: var(--ub-oled-red); box-shadow: 0 0 8px var(--ub-oled-red); }
-.ub-bot.is-live .ub-status-dot { background: var(--ub-oled-green); box-shadow: 0 0 8px var(--ub-oled-green); }
+.ub-bot.is-muted .ub-status-dot { background: var(--ub-oled-red); }
+.ub-bot.is-live .ub-status-dot { background: var(--ub-oled-green); }
 .ub-anchor-ring {
   position: absolute;
   inset: -4px;
   border-radius: 24px;
-  border: 1.5px solid rgba(129, 140, 248, 0.7);
-  box-shadow: 0 0 22px rgba(99, 102, 241, 0.38);
+  border: 1.5px solid rgba(129, 140, 248, 0.65);
   opacity: 0;
-  transform: scale(0.94);
+  transform: scale(0.95);
   pointer-events: none;
-  transition: all 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 0.22s ease, transform 0.22s ease;
 }
 .ub-bot.anchored .ub-anchor-ring { opacity: 1; transform: scale(1); }
 
@@ -467,13 +464,13 @@ html[data-ui-style="unibody"] #stage.ub-stage-suppressed {
   position: fixed;
   width: 290px;
   max-width: 86vw;
-  border-radius: 18px 18px 18px 6px;
+  border-radius: 16px 16px 16px 6px;
   padding: 10px 12px;
   display: none;
   flex-direction: column;
   gap: 6px;
   border: 1px solid rgba(90, 200, 250, 0.36);
-  box-shadow: 0 18px 40px -10px rgba(2, 6, 23, 0.72), 0 0 18px rgba(90, 200, 250, 0.14);
+  box-shadow: 0 14px 32px -10px rgba(2, 6, 23, 0.65);
   pointer-events: auto;
   z-index: 454;
 }

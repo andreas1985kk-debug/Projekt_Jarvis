@@ -1557,7 +1557,9 @@ const stashResult = (id, text) => {
   } catch { return null; }
 };
 try { for (const d of readdirSync(SCRATCH)) if (Date.now() - statSync(path.join(SCRATCH, d)).mtimeMs > 7 * 86_400_000) rmSync(path.join(SCRATCH, d), { recursive: true, force: true }); } catch {}
-const requestBudget = () => Math.min(config.lite ? LITE_BUDGET : BUDGET_CAP, getContextWindow(config.model, { provider: config.provider, ...(agentRoute === 'api' && credsAccountId ? { accountId: credsAccountId } : {}) }) * 0.5);
+// Local servers (Strata, Bonsai, ...) bill no tokens and keep their prompt cache: each gets half its own window, so a
+// big-window server (Strata, 360K) folds rarely and its cache survives; the 120K cap is for paid cloud tokens.
+const requestBudget = () => Math.min(config.lite ? LITE_BUDGET : config.provider === 'local' ? Infinity : BUDGET_CAP, getContextWindow(config.model, { provider: config.provider, ...(agentRoute === 'api' && credsAccountId ? { accountId: credsAccountId } : {}) }) * 0.5);
 // Claude Code's session for this conversation, so a rebuilt agent continues it instead of starting over.
 let ccResume = null;
 const claudeCode = claudeCodeInstaller({
@@ -4451,7 +4453,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
         : 'Lokaler Anruf-Link kopiert (für unterwegs bitte Cloudflare-Tunnel aktivieren).');
     })().catch((e) => panelNote(e.message, true));
   }
-  else if (m.type === 'answer') { pending.get(m.id)?.(m.text ?? null); pending.delete(m.id); }
+  else if (m.type === 'answer') { pending.get(m.id)?.(m.text ?? null); pending.delete(m.id); ui({ kind: 'cancel_ask', id: m.id }); } // closes the same question on the other screens
   else if (m.type === 'ui_ready') {
     retired.then((notes) => { if (notes.length) { retired = Promise.resolve([]); say(`${notes.join(' ')} Do it on the Model page in ${PANEL}.`, 'concerned'); } });
     ui({ kind: 'sound', on: config.sound });

@@ -1932,7 +1932,8 @@ fn pump_cursor(app: AppHandle) {
         last_raw = (raw.x, raw.y);
         let cur = cursor_from_raw(raw.x, raw.y, primary_scale);
         let mut switched_mon = false;
-        if SIDEKICK_UP.load(Ordering::Relaxed) || LIVE_UP.load(Ordering::Relaxed) {
+        // While typing too: the field beside the cursor lives in the overlay, which must be on the cursor's screen.
+        if SIDEKICK_UP.load(Ordering::Relaxed) || LIVE_UP.load(Ordering::Relaxed) || TYPING.load(Ordering::Relaxed) {
             let (bx, by, bw, bh) = *SIDEKICK_BOUNDS.lock().unwrap();
             let outside = bw <= 0 || cur.0 < bx as f64 || cur.0 >= (bx + bw) as f64 || cur.1 < by as f64 || cur.1 >= (by + bh) as f64;
             if outside {

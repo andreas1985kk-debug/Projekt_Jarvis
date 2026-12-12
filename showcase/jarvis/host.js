@@ -10,6 +10,7 @@
   let lastTyping = null;
   const typing = (on) => { const b = !!on; if (b === lastTyping) return; lastTyping = b; invoke('set_typing', { on: b }).catch(() => {}); };
   const isUnibody = () => !!Jarvis.unibody?.active?.();
+  const holdsSidekick = () => !Array.isArray(window.JARVIS_ONLY) || window.JARVIS_ONLY.includes('sidekick');
   // Drawings (ink.js) talk to the sidecar (started, waits done, buttons, closed cards) and arm the shell's click watch.
   if (Jarvis.ink) { Jarvis.ink.send = send; Jarvis.ink.invoke = (cmd, args) => invoke(cmd, args).catch(() => {}); }
   Jarvis.unibody?.bind?.({ send, typing, openExternal: (url) => send({ type: 'open_link', url }) });
@@ -724,7 +725,12 @@
       if (Jarvis.unibody?.active?.()) Jarvis.unibody.onHostEvent({ type: 'say', text: m.text, mood: m.mood });
       else if (replyTextOn && (!ask || ask.bar)) { if (capR()) N().say(m.text); else getAgent().say(m.text, { mood: m.mood ?? null }); }
     } // the field leaves the bubble free
-    else if (m.kind === 'ask') { if (isUnibody() && !capR() && !(m.bar && bar && !m.mask && !m.choices)) Jarvis.unibody.onHostEvent({ type: 'ask', msg: m }); else openAsk(m); }
+    else if (m.kind === 'ask') {
+      // Every screen's overlay gets the ask; Marvin's card goes only on the screen that holds the Sidekick, or a second,
+      // dead copy stays up on the other screen once the first is answered.
+      if (isUnibody() && !capR() && !(m.bar && bar && !m.mask && !m.choices)) { if (holdsSidekick()) Jarvis.unibody.onHostEvent({ type: 'ask', msg: m }); }
+      else openAsk(m);
+    }
     else if (m.kind === 'cancel_ask') { if (isUnibody() && !capR()) Jarvis.unibody.onHostEvent({ type: 'cancel_ask', id: m.id }); else if (ask?.id === m.id) { ask.id = null; finishAsk(null); } }
     else if (m.kind === 'agent') onAgent(m.e);
     else if (m.kind === 'voice') onVoice(m);

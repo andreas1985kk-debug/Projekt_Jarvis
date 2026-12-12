@@ -29,7 +29,6 @@
     { id: 'ocr', label: 'Bildschirm lesen (OCR)', kbd: '3', path: 'M4 7V5h2M20 7V5h-2M4 17v2h2M20 17v2h-2M7 12h10' },
     { id: 'clipboard', label: 'Zwischenablage prüfen', kbd: '4', path: 'M9 4h6v3H9zM6 6h12v14H6z' },
     { id: 'panel', label: 'Einstellungen & Module öffnen', kbd: '5', path: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM3 12h2M19 12h2' },
-    { id: 'model_cycle', label: 'KI-Modell durchschalten', kbd: '6', path: 'M13 2L4 14h7l-1 8 9-12h-7z' },
     { id: 'hardware_studio', label: '3D-Hardware-Studio öffnen', kbd: '7', path: 'M12 2l9 5v10l-9 5-9-5V7z' },
     { id: 'sigh', label: 'Seufzen & Spruch (0 Token)', kbd: '8', path: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z' },
     { id: 'standby', label: 'Alle in Standby', kbd: '9', path: 'M18.36 6.64a9 9 0 1 1-12.73 0M12 2v10' },
@@ -42,7 +41,7 @@
     const muteBtn = el('button', { className: 'ub-pill-btn', type: 'button', textContent: 'Ton', 'aria-label': 'Sprachausgabe stummschalten' });
     const musicBtn = el('button', { className: 'ub-pill-btn active', type: 'button', textContent: '♪ Musik', title: 'Denk-Hintergrundmusik ein/aus', 'aria-label': 'Hintergrundmusik beim Nachdenken umschalten', 'aria-pressed': 'true' });
     const textBtn = el('button', { className: 'ub-pill-btn active', type: 'button', textContent: 'Antworttext', title: 'Antworttext auf dem Bildschirm ein/aus', 'aria-label': 'Antworttext auf dem Bildschirm ein- oder ausschalten', 'aria-pressed': 'true' });
-    const modelBtn = el('button', { className: 'ub-pill-btn', type: 'button', textContent: 'KI-Modell', 'aria-label': 'KI-Modell wechseln' });
+    const modelBtn = el('button', { className: 'ub-pill-btn', type: 'button', textContent: 'KI-Modell', title: 'Aktives KI-Modell durchschalten (Taste 6)', 'aria-label': 'KI-Modell wechseln' });
     const editionBtn = el('button', { className: 'ub-pill-btn', type: 'button', title: 'Zu Original Pixel-LED wechseln', 'aria-label': 'Zu Original Pixel-LED wechseln', textContent: 'Pixel' });
 
     classicBtn.addEventListener('click', () => onToggleClassic?.());
@@ -126,6 +125,7 @@
     });
     panel.addEventListener('keydown', (e) => {
       if (e.target === input || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === '6') { e.preventDefault(); onAction?.('model_cycle'); return; }
       const hit = ACTIONS.find((a) => a.kbd === e.key);
       if (hit) { e.preventDefault(); onAction?.(hit.id); }
     });

@@ -5,81 +5,161 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Projekt Jarvis KI-Hub v0.8 Gemini — Command Center</title>
 <style>
-  :root { --bg:#0f172a; --card:rgba(30,41,59,0.78); --line:rgba(148,163,184,0.24); --text:#f1f5f9; --muted:#cbd5e1; --cyan:#38bdf8; --accent:#4f46e5; --green:#34d399; --yellow:#fbbf24; --red:#fb7185; --gray:#94a3b8; }
-  * { box-sizing:border-box; }
-  body { margin:0; font:13px/1.45 "Segoe UI Variable Text","Inter",system-ui,-apple-system,sans-serif; background:radial-gradient(640px 440px at 85% 8%, rgba(99,102,241,0.16), transparent 65%), linear-gradient(155deg,#0b1220 0%,#0f172a 60%,#131c31 100%); color:var(--text); display:grid; grid-template-rows:auto 1fr auto; height:100vh; }
-  header { display:flex; align-items:center; justify-content:space-between; padding:10px 16px; border-bottom:1px solid var(--line); background:rgba(15,23,42,0.86); backdrop-filter:blur(18px); }
-  header h1 { margin:0; font-size:15px; font-weight:650; letter-spacing:-0.01em; }
-  .badge { padding:3px 10px; border-radius:999px; font-size:11px; border:1px solid rgba(129,140,248,0.35); background:rgba(99,102,241,0.16); color:#c7d2fe; }
-  main { display:grid; grid-template-columns:0.8fr 1.6fr minmax(240px,0.6fr); gap:12px; padding:12px; min-height:0; }
-  #act-phase { font-size:12px; margin-bottom:8px; padding:6px 8px; border:1px solid var(--line); border-radius:6px; }
-  #act-list { display:flex; flex-direction:column; gap:6px; overflow:auto; min-height:0; flex:1; }
-  .act { display:grid; grid-template-columns:10px 1fr auto; gap:2px 8px; align-items:center; font-size:12px; padding:5px 6px; border-radius:6px; background:rgba(255,255,255,.03); }
-  .act .dot { width:8px; height:8px; border-radius:50%; background:var(--muted); }
-  .act .dot.working { background:#a78bfa; box-shadow:0 0 6px #a78bfa; animation:act-pulse 1.2s ease-in-out infinite; }
-  .act .dot.waiting { background:#f59e0b; } .act .dot.done, .act .dot.did { background:#22c55e; } .act .dot.failed, .act .dot.bad { background:#ef4444; }
-  .act .sub { grid-column:2 / 4; color:var(--muted); font-size:11px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .act .when { color:var(--muted); font-size:11px; }
-  @keyframes act-pulse { 50% { opacity:.35; } }
-  .panel { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; display:flex; flex-direction:column; min-height:0; overflow:hidden; backdrop-filter:blur(16px); }
-  .panel h2 { margin:0 0 8px; font-size:12px; font-weight:650; text-transform:uppercase; color:var(--muted); letter-spacing:.06em; }
-  .graph-wrap { display:grid; grid-template-columns:1fr 205px; gap:10px; min-height:0; flex:1; }
-  svg#graph-stage { width:100%; height:100%; min-height:0; background:rgba(11,18,32,0.82); border:1px solid var(--line); border-radius:12px; }
-  .inspector { border:1px solid var(--line); border-radius:12px; padding:10px; background:rgba(15,23,42,0.76); font-size:12px; overflow:auto; }
-  .columns { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); grid-template-rows:repeat(2,minmax(0,1fr)); gap:8px; flex:1; min-height:0; overflow:hidden; }
-  .col { background:rgba(15,23,42,0.68); border:1px solid var(--line); border-radius:12px; padding:8px; min-height:0; overflow-y:auto; overflow-x:hidden; }
-  .col h3 { margin:0 0 6px; font-size:11px; text-transform:uppercase; color:var(--muted); }
-  .kcard { background:rgba(30,41,59,0.78); border:1px solid var(--line); border-radius:10px; padding:8px; margin-bottom:6px; cursor:grab; }
-  .kcard.blocked { border-color:var(--red); background:#1f0d10; }
-  .kcard { position:relative; }
-  .kcard.live { border-style:dashed; }
-  .kcard .kx { position:absolute; top:4px; right:4px; border:0; background:none; color:var(--muted); cursor:pointer; font-size:12px; line-height:1; padding:2px 4px; }
-  .kcard .kx:hover { color:var(--red); }
-  .kcard strong { padding-right:14px; }
-  .btn.mini { padding:1px 6px; font-size:10px; margin-left:4px; text-transform:none; }
-  .kcard .why { color:var(--muted); font-size:11px; margin-top:3px; overflow-wrap:anywhere; }
-  .kcard select.pass { margin-top:6px; width:100%; background:#071a1c; color:var(--text); border:1px solid var(--line); border-radius:4px; font-size:11px; padding:3px; }
-  .banner { padding:6px 8px; border-radius:6px; background:#3b1219; color:#fecaca; font-size:11px; margin-top:4px; }
-  .test-diff { color:#fca5a5; font-family:ui-monospace,monospace; font-size:11px; margin-top:4px; }
-  .btn { border:1px solid var(--line); background:rgba(30,41,59,0.85); color:var(--text); border-radius:8px; padding:5px 10px; cursor:pointer; font-size:11px; font-weight:500; }
-  .btn:hover { border-color:#818cf8; color:#ffffff; background:rgba(99,102,241,0.22); }
-  .btn.approve { border-color:var(--green); color:#bbf7d0; }
-  .cc-drop { position:relative; display:inline-block; }
-  .cc-menu { display:none; position:absolute; left:0; top:calc(100% + 4px); z-index:40; min-width:210px; background:rgba(15,23,42,0.95); border:1px solid rgba(129,140,248,0.45); border-radius:12px; padding:5px; flex-direction:column; gap:3px; box-shadow:0 16px 32px rgba(2,6,23,.7); backdrop-filter:blur(16px); }
-  .cc-drop.open .cc-menu { display:flex; }
-  .cc-opt { display:flex; justify-content:space-between; align-items:center; width:100%; text-align:left; padding:6px 8px; border:1px solid transparent; background:rgba(30,41,59,0.7); color:var(--text); border-radius:8px; cursor:pointer; font-size:11px; }
-  .cc-opt:hover { border-color:#818cf8; color:#ffffff; background:rgba(99,102,241,0.24); }
-  /* The Command Center: board and activity; the graph world has its own window (?view=graph: only the graph). */
-  main { grid-template-columns:1.6fr minmax(240px,0.6fr); }
-  main > #graph-panel { display:none; }
-  body.graph-only main { grid-template-columns:1fr; }
-  body.graph-only main > #graph-panel { display:flex; }
-  body.graph-only main > section:not(#graph-panel), body.graph-only header > div:first-child > :not(h1), body.graph-only footer#media-panel { display:none; }
-  body.graph-only .graph-wrap { grid-template-columns:1fr 260px; }
-  footer#media-panel { border-top:1px solid var(--line); padding:8px 16px; background:rgba(15,23,42,0.86); display:flex; align-items:center; justify-content:space-between; color:var(--muted); font-size:12px; }
+  :root {
+    --bg: #0f172a;
+    --bg-deep: #0b1220;
+    --card: rgba(24, 34, 52, 0.86);
+    --card-2: rgba(15, 23, 42, 0.78);
+    --line: rgba(148, 163, 184, 0.22);
+    --line-hi: rgba(129, 140, 248, 0.48);
+    --text: #f1f5f9;
+    --muted: #b8c5d6;
+    --cyan: #38bdf8;
+    --accent: #6366f1;
+    --green: #34d399;
+    --yellow: #fbbf24;
+    --red: #fb7185;
+    --gray: #94a3b8;
+  }
+  * { box-sizing: border-box; }
+  ::selection { background: rgba(56, 189, 248, 0.26); color: #fff; }
+  ::-webkit-scrollbar { width: 7px; height: 7px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.26); border-radius: 999px; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.44); }
+  button:focus-visible, select:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+
+  body {
+    margin: 0;
+    font: 400 14px/1.45 "Segoe UI Variable Text", "Inter", system-ui, -apple-system, sans-serif;
+    background: linear-gradient(160deg, var(--bg-deep) 0%, var(--bg) 62%, #131c31 100%);
+    color: var(--text);
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    height: 100vh;
+  }
+  header {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    padding: 10px 16px; border-bottom: 1px solid var(--line);
+    background: rgba(15, 23, 42, 0.90);
+  }
+  .hdr-left, .hdr-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  header h1 { margin: 0; font-size: 20px; font-weight: 650; letter-spacing: -0.015em; display: inline-flex; align-items: center; gap: 8px; }
+  .badge {
+    padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
+    border: 1px solid rgba(129, 140, 248, 0.35); background: rgba(99, 102, 241, 0.16); color: #cbd5ff;
+  }
+
+  /* Command Center: Kanban board + live activity; graph world runs in its own window (?view=graph). */
+  main { display: grid; grid-template-columns: 1.65fr minmax(260px, 0.62fr); gap: 12px; padding: 12px; min-height: 0; }
+  main > #graph-panel { display: none; }
+  body.graph-only main { grid-template-columns: 1fr; }
+  body.graph-only main > #graph-panel { display: flex; }
+  body.graph-only main > section:not(#graph-panel),
+  body.graph-only header > .hdr-left > :not(h1),
+  body.graph-only footer#media-panel { display: none; }
+  body.graph-only .graph-wrap { grid-template-columns: 1fr 260px; }
+
+  .panel {
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px;
+    display: flex; flex-direction: column; min-height: 0; overflow: hidden;
+  }
+  .panel h2 {
+    margin: 0 0 10px; font-size: 15px; font-weight: 650; color: var(--text); letter-spacing: -0.01em;
+  }
+
+  #act-phase {
+    font-size: 13px; font-weight: 600; margin-bottom: 8px; padding: 7px 10px;
+    background: var(--card-2); border: 1px solid var(--line); border-radius: 8px;
+  }
+  #act-list { display: flex; flex-direction: column; gap: 6px; overflow: auto; min-height: 0; flex: 1; }
+  .act {
+    display: grid; grid-template-columns: 10px 1fr auto; gap: 3px 8px; align-items: center;
+    font-size: 13px; padding: 6px 8px; border-radius: 8px; background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(148, 163, 184, 0.10);
+  }
+  .act .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .act .dot.working { background: #a78bfa; animation: act-pulse 1.2s ease-in-out infinite; }
+  .act .dot.waiting { background: #f59e0b; }
+  .act .dot.done, .act .dot.did { background: var(--green); }
+  .act .dot.failed, .act .dot.bad { background: var(--red); }
+  .act .sub { grid-column: 2 / 4; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .act .when { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  @keyframes act-pulse { 50% { opacity: 0.35; } }
+
+  .graph-wrap { display: grid; grid-template-columns: 1fr 220px; gap: 10px; min-height: 0; flex: 1; }
+  svg#graph-stage { width: 100%; height: 100%; min-height: 0; background: rgba(11, 18, 32, 0.86); border: 1px solid var(--line); border-radius: 10px; }
+  .inspector { border: 1px solid var(--line); border-radius: 10px; padding: 12px; background: var(--card-2); font-size: 13px; overflow: auto; }
+
+  .columns { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 8px; flex: 1; min-height: 0; overflow: hidden; }
+  .col { background: var(--card-2); border: 1px solid var(--line); border-radius: 10px; padding: 8px; min-height: 0; overflow-y: auto; overflow-x: hidden; }
+  .col h3 { margin: 0 0 6px; font-size: 12px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+  .kcard { background: rgba(30, 41, 59, 0.85); border: 1px solid var(--line); border-radius: 9px; padding: 8px 9px; margin-bottom: 6px; cursor: grab; position: relative; font-size: 13px; }
+  .kcard:hover { border-color: var(--line-hi); }
+  .kcard.blocked { border-color: var(--red); background: rgba(59, 18, 25, 0.72); }
+  .kcard.live { border-style: dashed; }
+  .kcard .kx { position: absolute; top: 4px; right: 4px; border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 13px; line-height: 1; padding: 2px 5px; border-radius: 4px; }
+  .kcard .kx:hover { color: var(--red); background: rgba(251, 113, 133, 0.14); }
+  .kcard strong { padding-right: 16px; display: block; font-size: 13px; }
+  .kcard .why { color: var(--muted); font-size: 12px; margin-top: 3px; overflow-wrap: anywhere; }
+  .kcard select.pass { margin-top: 6px; width: 100%; background: var(--bg-deep); color: var(--text); border: 1px solid var(--line); border-radius: 6px; font-size: 12px; padding: 4px 6px; }
+  .banner { padding: 6px 8px; border-radius: 6px; background: #3b1219; color: #fecaca; font-size: 12px; margin-top: 5px; }
+  .test-diff { color: #fca5a5; font-family: ui-monospace, Consolas, monospace; font-size: 12px; margin-top: 4px; }
+
+  .btn {
+    border: 1px solid var(--line); background: rgba(30, 41, 59, 0.86); color: var(--text);
+    border-radius: 8px; padding: 6px 11px; cursor: pointer; font-size: 12.5px; font-weight: 600;
+    transition: border-color 140ms, background 140ms, color 140ms;
+  }
+  .btn:hover { border-color: var(--line-hi); color: #fff; background: rgba(99, 102, 241, 0.22); }
+  .btn.wf-primary { border-color: rgba(56, 189, 248, 0.45); color: #bae6fd; }
+  .btn.mini { padding: 2px 7px; font-size: 12px; margin-left: 4px; }
+  .btn.approve { border-color: var(--green); color: #bbf7d0; }
+
+  .cc-drop { position: relative; display: inline-block; }
+  .cc-menu {
+    display: none; position: absolute; left: 0; top: calc(100% + 5px); z-index: 40; min-width: 215px;
+    background: rgba(15, 23, 42, 0.96); border: 1px solid var(--line-hi); border-radius: 10px; padding: 5px;
+    flex-direction: column; gap: 3px; box-shadow: 0 14px 28px rgba(2, 6, 23, 0.65);
+  }
+  .cc-drop.open .cc-menu { display: flex; }
+  .cc-opt {
+    display: flex; justify-content: space-between; align-items: center; width: 100%; text-align: left;
+    padding: 7px 9px; border: 1px solid transparent; background: rgba(30, 41, 59, 0.72);
+    color: var(--text); border-radius: 7px; cursor: pointer; font-size: 12.5px; font-weight: 500;
+  }
+  .cc-opt:hover { border-color: var(--line-hi); color: #fff; background: rgba(99, 102, 241, 0.24); }
+
+  footer#media-panel {
+    border-top: 1px solid var(--line); padding: 8px 16px; background: rgba(15, 23, 42, 0.90);
+    display: flex; align-items: center; justify-content: space-between; color: var(--muted); font-size: 12.5px;
+  }
 </style>
 </head>
 <body>
 <script>if (new URLSearchParams(location.search).get('view') === 'graph') document.body.classList.add('graph-only');</script>
 <header>
-  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+  <div class="hdr-left">
     <h1>Projekt Jarvis KI-Hub <span class="badge">v0.8 Gemini</span></h1>
     <div id="cc-wf-drop" class="cc-drop">
-      <button class="btn" id="cc-wf-toggle" type="button" style="border-color:var(--cyan);color:#78ffe2">⚡ Skill profile ▾</button>
-      <div class="cc-menu" id="cc-workflows">
-        <button class="cc-opt" type="button" data-wf="new_project">+ New project</button>
-        <button class="cc-opt" type="button" data-wf="research">Research</button>
-        <button class="cc-opt" type="button" data-wf="app">Build app</button>
-        <button class="cc-opt" type="button" data-wf="web">Website</button>
-        <button class="cc-opt" type="button" data-wf="plan">Plan</button>
-        <button class="cc-opt" type="button" data-wf="project_graph">Project graph</button>
+      <button class="btn wf-primary" id="cc-wf-toggle" type="button" aria-expanded="false" aria-controls="cc-workflows">Skill-Profile ▾</button>
+      <div class="cc-menu" id="cc-workflows" role="menu">
+        <button class="cc-opt" type="button" data-wf="new_project">+ Neues Projekt</button>
+        <button class="cc-opt" type="button" data-wf="research">Recherchieren</button>
+        <button class="cc-opt" type="button" data-wf="app">App bauen</button>
+        <button class="cc-opt" type="button" data-wf="web">Webseite</button>
+        <button class="cc-opt" type="button" data-wf="plan">Planen</button>
+        <button class="cc-opt" type="button" data-wf="project_graph">Projekt-Graph</button>
       </div>
     </div>
-    <button class="btn" type="button" data-wf="graph_world">◎ Graph-Welt</button>
-    <button class="btn" type="button" data-wf="viz_brain">◈ Brain</button>
-    <button class="btn" type="button" data-wf="viz_connectors">◉ Connectors</button>
+    <button class="btn" type="button" data-wf="graph_world">Graph-Welt</button>
+    <button class="btn" type="button" data-wf="viz_brain">Brain (3D)</button>
+    <button class="btn" type="button" data-wf="viz_connectors">Connectors</button>
   </div>
-  <div><span class="badge" id="bus-status">A2A Bus: Bereit</span> <button class="btn" id="btn-refresh">Aktualisieren</button></div>
+  <div class="hdr-right">
+    <span class="badge" id="bus-status">A2A Bus: Bereit</span>
+    <button class="btn" type="button" id="btn-refresh">Aktualisieren</button>
+  </div>
 </header>
 <main>
   <section class="panel" id="graph-panel">
@@ -113,7 +193,6 @@
   const graph = mountGraphWorld({ stageEl: document.getElementById('graph-stage'), inspectorEl: document.getElementById('node-inspector'), onSend: sendBoard });
   const board = mountKanbanBoard({ boardEl: document.getElementById('kanban-board'), onDispatch: sendBoard });
   const media = mountMediaPlayer({ panelEl: document.getElementById('media-controls') });
-  // Activity: what Jarvis is doing right now, live from the sidecar (kind 'activity'), so it can be checked.
   const actPhase = document.getElementById('act-phase'), actList = document.getElementById('act-list'), actTitle = document.getElementById('act-title');
   const esc = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const PHASE = { idle: ['Bereit', 'Ready'], listening: ['Hört zu…', 'Listening…'], thinking: ['Denkt nach…', 'Thinking…'], speaking: ['Spricht…', 'Speaking…'], working: ['Arbeitet…', 'Working…'], error: ['Limit / Fehler', 'Limit / error'] };
@@ -125,14 +204,14 @@
     actPhase.textContent = `${L(PHASE[m.phase] || PHASE.idle)}${m.detail ? ` · ${m.detail}` : ''}`;
     const rows = (m.items || []).map((a) => {
       const dot = a.kind === 'done' ? (a.state === 'bad' ? 'bad' : 'did') : a.kind === 'bus' ? (a.state === 'task.finished' ? 'done' : 'working') : a.state;
-      const head = a.kind === 'bus' ? `⇄ ${L(BUS[a.state] || [a.state, a.state])}: ${a.text || 'Task'}` : `${a.kind === 'agent' ? '🤖' : a.kind === 'tool' ? '⚙' : '✓'} ${a.text}`;
+      const prefix = a.kind === 'bus' ? '⇄' : a.kind === 'done' ? '✓' : '▸';
+      const head = a.kind === 'bus' ? `${prefix} ${L(BUS[a.state] || [a.state, a.state])}: ${a.text || 'Task'}` : `${prefix} ${a.text}`;
       const state = a.kind === 'tool' ? (en ? 'running' : 'läuft') : a.kind === 'agent' ? a.status : '';
       const sub = [a.who, a.kind === 'agent' ? a.step : ''].filter(Boolean).join(' · ');
       return `<div class="act"><span class="dot ${esc(dot)}"></span><span>${esc(head)}</span><span class="when">${esc(state || time(a.at))}</span>${sub ? `<span class="sub">${esc(sub)}</span>` : ''}</div>`;
     }).join('');
     actList.innerHTML = rows || `<div class="act"><span class="dot"></span><span>${en ? 'Nothing running right now' : 'Gerade läuft nichts'}</span></div>`;
   }
-  // The board: its TASK cards plus the background agents (live cards, refreshed with every activity update).
   let fileCards = [], liveCards = [];
   const redraw = () => board.render([...fileCards, ...liveCards]);
   window.__commandCenter = (msg) => {
@@ -146,7 +225,7 @@
       if (Array.isArray(msg.agentCards)) { liveCards = msg.agentCards; redraw(); }
       return renderActivity(msg);
     }
-    if (msg?.cards) { fileCards = msg.cards.filter((c) => !c.live); redraw(); } // live cards come with the activity updates
+    if (msg?.cards) { fileCards = msg.cards.filter((c) => !c.live); redraw(); }
     if (msg?.mediaEntries) media.setEntries(msg.mediaEntries);
     if (msg?.kind === 'project_graph' && Array.isArray(msg?.nodes)) {
       graph.updateNodes(msg.nodes);
@@ -158,17 +237,22 @@
     if (msg?.type === 'bus_event') graph.onBusEvent(msg.event, msg.payload);
   };
   const wfDrop = document.getElementById('cc-wf-drop');
-  document.getElementById('cc-wf-toggle')?.addEventListener('click', (e) => { e.stopPropagation(); wfDrop?.classList.toggle('open'); });
-  document.addEventListener('click', () => wfDrop?.classList.remove('open'));
+  const wfToggle = document.getElementById('cc-wf-toggle');
+  const setWfOpen = (on) => {
+    wfDrop?.classList.toggle('open', !!on);
+    wfToggle?.setAttribute('aria-expanded', String(!!on));
+  };
+  wfToggle?.addEventListener('click', (e) => { e.stopPropagation(); setWfOpen(!wfDrop?.classList.contains('open')); });
+  document.addEventListener('click', () => setWfOpen(false));
   document.querySelectorAll('[data-wf]').forEach((b) => {
     b.addEventListener('click', (e) => {
       e.stopPropagation();
-      wfDrop?.classList.remove('open');
+      setWfOpen(false);
       sendBoard({ type: 'workflow_run', id: b.dataset.wf, via: 'command_center' });
     });
   });
   document.getElementById('btn-refresh')?.addEventListener('click', () => sendBoard({ type: 'board_list' }));
-  sendBoard({ type: 'board_list' }); // the board and the Activity panel right away, not only after Aktualisieren
+  sendBoard({ type: 'board_list' });
 </script>
 </body>
 </html>
