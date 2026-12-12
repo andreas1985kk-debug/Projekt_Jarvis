@@ -225,7 +225,8 @@
     #md-drawer { position: fixed; left: 0; top: 0; width: 290px; z-index: 30; display: flex; flex-direction: column; max-height: 60vh;
       padding: 8px 12px; border-radius: 10px; background: var(--panel); border: 1px solid #e879f9;
       box-shadow: 0 16px 38px rgba(0, 0, 0, 0.45); backdrop-filter: blur(10px); }
-    #md-list { overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+    #md-list { overflow-y: auto; display: flex; flex-direction: column; gap: 2px; min-height: 0; }
+    #md-list > * { flex: none; } /* a long list scrolls; squeezed, each model shrank to a thin line */
     .md-group { padding: 5px 2px 2px; font: 700 11px/1.2 var(--mono); letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-3); }
     .md-opt { appearance: none; cursor: pointer; text-align: left; padding: 5px 8px; border-radius: 6px; font: 500 11.5px/1.25 var(--mono);
       color: var(--ink); background: var(--surface); border: 1px solid transparent; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -233,6 +234,7 @@
     .md-opt.cur { color: #e879f9; border-color: rgba(232, 121, 249, 0.45); }
     /* Without the live background the window is only the HUD: it pops up over the card instead. */
     body.hud-only #sc-drawer, body.hud-only #md-drawer { left: 8px !important; top: 8px !important; width: calc(100% - 16px) !important; }
+    body.hud-only #md-drawer { max-height: calc(100vh - 16px); }
     .hud-act { display: flex; flex-direction: column; gap: 3px; margin: 3px 0 0; max-height: 170px; overflow: hidden; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-deep); }
     .act-row { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--ink-2); min-width: 0; }
     .act-row .act-txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -247,6 +249,11 @@
     body.hud-only { background: var(--bg); }
     body.hud-only #neural-bg { display: none; }
     body.hud-only #jarvis-hud { left: 0 !important; top: 0 !important; width: 100%; min-height: 100%; border-radius: 0; box-shadow: none; transition: none; }
+    /* The HUD window has a fixed size: the activity list takes the room that is left, instead of an empty strip below. */
+    body.hud-only #jarvis-hud:not(.collapsed) { display: flex; flex-direction: column; height: 100vh; min-height: 0; }
+    body.hud-only #jarvis-hud:not(.collapsed) #hud-body { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+    body.hud-only #hud-act-box.open { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+    body.hud-only #hud-act-box.open > .hud-act { flex: 1; max-height: none; overflow-y: auto; }
     .sc-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 0; border-top: 1px dashed var(--line); font-size: 11px; }
     .sc-row:first-of-type { border-top: 0; padding-top: 0; }
     .sc-desc { color: var(--ink-2); }
